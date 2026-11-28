@@ -123,6 +123,14 @@ public sealed class GroupRunner(Func<ConnectionConfig, CancellationToken, Task<S
             return Finish(MemberState.Cancelled, [], null);
         }
 
+        // SemaphoreSlim unlists a cancelled waiter on the thread pool: a Release can still hand it the slot, so the wait
+        // succeeds although the member was cancelled while pending. It must not be contacted then.
+        if (token.IsCancellationRequested)
+        {
+            gate.Release();
+            return Finish(MemberState.Cancelled, [], null);
+        }
+
         var results = new List<StatementResult>();
         try
         {
