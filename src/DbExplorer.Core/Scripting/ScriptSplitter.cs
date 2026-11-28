@@ -140,6 +140,18 @@ public static class ScriptSplitter
     }
 
     /// <summary>
+    /// As <see cref="StatementAtCaret"/>, with whether that statement is the whole script (nothing else would run with F5), in
+    /// one pass over the text. The editor's "statement to run" cue uses it: a script of one statement needs no cue.
+    /// </summary>
+    public static (ScriptStatement Statement, bool IsWholeScript)? StatementAtCaretWithScope(string script, DbKind kind, int offset)
+    {
+        var segments = SplitAtBlankLines(script, kind);
+        if (StatementAt(segments, Math.Clamp(offset, 0, script.Length)) is not { } at) return null;
+        var joined = JoinOrphanWhere(script, kind, segments, at);
+        return (joined, joined.Start <= segments[0].Start && joined.End >= segments[^1].End);
+    }
+
+    /// <summary>
     /// Safety rule against the blank-line cut: an UPDATE or DELETE with no WHERE of its own, followed (in the same ';'/GO
     /// statement) by a segment that starts with WHERE, is one statement. Without this the caret on
     /// <c>UPDATE t SET a = 1</c> would run it on every row and leave the condition behind.
