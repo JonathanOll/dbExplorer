@@ -86,7 +86,7 @@ public class SessionManager(
             // removal continuation ran (it found nothing to remove). Joining it would rethrow the old failure forever.
             if (_pending.TryGetValue(c.Id, out attempt) && (!SameTarget(attempt.Config, c) || attempt.Cts.IsCancellationRequested || attempt.Task.IsCompleted))
             {
-                attempt.Cts.Cancel();
+                CancelIfRunning(attempt);
                 _pending.Remove(c.Id);
                 attempt = null;
             }
@@ -258,8 +258,17 @@ public class SessionManager(
     /// <summary>Removes the open session and cancels the pending attempt of a connection. Call under the lock.</summary>
     private Session? Detach(Guid id)
     {
-        if (_pending.Remove(id, out var attempt)) attempt.Cts.Cancel();
+        if (_pending.Remove(id, out var attempt)) CancelIfRunning(attempt);
         return _open.Remove(id, out var session) ? session : null;
+    }
+
+    /// <summary>
+    /// Cancels an attempt still in flight. A finished attempt needs no cancel and its source may already be disposed: a
+    /// connect that fails fast can run its completion inline, under the (reentrant) lock, before it is listed in _pending.
+    /// </summary>
+    private static void CancelIfRunning(Attempt attempt)
+    {
+        if (!attempt.Task.IsCompleted) attempt.Cts.Cancel();
     }
 
     private Attempt StartAttempt(ConnectionConfig c)
