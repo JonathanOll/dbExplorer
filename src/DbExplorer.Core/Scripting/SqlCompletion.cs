@@ -1,11 +1,15 @@
-using System.Text;
 using System.Text.RegularExpressions;
 using DbExplorer.Core.Metadata;
 using DbExplorer.Core.Model;
 
 namespace DbExplorer.Core.Scripting;
 
-public enum CompletionKind { Keyword, Table, View, Column, Schema, Alias, Function }
+/// <summary>
+/// What a completion item is. <see cref="Join"/> is a whole join (<c>customers AS c ON c.id = o.customer_id</c>) or an ON
+/// condition built from a foreign key; <see cref="Expansion"/> replaces a <c>*</c> by the column list; a <see cref="Snippet"/>'s
+/// text is a template with tab stops (<see cref="SqlSnippets.Parse"/>).
+/// </summary>
+public enum CompletionKind { Keyword, Table, View, Column, Schema, Alias, Function, Join, Expansion, Snippet }
 
 /// <param name="Text">What replaces the typed text: already quoted for the dialect when needed.</param>
 /// <param name="Label">What the list shows.</param>
@@ -17,33 +21,46 @@ public sealed record CompletionItem(
     string Text, string Label, CompletionKind Kind, string? Detail, int ReplaceStart, int ReplaceLength, string? FilterText = null)
 {
     public string Filter => FilterText ?? Label;
+
+    /// <summary>The detail pane: a title line, then a few lines (type, keys, signature). Null when there is nothing to tell.</summary>
+    public string? Description { get; init; }
 }
 
 /// <summary>The tables and views the completion may offer: what is already loaded, never fetched while typing.</summary>
 public interface ICompletionSchema
 {
     IReadOnlyList<TableInfo> Tables { get; }
+
+    /// <summary>How often the table was used lately on this connection (query history): frequent tables lead the list.</summary>
+    int UsageOf(TableRef table) => 0;
 }
 
-public sealed class TableListSchema(IReadOnlyList<TableInfo> tables) : ICompletionSchema
+/// <param name="usage">Recent use count per table name (case-insensitive keys), from <see cref="TableUsage"/>.</param>
+public sealed class TableListSchema(IReadOnlyList<TableInfo> tables, IReadOnlyDictionary<string, int>? usage = null) : ICompletionSchema
 {
     public IReadOnlyList<TableInfo> Tables { get; } = tables;
+
+    public int UsageOf(TableRef table) => usage?.GetValueOrDefault(table.Name) ?? 0;
 }
 
 /// <summary>
 /// SQL autocomplete as a pure function of the script text, the caret, the loaded schema and the dialect. Only the statement
 /// under the caret is analysed (the splitting rules of Ctrl+Enter). Nothing is offered inside a string literal or a comment.
-/// Limits: no CTE or sub-query column lists, no user functions, a sub-query sees the tables of the whole statement.
+/// Knows the columns of CTEs and derived tables that have an explicit select list, proposes joins and ON conditions from the
+/// foreign keys, expands a <c>*</c>. Limits: no user functions, a sub-query sees the tables of the whole statement.
 /// </summary>
-public static class SqlCompletion
+public static partial class SqlCompletion
 {
     public const int MaxItems = 200;
 
     private enum Clause { Object, Column, Other }
 
-    private sealed record Use(string? Schema, string Name, string? Alias);
+    // Boosts inside a group: a whole join first, then the tables a foreign key relates to the statement, then the frequent ones.
+    private const int JoinBoost = 2_000_000, RelatedBoost = 1_000_000;
 
-    private sealed record Cand(string Text, string Label, CompletionKind Kind, string? Detail, string Filter, int Group, int Tie);
+    private sealed record Cand(
+        string Text, string Label, CompletionKind Kind, string? Detail, string Filter, int Group, int Tie,
+        int Boost = 0, Func<string?>? Doc = null);
 
     private static readonly HashSet<string> ObjectWords = new(StringComparer.OrdinalIgnoreCase)
         { "FROM", "JOIN", "UPDATE", "INTO", "TABLE", "TRUNCATE" };
@@ -61,8 +78,9 @@ public static class SqlCompletion
     private static readonly Regex BlankLine = new(@"\n[ \t\r]*\n", RegexOptions.Compiled);
     private static readonly Regex GoLine = new(@"(?im)^[ \t]*GO[ \t]*\r?$", RegexOptions.Compiled);
 
+    /// <param name="snippets">Also offer the <see cref="SqlSnippets"/> where they fit.</param>
     public static IReadOnlyList<CompletionItem> Complete(
-        string text, int caret, ICompletionSchema? schema, DbKind kind, int max = MaxItems)
+        string text, int caret, ICompletionSchema? schema, DbKind kind, int max = MaxItems, bool snippets = false)
     {
         caret = Math.Clamp(caret, 0, text.Length);
         var options = SqlLexOptions.For(kind);
@@ -109,6 +127,7 @@ public static class SqlCompletion
         var ctx = tokens.Where(t => t.End <= replaceStart).ToList();
         string Word(SqlToken t) => before.Substring(t.Start, t.End - t.Start);
         bool IsChar(SqlToken t, char c) => t.Kind == SqlTokenKind.Other && before[t.Start] == c;
+        bool IsWord(SqlToken t, string w) => t.Kind == SqlTokenKind.Word && string.Equals(Word(t), w, StringComparison.OrdinalIgnoreCase);
 
         // The whole statement (aliases are often declared after the caret), without the word being typed.
         var all = text[stmtStart..Math.Max(stmtEnd, caret)];
@@ -127,7 +146,8 @@ public static class SqlCompletion
 
         // ---- where in the statement the caret is ----
         var clause = Clause.Other;
-        var stack = new Stack<Clause>();
+        string? clauseWord = null;
+        var stack = new Stack<(Clause, string?)>();
         string? objectWord = null;
         for (var i = 0; i < ctx.Count; i++)
         {
@@ -135,37 +155,60 @@ public static class SqlCompletion
             if (t.Kind == SqlTokenKind.Word)
             {
                 var w = Word(t);
-                if (ObjectWords.Contains(w)) { clause = Clause.Object; objectWord = w; }
-                else if (ColumnWords.Contains(w)) clause = Clause.Column;
-                else if (OtherWords.Contains(w)) clause = Clause.Other;
+                if (ObjectWords.Contains(w)) { clause = Clause.Object; objectWord = w; clauseWord = w; }
+                else if (ColumnWords.Contains(w)) { clause = Clause.Column; clauseWord = w; }
+                else if (OtherWords.Contains(w)) { clause = Clause.Other; clauseWord = w; }
             }
             else if (IsChar(t, '('))
             {
                 var introducesColumns = clause == Clause.Object && string.Equals(objectWord, "INTO", StringComparison.OrdinalIgnoreCase)
                     && i > 0 && ctx[i - 1].Kind is SqlTokenKind.Word or SqlTokenKind.Quoted;
-                stack.Push(clause);
+                stack.Push((clause, clauseWord));
                 clause = introducesColumns ? Clause.Column : Clause.Other;
+                clauseWord = null;
             }
-            else if (IsChar(t, ')') && stack.Count > 0) clause = stack.Pop();
+            else if (IsChar(t, ')') && stack.Count > 0) (clause, clauseWord) = stack.Pop();
         }
 
         var tables = schema?.Tables ?? [];
+        var src = new Sources(tables, kind, DerivedSources(stmtTokens, all, tables, kind));
+        var uses = TableUses(stmtTokens, all);
         // Everything above counts from the start of the statement; the items speak of the whole script.
         var scriptStart = stmtStart + replaceStart;
         var length = caret - scriptStart;
         var cands = new List<Cand>();
 
+        // SELECT *| or SELECT o.*|: the explicit column list.
+        if (ctx.Count >= 2 && prefix.Length == 0 && !quoted && IsChar(ctx[^1], '*') && clause == Clause.Column
+            && string.Equals(clauseWord, "SELECT", StringComparison.OrdinalIgnoreCase))
+        {
+            var p = ctx[^2];
+            int from;
+            string? qualifier = null;
+            if (IsChar(p, '.') && ctx.Count >= 3 && Unquote(ctx[^3], before) is { } q)
+            {
+                from = ctx[^3].Start;
+                qualifier = q;
+            }
+            else if (IsWord(p, "SELECT") || IsWord(p, "DISTINCT") || IsWord(p, "ALL") || IsChar(p, ',')) from = ctx[^1].Start;
+            else return [];
+            Expansion(cands, src, uses, qualifier, qualifier is null ? null : before[ctx[^3].Start..ctx[^3].End]);
+            var start = stmtStart + from;
+            return Rank(cands, "", start, caret - start, max, objectsFirst: false);
+        }
+
         if (ctx.Count > 0 && IsChar(ctx[^1], '.'))
         {
             var qualifiers = Qualifiers(ctx, before);
             if (qualifiers.Count == 0) return [];
-            Qualified(cands, qualifiers, clause == Clause.Object, tables, TableUses(stmtTokens, all), kind, quoted);
+            Qualified(cands, qualifiers, clause == Clause.Object, src, uses, quoted);
             return Rank(cands, prefix, scriptStart, length, max, objectsFirst: false);
         }
 
         if (ctx.Count == 0)
         {
             foreach (var k in SqlCompletionVocabulary.StatementKeywords(kind)) cands.Add(Keyword(k, 0));
+            if (snippets) AddSnippets(cands, kind, SnippetPlace.Statement, 1);
             return Rank(cands, prefix, scriptStart, length, max, objectsFirst: false);
         }
 
@@ -174,22 +217,38 @@ public static class SqlCompletion
                           || (IsChar(previous, ',') && clause == Clause.Object);
         if (clause == Clause.Object && expectsName)
         {
-            AddObjects(cands, tables, kind, quoted);
+            var related = new HashSet<TableInfo>(ReferenceEqualityComparer.Instance);
+            if (IsWord(previous, "JOIN"))
+                JoinItems(cands, src, uses.Where(u => u.Pos < replaceStart).ToList(), uses, quoted, related);
+            AddObjects(cands, src, schema, quoted, related);
             foreach (var k in SqlCompletionVocabulary.Keywords(kind)) cands.Add(Keyword(k, 2));
             return Rank(cands, prefix, scriptStart, length, max, objectsFirst: true);
         }
 
         if (clause == Clause.Column)
         {
-            AddColumns(cands, tables, TableUses(stmtTokens, all), kind, quoted);
-            foreach (var f in SqlCompletionVocabulary.Functions(kind)) cands.Add(Function(f, 2));
+            if (IsWord(previous, "ON")) OnConditions(cands, src, uses, previous.Start);
+            AddColumns(cands, src, uses, quoted);
+            foreach (var f in SqlCompletionVocabulary.Functions(kind)) cands.Add(Function(f, 2, kind));
+            if (snippets) AddSnippets(cands, kind, SnippetPlace.Expression, 4);
         }
         else if (clause == Clause.Other)
         {
-            foreach (var f in SqlCompletionVocabulary.Functions(kind)) cands.Add(Function(f, 1));
+            foreach (var f in SqlCompletionVocabulary.Functions(kind)) cands.Add(Function(f, 1, kind));
+            if (snippets) AddSnippets(cands, kind, SnippetPlace.Expression, 4);
         }
+        else if (snippets) AddSnippets(cands, kind, SnippetPlace.AfterTable, 4);
         foreach (var k in SqlCompletionVocabulary.Keywords(kind)) cands.Add(Keyword(k, 3));
         return Rank(cands, prefix, scriptStart, length, max, objectsFirst: false);
+    }
+
+    /// <summary>The names of the tables a statement reads or writes (FROM, JOIN, UPDATE, INTO...), as written.</summary>
+    public static IReadOnlyList<string> TablesIn(string sql, DbKind kind)
+    {
+        var tokens = SqlLexer.Tokenize(sql, SqlLexOptions.For(kind));
+        var ctes = new HashSet<string>(DerivedSources(tokens, sql, [], kind).Where(d => d.IsCte).Select(d => d.Info.Ref.Name),
+            StringComparer.OrdinalIgnoreCase);
+        return TableUses(tokens, sql).Where(u => u.Schema is not null || !ctes.Contains(u.Name)).Select(u => u.Name).ToList();
     }
 
     // ---- the statement under the caret ----
@@ -213,57 +272,6 @@ public static class SqlCompletion
         return separated ? (caret, caret) : (current.Start, caret);
     }
 
-    // ---- tables used by the statement ----
-
-    private static List<Use> TableUses(List<SqlToken> tokens, string s)
-    {
-        var uses = new List<Use>();
-        string Raw(SqlToken t) => s.Substring(t.Start, t.End - t.Start);
-        string? Ident(int i) => i < tokens.Count ? Unquote(tokens[i], s) : null;
-        bool IsKeyword(int i, string w) => i < tokens.Count && tokens[i].Kind == SqlTokenKind.Word && string.Equals(Raw(tokens[i]), w, StringComparison.OrdinalIgnoreCase);
-        bool IsChar(int i, char c) => i < tokens.Count && tokens[i].Kind == SqlTokenKind.Other && s[tokens[i].Start] == c;
-        bool IsReservedWord(int i) => tokens[i].Kind == SqlTokenKind.Word && SqlCompletionVocabulary.Reserved.Contains(Raw(tokens[i]));
-
-        for (var i = 0; i < tokens.Count; i++)
-        {
-            if (tokens[i].Kind != SqlTokenKind.Word || !ObjectWords.Contains(Raw(tokens[i]))) continue;
-            var allowAlias = !IsKeyword(i, "TABLE");
-            var list = IsKeyword(i, "FROM");
-
-            var j = i + 1;
-            while (Ident(j) is { } first && !IsReservedWord(j))
-            {
-                var parts = new List<string> { first };
-                while (IsChar(j + 1, '.') && Ident(j + 2) is { } next) { parts.Add(next); j += 2; }
-                string? alias = null;
-                if (allowAlias)
-                {
-                    if (IsKeyword(j + 1, "AS") && Ident(j + 2) is { } named) { alias = named; j += 2; }
-                    else if (Ident(j + 1) is { } bare && !IsReservedWord(j + 1)) { alias = bare; j++; }
-                }
-                uses.Add(new Use(parts.Count > 1 ? parts[^2] : null, parts[^1], alias));
-                if (!list || !IsChar(j + 1, ',')) break;
-                j += 2;
-            }
-        }
-        return uses;
-    }
-
-    /// <summary>The name a Word or a quoted identifier stands for; null for a string literal and anything else.</summary>
-    private static string? Unquote(SqlToken t, string s)
-    {
-        var raw = s.Substring(t.Start, t.End - t.Start);
-        if (t.Kind == SqlTokenKind.Word) return raw;
-        if (t.Kind != SqlTokenKind.Quoted || raw.Length < 2) return null;
-        return raw[0] switch
-        {
-            '"' when raw[^1] == '"' => raw[1..^1].Replace("\"\"", "\""),
-            '[' when raw[^1] == ']' => raw[1..^1].Replace("]]", "]"),
-            '`' when raw[^1] == '`' => raw[1..^1].Replace("``", "`"),
-            _ => null,
-        };
-    }
-
     // The qualifier chain in front of the caret's dot, last part first: "o." gives [o], "sales.orders." gives [orders, sales].
     private static List<string> Qualifiers(List<SqlToken> ctx, string s)
     {
@@ -282,7 +290,16 @@ public static class SqlCompletion
 
     private static Cand Keyword(string k, int group) => new(k, k, CompletionKind.Keyword, null, k, group, 0);
 
-    private static Cand Function(string f, int group) => new(f + "(", f, CompletionKind.Function, "function", f, group, 0);
+    private static Cand Function(string f, int group, DbKind kind) =>
+        new(f + "(", f, CompletionKind.Function, "function", f, group, 0, Doc: () => SqlFunctionDocs.Describe(f, kind));
+
+    private static void AddSnippets(List<Cand> cands, DbKind kind, SnippetPlace place, int group)
+    {
+        foreach (var s in SqlSnippets.For(kind))
+            if (s.Place == place)
+                cands.Add(new Cand(s.Template, s.Trigger, CompletionKind.Snippet, s.Title, s.Trigger, group, 0,
+                    Doc: () => "Snippet: " + s.Title + "\n" + SqlSnippets.Preview(s.Template)));
+    }
 
     private static string DefaultSchema(DbKind kind) => kind switch { DbKind.Postgres => "public", DbKind.SqlServer => "dbo", _ => "" };
 
@@ -303,28 +320,48 @@ public static class SqlCompletion
         return fallback;
     }
 
-    private static void AddObjects(List<Cand> cands, IReadOnlyList<TableInfo> tables, DbKind kind, bool force)
+    /// <summary>How a table is written in a FROM: bare in the default schema, qualified elsewhere.</summary>
+    private static string ObjectText(TableInfo t, DbKind kind, bool force)
     {
+        var schema = t.Ref.Schema;
+        var plain = schema is null || string.Equals(schema, DefaultSchema(kind), StringComparison.OrdinalIgnoreCase);
+        return plain ? Fmt(t.Ref.Name, kind, force) : Fmt(schema!, kind, force) + "." + Fmt(t.Ref.Name, kind, force);
+    }
+
+    private static void AddObjects(List<Cand> cands, Sources src, ICompletionSchema? schema, bool force, HashSet<TableInfo> related)
+    {
+        var kind = src.Kind;
         var schemas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var t in tables)
+        foreach (var t in src.Tables)
         {
-            var schema = t.Ref.Schema;
-            var plain = schema is null || string.Equals(schema, DefaultSchema(kind), StringComparison.OrdinalIgnoreCase);
-            var text = plain ? Fmt(t.Ref.Name, kind, force) : Fmt(schema!, kind, force) + "." + Fmt(t.Ref.Name, kind, force);
-            cands.Add(new Cand(text, t.Ref.Name, t.IsView ? CompletionKind.View : CompletionKind.Table, schema, t.Ref.Name, 0, 0));
-            if (schema is not null && schemas.Add(schema))
-                cands.Add(new Cand(Fmt(schema, kind, force), schema, CompletionKind.Schema, "schema", schema, 1, 0));
+            var boost = (related.Contains(t) ? RelatedBoost : 0) + Math.Min(schema?.UsageOf(t.Ref) ?? 0, RelatedBoost - 1);
+            var table = t;
+            cands.Add(new Cand(ObjectText(t, kind, force), t.Ref.Name, t.IsView ? CompletionKind.View : CompletionKind.Table, t.Ref.Schema,
+                t.Ref.Name, 0, 0, boost, () => TableDoc(table, src)));
+            if (t.Ref.Schema is { } s && schemas.Add(s))
+                cands.Add(new Cand(Fmt(s, kind, force), s, CompletionKind.Schema, "schema", s, 1, 0, Doc: () => SchemaDoc(s, src.Tables)));
+        }
+        foreach (var d in src.Derived)
+        {
+            if (!d.IsCte) continue;
+            var info = d.Info;
+            cands.Add(new Cand(Fmt(info.Ref.Name, kind, force), info.Ref.Name, CompletionKind.Table, "CTE", info.Ref.Name, 0, 0,
+                RelatedBoost, () => TableDoc(info, src, "common table expression")));
         }
     }
 
-    private static void Qualified(
-        List<Cand> cands, List<string> q, bool objectContext, IReadOnlyList<TableInfo> tables, List<Use> uses, DbKind kind, bool force)
+    private static void Qualified(List<Cand> cands, List<string> q, bool objectContext, Sources src, List<Use> uses, bool force)
     {
+        var kind = src.Kind;
         void TablesOf(string schema)
         {
-            foreach (var t in tables)
+            foreach (var t in src.Tables)
                 if (string.Equals(t.Ref.Schema, schema, StringComparison.OrdinalIgnoreCase))
-                    cands.Add(new Cand(Fmt(t.Ref.Name, kind, force), t.Ref.Name, t.IsView ? CompletionKind.View : CompletionKind.Table, t.Ref.Schema, t.Ref.Name, 0, 0));
+                {
+                    var table = t;
+                    cands.Add(new Cand(Fmt(t.Ref.Name, kind, force), t.Ref.Name, t.IsView ? CompletionKind.View : CompletionKind.Table,
+                        t.Ref.Schema, t.Ref.Name, 0, 0, Doc: () => TableDoc(table, src)));
+                }
         }
 
         var name = q[0];
@@ -335,38 +372,47 @@ public static class SqlCompletion
         }
 
         TableInfo? table;
-        if (q.Count > 1) table = FindTable(tables, q[1], name, kind);
+        if (q.Count > 1) table = src.Find(q[1], name);
         else
         {
             var use = uses.FirstOrDefault(u => u.Alias is not null && string.Equals(u.Alias, name, StringComparison.OrdinalIgnoreCase))
                       ?? uses.FirstOrDefault(u => string.Equals(u.Name, name, StringComparison.OrdinalIgnoreCase));
-            table = use is null ? FindTable(tables, null, name, kind) : FindTable(tables, use.Schema, use.Name, kind);
+            table = use is null ? src.Find(null, name) : src.Find(use.Schema, use.Name);
         }
         if (table is not null) AddColumnsOf(cands, table, null, kind, force, 0);
         else if (q.Count == 1) TablesOf(name);
     }
 
-    private static void AddColumns(List<Cand> cands, IReadOnlyList<TableInfo> tables, List<Use> uses, DbKind kind, bool force)
+    /// <summary>The statement's tables that resolve, each under the name it is referred to by (its alias when it has one).</summary>
+    private static List<(TableInfo Info, string Name, Use Use)> Resolve(Sources src, List<Use> uses)
     {
-        var resolved = new List<(TableInfo Info, string Name)>();
+        var resolved = new List<(TableInfo Info, string Name, Use Use)>();
         foreach (var use in uses)
         {
-            var table = FindTable(tables, use.Schema, use.Name, kind);
+            var table = src.Find(use.Schema, use.Name);
             if (table is null) continue;
-            var name = use.Alias ?? table.Ref.Name;
-            if (!resolved.Any(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase))) resolved.Add((table, name));
+            var name = use.Alias ?? use.Name;
+            if (!resolved.Any(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase))) resolved.Add((table, name, use));
         }
+        return resolved;
+    }
+
+    private static void AddColumns(List<Cand> cands, Sources src, List<Use> uses, bool force)
+    {
+        var kind = src.Kind;
+        var resolved = Resolve(src, uses);
 
         // A column name several tables of the statement share is offered once per table, qualified.
         var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (info, _) in resolved)
+        foreach (var (info, _, _) in resolved)
             foreach (var c in info.Columns) counts[c.Name] = counts.GetValueOrDefault(c.Name) + 1;
 
         for (var i = 0; i < resolved.Count; i++)
         {
-            var (info, name) = resolved[i];
+            var (info, name, _) = resolved[i];
             AddColumnsOf(cands, info, c => counts[c.Name] > 1 ? Fmt(name, kind, false) + "." : null, kind, force, i);
-            cands.Add(new Cand(Fmt(name, kind, force), name, CompletionKind.Alias, info.Ref.ToString(), name, 1, i));
+            cands.Add(new Cand(Fmt(name, kind, force), name, CompletionKind.Alias, info.Ref.ToString(), name, 1, i,
+                Doc: () => AliasDoc(name, info)));
         }
     }
 
@@ -376,15 +422,50 @@ public static class SqlCompletion
         var foreign = new HashSet<string>(table.ForeignKeys.SelectMany(f => f.Columns), StringComparer.OrdinalIgnoreCase);
         foreach (var c in table.Columns)
         {
-            var detail = new StringBuilder(c.DataType);
-            if (c.IsPrimaryKey) detail.Append(" · PK");
-            else if (foreign.Contains(c.Name)) detail.Append(" · FK");
+            var detail = c.DataType;
+            if (c.IsPrimaryKey) detail += " · PK";
+            else if (foreign.Contains(c.Name)) detail += " · FK";
             var qualified = qualifier?.Invoke(c);
+            var column = c;
             cands.Add(new Cand(
                 (qualified ?? "") + Fmt(c.Name, kind, force), qualified is null ? c.Name : qualified + c.Name,
-                CompletionKind.Column, detail.ToString(), c.Name, 0, tableIndex * 10_000 + c.Ordinal));
+                CompletionKind.Column, detail.Length == 0 ? null : detail, c.Name, 0, tableIndex * 10_000 + c.Ordinal,
+                Doc: () => ColumnDoc(table, column)));
         }
     }
+
+    private static void Expansion(List<Cand> cands, Sources src, List<Use> uses, string? qualifier, string? typedQualifier)
+    {
+        var kind = src.Kind;
+        List<(TableInfo Info, string Name)> parts;
+        bool qualify;
+        if (qualifier is not null)
+        {
+            var use = uses.FirstOrDefault(u => u.Alias is not null && string.Equals(u.Alias, qualifier, StringComparison.OrdinalIgnoreCase))
+                      ?? uses.FirstOrDefault(u => string.Equals(u.Name, qualifier, StringComparison.OrdinalIgnoreCase));
+            var table = use is null ? src.Find(null, qualifier) : src.Find(use.Schema, use.Name);
+            if (table is null) return;
+            parts = [(table, typedQualifier!)];
+            qualify = true;
+        }
+        else
+        {
+            var resolved = Resolve(src, uses);
+            parts = resolved.Select(r => (r.Info, Fmt(r.Name, kind, false))).ToList();
+            qualify = resolved.Count > 1 || resolved.Any(r => r.Use.Alias is not null);
+        }
+        var columns = parts.SelectMany(p => p.Info.Columns.Select(c => (qualify ? p.Name + "." : "") + Fmt(c.Name, kind, false))).ToList();
+        if (columns.Count == 0) return;
+
+        var star = qualifier is null ? "*" : typedQualifier + ".*";
+        var text = string.Join(", ", columns);
+        var label = $"{star} → {Shorten(text, 60)}";
+        var detail = columns.Count == 1 ? "1 column" : $"{columns.Count} columns";
+        cands.Add(new Cand(text, label, CompletionKind.Expansion, detail, star, 0, 0,
+            Doc: () => $"Expand {star} to {detail}\n" + string.Join(",\n", columns)));
+    }
+
+    private static string Shorten(string s, int max) => s.Length <= max ? s : s[..(max - 1)] + "…";
 
     // ---- ranking ----
 
@@ -393,22 +474,23 @@ public static class SqlCompletion
     {
         var scored = new List<(Cand C, int Tier, int Score)>(cands.Count);
         foreach (var c in cands)
-        {
-            if (prefix.Length == 0 || c.Filter.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) scored.Add((c, 0, 0));
-            else if (FuzzyMatcher.Score(prefix, c.Filter) is { } score) scored.Add((c, 1, score));
-        }
+            if (CompletionMatch.Of(prefix, c.Filter) is { } m) scored.Add((c, m.Tier, m.Score));
 
         // Where the context expects objects, the kind of item leads (tables, then schemas, then keywords); elsewhere the match does:
-        // exact prefix first, then fuzzy.
+        // prefix first, then the starts of words, then a substring, then fuzzy. Inside that, joins and related or frequent tables lead.
         var ordered = objectsFirst
             ? scored.OrderBy(x => x.C.Group).ThenBy(x => x.Tier)
             : scored.OrderBy(x => x.Tier).ThenBy(x => x.C.Group);
         var items = new List<CompletionItem>();
         var seen = new HashSet<(string, CompletionKind)>();
-        foreach (var (c, _, _) in ordered.ThenByDescending(x => x.Score).ThenBy(x => x.C.Tie).ThenBy(x => x.C.Filter, StringComparer.OrdinalIgnoreCase))
+        foreach (var (c, _, _) in ordered.ThenByDescending(x => x.C.Boost).ThenByDescending(x => x.Score).ThenBy(x => x.C.Tie)
+                     .ThenBy(x => x.C.Filter, StringComparer.OrdinalIgnoreCase))
         {
             if (!seen.Add((c.Text, c.Kind))) continue;
-            items.Add(new CompletionItem(c.Text, c.Label, c.Kind, c.Detail, replaceStart, replaceLength, c.Filter == c.Label ? null : c.Filter));
+            items.Add(new CompletionItem(c.Text, c.Label, c.Kind, c.Detail, replaceStart, replaceLength, c.Filter == c.Label ? null : c.Filter)
+            {
+                Description = c.Doc?.Invoke(),
+            });
             if (items.Count >= max) break;
         }
         return items;
