@@ -1,55 +1,65 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DbExplorer.App.ViewModels"
+        xmlns:views="using:DbExplorer.App.Views"
         x:Class="DbExplorer.App.Views.VirtualKeyDialog"
+        x:DataType="vm:VirtualKeyDialogViewModel"
         Title="Define key"
         Width="500" SizeToContent="Height" MinWidth="400" MinHeight="360" MaxHeight="640"
         WindowStartupLocation="CenterOwner">
 
   <DockPanel>
-    <Border DockPanel.Dock="Bottom" Background="{DynamicResource DbxWindowBg}" BorderBrush="{DynamicResource DbxBorder}"
-            BorderThickness="0,1,0,0" Padding="20,12">
+    <views:DialogFooter DockPanel.Dock="Bottom">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-          <Button x:Name="OkButton" Content="Use this key" Classes="accent" IsDefault="True" MinWidth="104" HorizontalContentAlignment="Center" Click="OnOkClick" />
-          <Button Content="Cancel" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" Click="OnCancelClick" />
+          <Button Content="Use this key" Classes="accent" IsDefault="True" MinWidth="104" HorizontalContentAlignment="Center"
+                  IsEnabled="{Binding CanUse}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding UseTip}" Click="OnOkClick" />
+          <Button Content="Cancel" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" Click="OnCancelClick"
+                  ToolTip.Tip="Close without changing the key (Esc)" />
         </StackPanel>
-        <TextBlock x:Name="Counter" Classes="dim" VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap" />
+        <TextBlock Classes="dim" Text="{Binding CounterText}" VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap" />
       </DockPanel>
-    </Border>
+    </views:DialogFooter>
 
-    <Border DockPanel.Dock="Top" Background="{DynamicResource DbxPanelHeaderBg}" BorderBrush="{DynamicResource DbxBorder}"
-            BorderThickness="0,0,0,1" Padding="20,14">
-      <StackPanel Orientation="Horizontal" Spacing="12">
-        <PathIcon Data="{StaticResource IconKey}" Width="26" Height="26" Foreground="{DynamicResource DbxIconKey}" />
-        <StackPanel VerticalAlignment="Center">
-          <TextBlock Text="Define a key" FontSize="17" FontWeight="SemiBold" />
-          <TextBlock x:Name="Heading" Classes="dim" TextWrapping="Wrap" MaxWidth="400" />
-        </StackPanel>
-      </StackPanel>
-    </Border>
+    <views:DialogHeader DockPanel.Dock="Top" Icon="{StaticResource IconKey}" Title="Define key" Subtitle="{Binding Heading}" />
 
-    <Border DockPanel.Dock="Top" Classes="banner warn" Padding="20,8">
+    <Border DockPanel.Dock="Top" Classes="banner warn" Padding="24,8">
       <Grid ColumnDefinitions="Auto,*">
         <PathIcon Classes="bi" Data="{StaticResource IconWarning}" VerticalAlignment="Top" Margin="0,1,8,0" />
-        <TextBlock x:Name="WarningText" Grid.Column="1" TextWrapping="Wrap" FontSize="12" />
+        <TextBlock Grid.Column="1" TextWrapping="Wrap" Classes="small" Text="{x:Static vm:VirtualKeyDialogViewModel.Warning}" />
       </Grid>
     </Border>
 
-    <Border DockPanel.Dock="Top" Background="{DynamicResource DbxContentBg}" Padding="20,12,20,6">
+    <Border DockPanel.Dock="Top" Background="{DynamicResource DbxContentBg}" Padding="24,12,24,6">
       <StackPanel Spacing="6">
-        <TextBlock x:Name="ExcludedText" TextWrapping="Wrap" Classes="dim small" IsVisible="False" />
-        <TextBlock x:Name="UniqueText" TextWrapping="Wrap" Classes="dim small" IsVisible="False"
+        <TextBlock Text="{Binding ExcludedNote}" TextWrapping="Wrap" Classes="dim small" IsVisible="{Binding HasExcludedColumns}" />
+        <TextBlock TextWrapping="Wrap" Classes="dim small" IsVisible="{Binding HasUniqueIndexColumns}"
                    Text="Columns marked “unique index” are part of a unique index of this table: they are the safest choice." />
-        <CheckBox x:Name="AllColumns" Content="Use all columns" Click="OnAllColumnsClick" />
+        <CheckBox Content="Use all columns" IsChecked="{Binding UseAllColumns}" />
         <TextBlock Classes="faint small" TextWrapping="Wrap" Margin="26,-2,0,0"
                    Text="All the columns together identify a row. It works for any table but fails on duplicate rows, and the WHERE of each change gets long." />
       </StackPanel>
     </Border>
 
-    <Border Background="{DynamicResource DbxContentBg}" Padding="20,0,20,16">
+    <Border Background="{DynamicResource DbxContentBg}" Padding="24,0,24,16">
       <Border Classes="surface" Background="{DynamicResource DbxInputBg}">
         <ScrollViewer>
-          <StackPanel x:Name="ColumnList" Margin="10,8" Spacing="2" />
+          <ItemsControl ItemsSource="{Binding Columns}" Margin="10,8" IsEnabled="{Binding ColumnsEnabled}"
+                        ToolTip.ShowOnDisabled="True"
+                        ToolTip.Tip="{Binding ColumnsTip}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Spacing="2" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:VirtualKeyColumn">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected}" IsEnabled="{Binding IsKeyable}"
+                            ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding DisabledTip}" />
+                  <TextBlock Classes="faint small" Text="unique index" VerticalAlignment="Center" IsVisible="{Binding InUniqueIndex}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
         </ScrollViewer>
       </Border>
     </Border>

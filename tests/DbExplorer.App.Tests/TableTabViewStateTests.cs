@@ -352,6 +352,17 @@ public class TableTabViewStateTests : IDisposable
     }
 
     [Fact]
+    public void SqlPreview_Summary_CountsTheKinds_AndNamesTheTargetOnce()
+    {
+        var vm = new SqlPreviewViewModel(["UPDATE t SET a = 1;", "UPDATE t SET a = 2;", "DELETE FROM t;", "INSERT INTO t VALUES (1);"], "Shop");
+
+        Assert.Equal("4 statements (1 delete, 2 updates, 1 insert) will run on Shop", vm.Summary);
+        Assert.Equal("Review changes · Shop", vm.WindowTitle);
+        Assert.Equal("1 statement will run on Shop", new SqlPreviewViewModel(["-- x"], "Shop").Summary);
+        Assert.Equal($"DELETE FROM t;{Environment.NewLine}SELECT 1;", new SqlPreviewViewModel(["DELETE FROM t;", "SELECT 1;"], "S").CopyText);
+    }
+
+    [Fact]
     public async Task VirtualKeyDialog_MarksTheColumnsOfAUniqueIndex()
     {
         var session = await _t.OpenSession();

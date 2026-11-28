@@ -18,7 +18,7 @@ public sealed class DialogHeader : Border
     public static readonly StyledProperty<string?> SubtitleProperty = AvaloniaProperty.Register<DialogHeader, string?>(nameof(Subtitle));
 
     private readonly PathIcon _icon = new() { Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _title = new() { FontSize = 16, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _title = new() { Classes = { "h2" }, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _subtitle = new() { TextWrapping = TextWrapping.Wrap };
 
     public DialogHeader()

@@ -1,21 +1,22 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DbExplorer.App.ViewModels"
         xmlns:views="using:DbExplorer.App.Views"
         x:Class="DbExplorer.App.Views.SqlPreviewDialog"
-        Title="Review changes"
+        x:DataType="vm:SqlPreviewViewModel"
+        Title="{Binding WindowTitle, FallbackValue='Review changes'}"
         Width="780" Height="520" MinWidth="460" MinHeight="300"
         WindowStartupLocation="CenterOwner">
 
   <DockPanel>
     <!-- Footer: Cancel is the default and focused button (a stray Enter must never run writes); Apply is a deliberate click or Ctrl+Enter -->
-    <Border DockPanel.Dock="Bottom" Background="{DynamicResource DbxWindowBg}" BorderBrush="{DynamicResource DbxBorder}"
-            BorderThickness="0,1,0,0" Padding="20,12">
+    <views:DialogFooter DockPanel.Dock="Bottom">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
           <Button x:Name="ApplyButton" Content="Apply changes" Classes="accent" MinWidth="110" HorizontalContentAlignment="Center"
                   Click="OnApplyClick" ToolTip.Tip="Run all the statements in one transaction (Ctrl+Enter)" />
-          <Button x:Name="CancelButton" Content="Cancel" IsDefault="True" IsCancel="True" MinWidth="90" HorizontalContentAlignment="Center"
-                  Click="OnCancelClick" />
+          <Button x:Name="CancelButton" Content="Cancel" IsDefault="True" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center"
+                  Click="OnCancelClick" ToolTip.Tip="Close without writing anything (Esc)" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
           <Button x:Name="CopyButton" Content="Copy SQL" Click="OnCopyClick" ToolTip.Tip="Copy all the statements to the clipboard" />
@@ -25,48 +26,33 @@
           </StackPanel>
         </StackPanel>
       </DockPanel>
-    </Border>
+    </views:DialogFooter>
 
-    <!-- Header: what will run, and where -->
-    <Border DockPanel.Dock="Top" Background="{DynamicResource DbxPanelHeaderBg}" BorderBrush="{DynamicResource DbxBorder}"
-            BorderThickness="0,0,0,1" Padding="20,14">
-      <Grid ColumnDefinitions="Auto,*,Auto">
-        <PathIcon Data="{StaticResource IconSave}" Width="26" Height="26" Foreground="{DynamicResource DbxAccent}" Margin="0,0,12,0" />
-        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-          <TextBlock Text="Review changes" FontSize="17" FontWeight="SemiBold" />
-          <TextBlock x:Name="Summary" Classes="dim" />
-          <TextBlock x:Name="Breakdown" Classes="dim small" />
-        </StackPanel>
-        <Border Grid.Column="2" Classes="badge" VerticalAlignment="Center" Padding="9,3" Margin="12,0,0,0">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <PathIcon Data="{StaticResource IconDatabase}" Width="13" Height="13" Foreground="{DynamicResource DbxAccent}" />
-            <TextBlock x:Name="Target" FontWeight="SemiBold" FontSize="12" />
-          </StackPanel>
-        </Border>
-      </Grid>
-    </Border>
+    <!-- Header: what will run, and where (the target is named once, in the subtitle) -->
+    <views:DialogHeader DockPanel.Dock="Top" Icon="{StaticResource IconScript}" Title="Review changes" Subtitle="{Binding Summary}" />
 
-    <Border DockPanel.Dock="Top" Classes="banner info" Padding="20,8">
+    <Border DockPanel.Dock="Top" Classes="banner info" Padding="24,8">
       <Grid ColumnDefinitions="Auto,*">
         <PathIcon Classes="bi" Data="{StaticResource IconInfo}" VerticalAlignment="Top" Margin="0,1,8,0" />
-        <TextBlock Grid.Column="1" TextWrapping="Wrap" FontSize="12"
+        <TextBlock Grid.Column="1" TextWrapping="Wrap" Classes="small"
                    Text="Preview only. Values are shown inline here; the real run uses bound parameters. Everything runs in one transaction: if one statement fails, nothing is written." />
       </Grid>
     </Border>
 
     <Border Background="{DynamicResource DbxContentBg}">
       <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-        <ItemsControl x:Name="Statements" Margin="20,14">
+        <ItemsControl ItemsSource="{Binding Items}" Margin="24,14">
           <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="views:StatementItem">
+            <DataTemplate x:DataType="vm:StatementItem">
               <Border Classes="surface" Margin="0,0,0,8" Padding="10,8">
                 <Grid ColumnDefinitions="64,*">
                   <Border Classes="badge" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,3,0,0"
                           Classes.warn="{Binding IsUpdate}" Classes.error="{Binding IsDelete}" Classes.success="{Binding IsInsert}">
-                    <TextBlock Text="{Binding Kind}" FontSize="10.5" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Kind}" FontWeight="SemiBold" />
                   </Border>
                   <TextBox Grid.Column="1" Text="{Binding Sql, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Classes="bare"
-                           Background="Transparent" FontFamily="{DynamicResource DbxMonoFont}" FontSize="12.5" MinHeight="0" Padding="2" />
+                           Background="Transparent" FontFamily="{DynamicResource DbxMonoFont}" FontSize="{DynamicResource DbxMonoFontSize}"
+                           MinHeight="0" Padding="2" AutomationProperties.Name="{Binding Kind, StringFormat='{}{0} statement'}" />
                 </Grid>
               </Border>
             </DataTemplate>

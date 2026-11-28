@@ -837,6 +837,31 @@ public class EditingViewModelTests : IDisposable
     }
 
     [Fact]
+    public void KeyDialog_CounterAndUseButton_FollowTheTicks()
+    {
+        var vm = new VirtualKeyDialogViewModel(Table(("a", "int"), ("b", "int"), ("t", "text")), DbKind.SqlServer, null);
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.False(vm.CanUse);
+        Assert.Equal("Select at least one column.", vm.CounterText);
+        Assert.Equal("Select at least one column.", vm.UseTip);   // the disabled button says why
+
+        vm.Columns[0].IsSelected = true;
+        Assert.True(vm.CanUse);
+        Assert.Contains(nameof(VirtualKeyDialogViewModel.CanUse), changed);
+        Assert.Equal("1 column selected", vm.CounterText);
+        vm.Columns[1].IsSelected = true;
+        Assert.Equal("2 columns selected", vm.CounterText);
+
+        vm.UseAllColumns = true;
+        Assert.False(vm.ColumnsEnabled);
+        Assert.NotNull(vm.ColumnsTip);
+        Assert.Equal("All columns", vm.CounterText);
+        Assert.Null(vm.Columns[0].DisabledTip);
+        Assert.NotNull(vm.Columns[2].DisabledTip);   // text: the disabled check box says why
+    }
+
+    [Fact]
     public void KeyDialog_StartsFromTheCurrentKey()
     {
         var vm = new VirtualKeyDialogViewModel(Table(("a", "int"), ("b", "int")), DbKind.Sqlite, ["B"]);
