@@ -187,4 +187,18 @@ ope"], _validated);   // only the typed folder was checked, never the blank one
         Assert.False(vm.IsChecking);
         Assert.Equal([@"C:\dbupdate"], _validated);   // validated once, by OK
     }
+
+    [Fact]
+    public async Task ValidateSoon_AfterAnEndedCheck_ANewCheckAndConfirmStillWork()
+    {
+        var vm = Vm();
+        vm.DbUpdatePath = @"C:\first";
+        await vm.ValidateSoonAsync(delayMs: 5);   // its source is disposed when it ends
+        vm.DbUpdatePath = @"C:\second";
+        await vm.ValidateSoonAsync(delayMs: 5);
+
+        Assert.True(vm.TryConfirm());
+        Assert.False(vm.IsChecking);
+        Assert.Equal([@"C:\first", @"C:\second", @"C:\second"], _validated);
+    }
 }

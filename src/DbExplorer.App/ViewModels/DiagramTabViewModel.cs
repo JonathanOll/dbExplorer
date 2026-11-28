@@ -117,14 +117,14 @@ public sealed partial class DiagramTabViewModel : TabViewModel
     public Task ArrangeAsync() => Pending = RunAsync(read: false);
 
     [RelayCommand]
-    private void Cancel() => _work?.Cancel();
+    private void Cancel() => _work.CancelQuietly();
 
     /// <summary>Stops the work in progress: the tab is closing.</summary>
-    public void Close() => _work?.Cancel();
+    public void Close() => _work.CancelQuietly();
 
     private async Task RunAsync(bool read)
     {
-        _work?.Cancel();
+        _work.CancelQuietly();
         var work = _work = new CancellationTokenSource();
         var ct = work.Token;
         IsBusy = true;
@@ -169,7 +169,12 @@ public sealed partial class DiagramTabViewModel : TabViewModel
         }
         finally
         {
-            if (ReferenceEquals(work, _work)) IsBusy = false;
+            if (ReferenceEquals(work, _work))
+            {
+                IsBusy = false;
+                _work = null;
+            }
+            work.Dispose();   // its tasks have ended: each await above waited for the work it started
         }
     }
 

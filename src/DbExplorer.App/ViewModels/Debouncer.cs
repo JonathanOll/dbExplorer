@@ -12,8 +12,10 @@ public sealed class Debouncer : IDisposable
     public void Schedule(TimeSpan delay, Action action)
     {
         var cts = new CancellationTokenSource();
+        // The delay takes the token before the source is published: once published, another call may dispose it.
+        var waiting = Task.Delay(delay, cts.Token);
         Release(Interlocked.Exchange(ref _pending, cts));
-        _ = Task.Delay(delay, cts.Token).ContinueWith(
+        _ = waiting.ContinueWith(
             t => { if (!t.IsCanceled) action(); },
             CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
     }

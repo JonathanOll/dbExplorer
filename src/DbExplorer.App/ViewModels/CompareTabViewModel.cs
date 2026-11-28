@@ -237,7 +237,7 @@ public sealed partial class CompareTabViewModel : TabViewModel, IGridExportHost
     public void Cancel()
     {
         if (!IsBusy) return;
-        _work?.Cancel();
+        _work.CancelQuietly();
         _work = null;
         IsBusy = false;
         Clear();
@@ -269,7 +269,7 @@ public sealed partial class CompareTabViewModel : TabViewModel, IGridExportHost
     /// <summary>The tab is closed: stops the work in flight.</summary>
     public void Close()
     {
-        _work?.Cancel();
+        _work.CancelQuietly();
         _work = null;
     }
 
@@ -282,7 +282,7 @@ public sealed partial class CompareTabViewModel : TabViewModel, IGridExportHost
 
     private async Task RunAsync()
     {
-        _work?.Cancel();
+        _work.CancelQuietly();
         var work = _work = new CancellationTokenSource();
         var ct = work.Token;
         IsBusy = true;
@@ -346,7 +346,12 @@ public sealed partial class CompareTabViewModel : TabViewModel, IGridExportHost
         }
         finally
         {
-            if (ReferenceEquals(_work, work)) IsBusy = false;
+            if (ReferenceEquals(_work, work))
+            {
+                IsBusy = false;
+                _work = null;
+            }
+            work.Dispose();   // its tasks have ended: each await above waited for the work it started
         }
     }
 

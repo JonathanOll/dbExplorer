@@ -78,21 +78,23 @@ public sealed partial class OptionsViewModel : ObservableObject
     /// </summary>
     public async Task ValidateSoonAsync(int delayMs = 450)
     {
-        _checkCts?.Cancel();
-        var cts = _checkCts = new CancellationTokenSource();
+        _checkCts.CancelQuietly();
         var path = DbUpdatePath.Trim();
         if (path.Length == 0)
         {
+            _checkCts = null;
             IsChecking = false;
             return;
         }
 
         if (path == _validatedPath && (PathError is not null || PathInfo is not null))
         {
+            _checkCts = null;
             IsChecking = false;   // already answered
             return;
         }
 
+        var cts = _checkCts = new CancellationTokenSource();
         IsChecking = true;
         try
         {
@@ -116,7 +118,12 @@ public sealed partial class OptionsViewModel : ObservableObject
         }
         finally
         {
-            if (_checkCts == cts) IsChecking = false;
+            if (_checkCts == cts)
+            {
+                _checkCts = null;
+                IsChecking = false;
+            }
+            cts.Dispose();   // the delay and the check it started have ended
         }
     }
 
@@ -140,7 +147,7 @@ public sealed partial class OptionsViewModel : ObservableObject
     public bool TryConfirm()
     {
         Result = null;
-        _checkCts?.Cancel();
+        _checkCts.CancelQuietly();
         IsChecking = false;
         ValidatePath();
         if (PathError is not null) return false;
