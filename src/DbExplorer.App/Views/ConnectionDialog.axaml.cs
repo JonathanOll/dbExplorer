@@ -19,9 +19,27 @@ public partial class ConnectionDialog : Window
             NameBox.Focus();
             NameBox.SelectAll();
         };
+        Body.ScrollChanged += (_, _) => Header.IsScrolledUnder = Body.Offset.Y > 0.5;
+        DataContextChanged += (_, _) => Watch();
     }
 
     private ConnectionDialogViewModel? ViewModel => DataContext as ConnectionDialogViewModel;
+
+    private ConnectionDialogViewModel? _watched;
+
+    // Test connection is in the footer: its outcome is at the end of the form, so bring it into view when it arrives.
+    private void Watch()
+    {
+        if (_watched is not null) _watched.PropertyChanged -= OnViewModelChanged;
+        _watched = ViewModel;
+        if (_watched is not null) _watched.PropertyChanged += OnViewModelChanged;
+    }
+
+    private void OnViewModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ConnectionDialogViewModel.TestMessage) or nameof(ConnectionDialogViewModel.IsTesting))
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => Outcome.BringIntoView(), Avalonia.Threading.DispatcherPriority.Background);
+    }
 
     /// <summary>The form is tall (SQL Server shows the most): never taller than the screen it opens on, the body scrolls instead.</summary>
     private void CapHeight()
@@ -82,7 +100,7 @@ public partial class ConnectionDialog : Window
             var ssh = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh");
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "Select private key file",
+                Title = "Choose the SSH private key file",
                 AllowMultiple = false,
                 SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(ssh),
                 FileTypeFilter = [FilePickerFileTypes.All],
@@ -104,9 +122,9 @@ public partial class ConnectionDialog : Window
             {
                 Title = which switch
                 {
-                    "root" => "Select the root CA file",
-                    "key" => "Select the client key file",
-                    _ => "Select the client certificate file",
+                    "root" => "Choose the root CA file",
+                    "key" => "Choose the client key file",
+                    _ => "Choose the client certificate file",
                 },
                 AllowMultiple = false,
                 FileTypeFilter =
@@ -133,7 +151,7 @@ public partial class ConnectionDialog : Window
         {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "Select SQLite database file",
+                Title = "Choose the SQLite database file",
                 AllowMultiple = false,
                 FileTypeFilter =
                 [

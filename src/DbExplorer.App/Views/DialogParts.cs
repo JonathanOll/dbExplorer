@@ -17,6 +17,9 @@ public sealed class DialogHeader : Border
     public static readonly StyledProperty<string?> TitleProperty = AvaloniaProperty.Register<DialogHeader, string?>(nameof(Title));
     public static readonly StyledProperty<string?> SubtitleProperty = AvaloniaProperty.Register<DialogHeader, string?>(nameof(Subtitle));
 
+    /// <summary>The body below is scrolled: the hairline turns into a full border so the fields do not seem to run under the band.</summary>
+    public static readonly StyledProperty<bool> IsScrolledUnderProperty = AvaloniaProperty.Register<DialogHeader, bool>(nameof(IsScrolledUnder));
+
     private readonly PathIcon _icon = new() { Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _title = new() { Classes = { "h2" }, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _subtitle = new() { TextWrapping = TextWrapping.Wrap };
@@ -52,11 +55,14 @@ public sealed class DialogHeader : Border
     public Geometry? Icon { get => GetValue(IconProperty); set => SetValue(IconProperty, value); }
     public string? Title { get => GetValue(TitleProperty); set => SetValue(TitleProperty, value); }
     public string? Subtitle { get => GetValue(SubtitleProperty); set => SetValue(SubtitleProperty, value); }
+    public bool IsScrolledUnder { get => GetValue(IsScrolledUnderProperty); set => SetValue(IsScrolledUnderProperty, value); }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
         if (change.Property == IconProperty) _icon.Data = Icon;
+        else if (change.Property == IsScrolledUnderProperty)
+            Bind(BorderBrushProperty, this.GetResourceObservable(IsScrolledUnder ? "DbxBorder" : "DbxBorderSubtle"));
         else if (change.Property == TitleProperty) _title.Text = Title;
         else if (change.Property == SubtitleProperty)
         {

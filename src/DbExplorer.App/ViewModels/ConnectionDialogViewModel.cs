@@ -38,6 +38,8 @@ public partial class ConnectionDialogViewModel : ObservableObject
         _protector = protector;
         _takenNames = takenNames;
         _existing = existing;
+        // "None", like the environment; a folder that is itself named "None" keeps the old wording so it stays choosable.
+        NoFolderLabel = folders.Contains("None", StringComparer.OrdinalIgnoreCase) ? "(no folder)" : "None";
         FolderChoices = [NoFolderLabel, .. folders];
         if (existing is null) return;
 
@@ -60,9 +62,10 @@ public partial class ConnectionDialogViewModel : ObservableObject
 
     public IReadOnlyList<DbKind> Kinds { get; } = [DbKind.Postgres, DbKind.SqlServer, DbKind.MySql, DbKind.Sqlite];
 
-    public const string NoFolderLabel = "(no folder)";
+    /// <summary>The empty choice of the folder drop-down (the connection sits at the root of the tree).</summary>
+    public string NoFolderLabel { get; }
 
-    /// <summary>Entries of the folder drop-down: "(no folder)" followed by the folder names.</summary>
+    /// <summary>Entries of the folder drop-down: <see cref="NoFolderLabel"/> followed by the folder names.</summary>
     public IReadOnlyList<string> FolderChoices { get; }
 
     /// <summary>Bridge between the drop-down (which cannot select null) and <see cref="Folder"/> (null = tree root).</summary>
@@ -74,7 +77,7 @@ public partial class ConnectionDialogViewModel : ObservableObject
 
     public IReadOnlyList<DbEnvironment> Environments => DbEnvironments.All;
 
-    [ObservableProperty] private DbEnvironment _selectedEnvironment;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowProductionHint))] private DbEnvironment _selectedEnvironment;
 
     public bool IsEdit => _existing is not null;
     public string Title => IsEdit ? "Edit connection" : "New connection";
@@ -90,7 +93,7 @@ public partial class ConnectionDialogViewModel : ObservableObject
     [ObservableProperty] private string _name = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsSqlite), nameof(IsNetwork), nameof(IsSqlServer), nameof(DatabaseLabel), nameof(DatabasePlaceholder), nameof(ShowSsh), nameof(IsPostgres), nameof(ShowTls))]
+    [NotifyPropertyChangedFor(nameof(IsSqlite), nameof(IsNetwork), nameof(IsSqlServer), nameof(DatabaseLabel), nameof(DatabasePlaceholder), nameof(ShowSsh), nameof(IsPostgres), nameof(ShowTls), nameof(PortWatermark))]
     private DbKind _kind = DbKind.Postgres;
 
     [ObservableProperty] private string _host = "";
@@ -134,7 +137,7 @@ public partial class ConnectionDialogViewModel : ObservableObject
         || SshHostError is not null || SshPortError is not null || SshUserError is not null || SshKeyError is not null
         || TlsCertificateError is not null;
 
-    [ObservableProperty] private bool _isTesting;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(TestTip))] private bool _isTesting;
     [ObservableProperty] private bool _testSucceeded;
 
     [ObservableProperty]
@@ -148,8 +151,20 @@ public partial class ConnectionDialogViewModel : ObservableObject
     public bool IsSqlite => Kind == DbKind.Sqlite;
     public bool IsNetwork => Kind != DbKind.Sqlite;
     public bool IsSqlServer => Kind == DbKind.SqlServer;
-    public string DatabaseLabel => IsSqlite ? "Database file" : "Database";
+    public string DatabaseLabel => IsSqlite ? "Data_base file" : "_Database";
     public string DatabasePlaceholder => IsSqlite ? @"C:\data\my.db" : "";
+
+    /// <summary>The default port of the engine, shown in an empty port box (an empty port uses it).</summary>
+    public string PortWatermark => DefaultPorts[Kind]?.ToString() ?? "";
+
+    /// <summary>The default SSH port, shown in an empty SSH port box.</summary>
+    public string SshPortWatermark => SshTunnelConfig.DefaultPort.ToString();
+
+    /// <summary>The "every write asks first" note is about Production only.</summary>
+    public bool ShowProductionHint => SelectedEnvironment == DbEnvironment.Production;
+
+    /// <summary>The tooltip of Test connection: what it does, or why it is off (a test is already running).</summary>
+    public string TestTip => IsTesting ? "A test is running: wait for it, or cancel it." : "Try to connect with these settings";
 
     partial void OnKindChanging(DbKind oldValue, DbKind newValue)
     {

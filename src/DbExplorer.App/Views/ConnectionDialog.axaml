@@ -24,7 +24,7 @@
       <Setter Property="Padding" Value="8,2" />
       <Setter Property="Margin" Value="0,0,4,0" />
       <Setter Property="MinHeight" Value="0" />
-      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontSize" Value="{DynamicResource DbxSmallFontSize}" />
       <Setter Property="Foreground" Value="{DynamicResource DbxTextDim}" />
     </Style>
     <Style Selector="ToggleButton.reveal:checked /template/ ContentPresenter#PART_ContentPresenter">
@@ -32,26 +32,46 @@
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="TextElement.Foreground" Value="{DynamicResource DbxAccent}" />
     </Style>
+    <!-- Four engine cards on one row: narrower side padding so "MySQL / MariaDB" fits on one line like the others -->
+    <Style Selector="ListBox#EngineList ListBoxItem.choice">
+      <Setter Property="Padding" Value="6,10" />
+    </Style>
     <Style Selector="TextBlock.optdesc">
-      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontSize" Value="{DynamicResource DbxSmallFontSize}" />
       <Setter Property="Foreground" Value="{DynamicResource DbxTextDim}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
   </Window.Styles>
 
   <DockPanel>
+    <!-- Test connection sits in the footer: always reachable, even when a short screen makes the form scroll -->
     <views:DialogFooter DockPanel.Dock="Bottom">
-      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-        <Button Content="{Binding OkText}" Classes="accent" IsDefault="True" Click="OnOkClick" MinWidth="104" HorizontalContentAlignment="Center" />
-        <Button Content="Cancel" IsCancel="True" Click="OnCancelClick" MinWidth="88" HorizontalContentAlignment="Center" />
-      </StackPanel>
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+          <Button Content="{Binding OkText}" Classes="accent" IsDefault="True" Click="OnOkClick" MinWidth="104" HorizontalContentAlignment="Center" />
+          <Button Content="Cancel" IsCancel="True" Click="OnCancelClick" MinWidth="88" HorizontalContentAlignment="Center" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button x:Name="TestButton" Command="{Binding TestConnectionCommand}" AutomationProperties.Name="Test connection"
+                  ToolTip.Tip="{Binding TestTip}" ToolTip.ShowOnDisabled="True">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12" Foreground="{DynamicResource DbxRun}" />
+              <TextBlock Text="Test connection" />
+            </StackPanel>
+          </Button>
+          <PathIcon Classes="spin" Data="{StaticResource IconRefresh}" Width="14" Height="14" VerticalAlignment="Center"
+                    Foreground="{DynamicResource DbxAccent}" IsVisible="{Binding IsTesting}" ToolTip.Tip="Testing…" />
+          <Button Content="Cancel test" Classes="subtle" Command="{Binding CancelTestCommand}" IsVisible="{Binding IsTesting}"
+                  ToolTip.Tip="Stop the test" />
+        </StackPanel>
+      </DockPanel>
     </views:DialogFooter>
 
-    <views:DialogHeader DockPanel.Dock="Top" Icon="{StaticResource IconDatabase}" Title="{Binding Title}"
+    <views:DialogHeader x:Name="Header" DockPanel.Dock="Top" Icon="{StaticResource IconDatabase}" Title="{Binding Title}"
                         Subtitle="Passwords and secrets are stored encrypted for your Windows user." />
 
     <!-- Scrolls when the screen is shorter than the form (the window caps its own height, see the code-behind) -->
-    <ScrollViewer Background="{DynamicResource DbxContentBg}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <ScrollViewer x:Name="Body" Background="{DynamicResource DbxContentBg}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <Border Padding="24,20,24,22">
       <StackPanel Spacing="18">
 
@@ -68,7 +88,7 @@
               <StackPanel HorizontalAlignment="Center" Spacing="6">
                 <views:EngineIcon Kind="{Binding .}" Width="18" Height="18" HorizontalAlignment="Center" />
                 <TextBlock Text="{Binding ., Converter={x:Static views:Icons.EngineName}}" FontWeight="SemiBold" HorizontalAlignment="Center"
-                           TextWrapping="Wrap" TextAlignment="Center" />
+                         Classes="small" TextWrapping="NoWrap" TextAlignment="Center" />
               </StackPanel>
             </DataTemplate>
           </ListBox.ItemTemplate>
@@ -107,7 +127,7 @@
                   </DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <TextBlock Classes="optdesc" Text="On Production, every write asks for confirmation first." />
+              <TextBlock Classes="optdesc" Text="Every write asks for confirmation first." IsVisible="{Binding ShowProductionHint}" />
             </StackPanel>
           </Grid>
         </StackPanel>
@@ -122,7 +142,7 @@
                 <TextBox x:Name="HostBox" Text="{Binding Host}" Watermark="server.example.com"
                          Classes.error="{Binding HostError, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 <TextBlock Grid.Column="1" Classes="dim" Text="Port" Margin="14,0,8,0" VerticalAlignment="Center" />
-                <TextBox Grid.Column="2" Text="{Binding PortText}" AutomationProperties.Name="Port"
+                <TextBox Grid.Column="2" Text="{Binding PortText}" Watermark="{Binding PortWatermark}" AutomationProperties.Name="Port"
                          Classes.error="{Binding PortError, Converter={x:Static ObjectConverters.IsNotNull}}" />
               </Grid>
               <TextBlock Classes="fielderror" Text="{Binding HostError}"
@@ -193,15 +213,15 @@
           <TextBlock Classes="section" Text="TLS" Margin="0" />
 
           <Grid ColumnDefinitions="92,*">
-            <Label Classes="cap" Content="SSL _mode" Target="{Binding #TlsModeBox}" />
+            <Label Classes="cap" Content="TLS _mode" Target="{Binding #TlsModeBox}" />
             <StackPanel Grid.Column="1" Spacing="4">
               <ComboBox x:Name="TlsModeBox" HorizontalAlignment="Stretch" ItemsSource="{Binding TlsModes}"
-                        SelectedItem="{Binding TlsMode}" AutomationProperties.Name="SSL mode" />
+                        SelectedItem="{Binding TlsMode}" AutomationProperties.Name="TLS mode" />
               <TextBlock Classes="optdesc" Text="{Binding TlsHint}" />
             </StackPanel>
           </Grid>
 
-          <Border x:Name="TlsWarningBanner" Classes="banner warn" CornerRadius="6" BorderThickness="1" Margin="92,0,0,0"
+          <Border x:Name="TlsWarningBanner" Classes="banner warn" CornerRadius="{DynamicResource DbxRadius}" BorderThickness="1" Margin="92,0,0,0"
                   IsVisible="{Binding HasTlsWarning}">
             <Grid ColumnDefinitions="Auto,*">
               <PathIcon Classes="bi" Data="{StaticResource IconWarning}" VerticalAlignment="Top" Margin="0,2,8,0" />
@@ -222,12 +242,12 @@
             </StackPanel>
           </Grid>
 
-          <CheckBox x:Name="ClientCertificateCheck" Margin="92,0,0,0" IsChecked="{Binding UseClientCertificate}"
+          <CheckBox x:Name="ClientCertificateCheck" IsChecked="{Binding UseClientCertificate}"
                     IsVisible="{Binding ShowClientCertificateChoice}" Content="Sign in with a client certificate" />
 
           <StackPanel Spacing="12" IsVisible="{Binding ShowClientCertificate}">
             <Grid ColumnDefinitions="92,*">
-              <Label Classes="cap" Content="Certificate" Target="{Binding #TlsCertificateBox}" />
+              <Label Classes="cap" Content="Ce_rtificate" Target="{Binding #TlsCertificateBox}" />
               <StackPanel Grid.Column="1" Spacing="4">
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBox x:Name="TlsCertificateBox" Text="{Binding TlsCertificateFile}" Watermark="client.crt (PEM) or client.pfx"
@@ -242,7 +262,7 @@
             </Grid>
 
             <Grid ColumnDefinitions="92,*">
-              <Label Classes="cap" Content="Key file" Target="{Binding #TlsKeyBox}" />
+              <Label Classes="cap" Content="Ke_y file" Target="{Binding #TlsKeyBox}" />
               <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
                 <TextBox x:Name="TlsKeyBox" Text="{Binding TlsKeyFile}" Watermark="client.key; empty if in the certificate file"
                          AutomationProperties.Name="Client key file" />
@@ -252,7 +272,7 @@
             </Grid>
 
             <Grid ColumnDefinitions="92,*">
-              <Label Classes="cap" Content="Passphrase" Target="{Binding #TlsPassphraseBox}" />
+              <Label Classes="cap" Content="Pass_phrase" Target="{Binding #TlsPassphraseBox}" />
               <TextBox x:Name="TlsPassphraseBox" Grid.Column="1" Text="{Binding TlsPassphrase}" PasswordChar="•"
                        Watermark="{Binding TlsPassphraseHint}" AutomationProperties.Name="Client key passphrase" />
             </Grid>
@@ -276,7 +296,7 @@
                   <TextBox x:Name="SshHostBox" Text="{Binding SshHost}" Watermark="jump.example.com"
                            Classes.error="{Binding SshHostError, Converter={x:Static ObjectConverters.IsNotNull}}" />
                   <TextBlock Grid.Column="1" Classes="dim" Text="Port" Margin="14,0,8,0" VerticalAlignment="Center" />
-                  <TextBox x:Name="SshPortBox" Grid.Column="2" Text="{Binding SshPortText}" AutomationProperties.Name="SSH port"
+                  <TextBox x:Name="SshPortBox" Grid.Column="2" Text="{Binding SshPortText}" Watermark="{Binding SshPortWatermark}" AutomationProperties.Name="SSH port"
                            Classes.error="{Binding SshPortError, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 </Grid>
                 <TextBlock Classes="fielderror" Text="{Binding SshHostError}"
@@ -289,7 +309,7 @@
             <Grid ColumnDefinitions="92,*">
               <Label Classes="cap" Content="SSH us_er" Target="{Binding #SshUserBox}" />
               <StackPanel Grid.Column="1" Spacing="4">
-                <TextBox x:Name="SshUserBox" Text="{Binding SshUser}"
+                <TextBox x:Name="SshUserBox" Text="{Binding SshUser}" Watermark="e.g. deploy"
                          Classes.error="{Binding SshUserError, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 <TextBlock Classes="fielderror" Text="{Binding SshUserError}"
                            IsVisible="{Binding SshUserError, Converter={x:Static ObjectConverters.IsNotNull}}" />
@@ -297,13 +317,13 @@
             </Grid>
 
             <Grid ColumnDefinitions="92,*">
-              <Label Classes="cap" Content="SSH sign in" Target="{Binding #SshAuthBox}" />
+              <Label Classes="cap" Content="SSH si_gn in" Target="{Binding #SshAuthBox}" />
               <ComboBox x:Name="SshAuthBox" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding SshAuthChoices}"
                         SelectedIndex="{Binding SshAuthIndex}" AutomationProperties.Name="SSH authentication" />
             </Grid>
 
             <Grid ColumnDefinitions="92,*" IsVisible="{Binding IsSshPassword}">
-              <Label Classes="cap" Content="Password" Target="{Binding #SshPasswordBox}" />
+              <Label Classes="cap" Content="Pass_word" Target="{Binding #SshPasswordBox}" />
               <TextBox x:Name="SshPasswordBox" Grid.Column="1" Text="{Binding SshPassword}" PasswordChar="•"
                        Watermark="{Binding SshPasswordHint}" AutomationProperties.Name="SSH password" />
             </Grid>
@@ -323,7 +343,7 @@
             </Grid>
 
             <Grid ColumnDefinitions="92,*" IsVisible="{Binding IsSshKey}">
-              <Label Classes="cap" Content="Passphrase" Target="{Binding #SshPassphraseBox}" />
+              <Label Classes="cap" Content="Passphr_ase" Target="{Binding #SshPassphraseBox}" />
               <TextBox x:Name="SshPassphraseBox" Grid.Column="1" Text="{Binding SshPassphrase}" PasswordChar="•"
                        Watermark="{Binding SshPassphraseHint}" AutomationProperties.Name="Private key passphrase" />
             </Grid>
@@ -356,22 +376,10 @@
           </CheckBox>
         </StackPanel>
 
-        <!-- Test connection -->
-        <StackPanel Spacing="10">
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <Button x:Name="TestButton" Command="{Binding TestConnectionCommand}" AutomationProperties.Name="Test connection">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12" Foreground="{DynamicResource DbxRun}" />
-                <TextBlock Text="Test connection" />
-              </StackPanel>
-            </Button>
-            <PathIcon Classes="spin" Data="{StaticResource IconRefresh}" Width="14" Height="14" VerticalAlignment="Center"
-                      Foreground="{DynamicResource DbxAccent}" IsVisible="{Binding IsTesting}" />
-            <TextBlock Classes="dim" Text="Testing…" VerticalAlignment="Center" IsVisible="{Binding IsTesting}" />
-            <Button Content="Cancel test" Classes="subtle" Command="{Binding CancelTestCommand}" IsVisible="{Binding IsTesting}" />
-          </StackPanel>
+        <!-- The outcome of Test connection (the button is in the footer) and errors that belong to no field -->
+        <StackPanel x:Name="Outcome" Spacing="10">
           <StackPanel IsVisible="{Binding !IsTesting}">
-            <Border Classes="banner" CornerRadius="6" BorderThickness="1" Classes.success="{Binding TestSucceeded}"
+            <Border Classes="banner" CornerRadius="{DynamicResource DbxRadius}" BorderThickness="1" Classes.success="{Binding TestSucceeded}"
                     Classes.error="{Binding !TestSucceeded}" IsVisible="{Binding HasTestMessage}">
               <Grid ColumnDefinitions="Auto,*">
                 <PathIcon Classes="bi" Data="{StaticResource IconCheck}" IsVisible="{Binding TestSucceeded}" VerticalAlignment="Top" Margin="0,2,8,0" />
@@ -380,7 +388,7 @@
               </Grid>
             </Border>
           </StackPanel>
-          <Border Classes="banner error" CornerRadius="6" BorderThickness="1" IsVisible="{Binding HasGeneralError}">
+          <Border Classes="banner error" CornerRadius="{DynamicResource DbxRadius}" BorderThickness="1" IsVisible="{Binding HasGeneralError}">
             <Grid ColumnDefinitions="Auto,*">
               <PathIcon Classes="bi" Data="{StaticResource IconError}" VerticalAlignment="Top" Margin="0,2,8,0" />
               <SelectableTextBlock Grid.Column="1" Text="{Binding Error}" TextWrapping="Wrap" />
