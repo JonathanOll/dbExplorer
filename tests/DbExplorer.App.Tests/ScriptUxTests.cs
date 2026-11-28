@@ -254,7 +254,7 @@ public class ScriptUxTests : IDisposable
     }
 
     [Fact]
-    public async Task GoToStatement_SaysSo_WhenTheScriptWasEditedSinceTheRun()
+    public async Task GoToStatement_SaysSo_WhenTheStatementWasEditedSinceTheRun()
     {
         var tab = await _t.NewTab("SELECT 1;\nSELECT * FROM nope;");
         await tab.RunScriptAsync();
@@ -262,7 +262,7 @@ public class ScriptUxTests : IDisposable
         tab.RevealRequested += (_, _) => raised = true;
         Assert.True(tab.ResultsMatchText);
 
-        tab.Text = "-- moved\n" + tab.Text;
+        tab.Text = tab.Text.Replace("nope", "nope2");
         tab.GoToStatement(tab.Results[1]);
 
         Assert.False(tab.ResultsMatchText);

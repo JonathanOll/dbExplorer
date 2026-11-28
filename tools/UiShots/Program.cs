@@ -339,6 +339,7 @@ internal static partial class Scenes
         ("environment-connection-dialog", EnvironmentConnectionDialog),
         ("script", s => Script(s, false)),
         ("script-error", s => Script(s, true)),
+        ("script-caret", ScriptCaret),
         ("plan-sqlite", PlanSqlite),
         ("plan-sqlserver", PlanSqlServer),
         ("plan-compare", PlanCompare),
@@ -578,6 +579,40 @@ internal static partial class Scenes
         d.Window.Show();
         Pump();
         await script.RunScriptAsync();
+        await Settle();
+        await Task.Delay(100);
+        Pump();
+        return null;
+    }
+
+    // The statement marks: the caret cue on the 2nd statement (bracket, run glyph, faint band), the run marks of the last run,
+    // and the rule along the statement of the selected result (the 1st).
+    private static async Task<Window?> ScriptCaret(Demo d)
+    {
+        await Open(d);
+        var script = d.Main.NewScript()!;
+        script.Text = """
+            -- Customers per country
+            SELECT country, count(*) AS customers
+            FROM customers
+            GROUP BY country;
+
+            SELECT c.name, round(sum(o.total), 2) AS total
+            FROM orders o
+            JOIN customers c ON c.id = o.customer_id
+            GROUP BY c.id
+            ORDER BY total DESC
+            LIMIT 5;
+
+            UPDATE customers SET vip = 1 WHERE credit > 600;
+            """;
+        d.Window.Show();
+        Pump();
+        await script.RunScriptAsync();
+        await Settle();
+        script.SelectedResultTab = script.Results[0];
+        script.CaretOffset = script.Text.IndexOf("JOIN customers", StringComparison.Ordinal) + 5;
+        script.RefreshCaretStatementNow();
         await Settle();
         await Task.Delay(100);
         Pump();

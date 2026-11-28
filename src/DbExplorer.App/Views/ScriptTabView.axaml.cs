@@ -44,7 +44,9 @@ public partial class ScriptTabView : UserControl
         Editor.TextArea.Caret.PositionChanged += (_, _) => PushCaretAndSelection();
         Editor.TextArea.SelectionChanged += (_, _) => PushCaretAndSelection();
         Editor.TextArea.TextView.BackgroundRenderers.Add(_marks);
-        Editor.TextArea.LeftMargins.Add(_marks.Margin);   // the bars of the statements that ran, after the line numbers
+        Editor.TextArea.LeftMargins.Add(_marks.Margin);   // the caret cue and the bars of the statements that ran, after the line numbers
+        _marks.RunRequested += OnRunCueRequested;
+        _marks.MarkClicked += OnRunMarkClicked;
         SearchPanel.Install(Editor);   // Ctrl+F, F3 / Shift+F3, case and whole-word options
         InitCompletion();
         // After the completion: a character that ends the word closes the list first, then it is paired.
@@ -132,7 +134,9 @@ public partial class ScriptTabView : UserControl
 
         _marks.OkBrush = Token("DbxSuccess");
         _marks.ErrorBrush = Token("DbxError");
-        _marks.BandBrush = Token("DbxAccentSoft");
+        _marks.AccentBrush = Token("DbxAccent");
+        _marks.HoverBrush = Token("DbxAccentSoft");
+        _marks.CueBandBrush = Token("DbxEditorCurrentLine");
         Editor.TextArea.TextView.Redraw();
     }
 
@@ -178,7 +182,7 @@ public partial class ScriptTabView : UserControl
     {
         if (_syncing || _vm is null) return;
         _vm.Text = Editor.Text;
-        RefreshMarks();   // the marks point into the text the run used: they go as soon as it is edited
+        RefreshMarks();   // the view-model moved the marks with the edit (and dropped those it touched)
     }
 
     private void PushCaretAndSelection()
@@ -206,7 +210,7 @@ public partial class ScriptTabView : UserControl
             try { Editor.CaretOffset = Math.Min(_vm.CaretOffset, Editor.Document.TextLength); }
             finally { _syncing = false; }
         }
-        else if (e.PropertyName == nameof(ScriptTabViewModel.SelectedResult))
+        else if (e.PropertyName is nameof(ScriptTabViewModel.SelectedResult) or nameof(ScriptTabViewModel.CaretStatement))
         {
             RefreshMarks();
         }
@@ -217,23 +221,6 @@ public partial class ScriptTabView : UserControl
     }
 
     private void OnResultsChanged(object? sender, NotifyCollectionChangedEventArgs e) => RefreshMarks();
-
-    // What the last run did to the text: a bar for each statement that ran, a band over the one whose tab is selected.
-    private void RefreshMarks()
-    {
-        if (_vm is null || !_vm.ResultsMatchText || _vm.Results.Count == 0)
-        {
-            if (_marks.HasMarks) _marks.Clear();
-        }
-        else
-        {
-            var marks = _vm.Results.Where(r => r.HasRange)
-                .Select(r => new StatementMarkRenderer.Mark(r.StartOffset, r.EndOffset, r.HasError)).ToList();
-            var selected = _vm.SelectedResult is { HasRange: true } s ? (s.StartOffset, s.EndOffset) : ((int, int)?)null;
-            _marks.Set(marks, selected);
-        }
-        Editor.TextArea.TextView.InvalidateLayer(KnownLayer.Background);
-    }
 
     // "Go to statement": select it in the editor and bring it into view.
     private void OnRevealRequested(int start, int end)

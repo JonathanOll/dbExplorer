@@ -194,6 +194,7 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
         _status = hooks.Status ?? new StatusModel();
         _number = number;
         Id = restored?.TabId ?? Guid.NewGuid();
+        Results.CollectionChanged += OnResultsChangedForMarks;   // the run marks follow the results
         _savedText = "";
         if (restored is not null)
         {
@@ -262,7 +263,18 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
         : (_lastRunError, null);
 
     /// <summary>The selected range (start inclusive, end exclusive) in <see cref="Text"/>; null or empty when nothing is selected.</summary>
-    public (int Start, int End)? Selection { get; set; }
+    public (int Start, int End)? Selection
+    {
+        get => _selection;
+        set
+        {
+            if (_selection == value) return;
+            _selection = value;
+            ScheduleCaretStatement();   // a selection hides the caret cue: the selection is what runs
+        }
+    }
+
+    private (int Start, int End)? _selection;
 
     /// <summary>
     /// What the autocomplete may offer: the schema already loaded for this tab's connection. Null when the connection is not
@@ -275,7 +287,11 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
     /// Called when a fresh editor is attached (the tab control recreates the view on every tab switch): a new editor has
     /// no selection, so an old range must not linger and make Ctrl+Enter run a hidden selection.
     /// </summary>
-    public void EditorAttached() => Selection = null;
+    public void EditorAttached()
+    {
+        Selection = null;
+        ScheduleCaretStatement();   // the caret cue of the text the editor now shows
+    }
 
     /// <summary>Maximum rows kept per result set, between <see cref="MinRowLimit"/> and <see cref="MaxRowLimit"/>.</summary>
     public int RowLimit
@@ -331,18 +347,18 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
     public event Action<int, int>? RevealRequested;
 
     /// <summary>
-    /// "Go to statement" of a result: selects the statement in the editor. The tab points into the text of the run, so it
-    /// says so, and does nothing, when the script was edited since.
+    /// "Go to statement" of a result: selects the statement in the editor, where it is now (edits elsewhere in the script move
+    /// it). It says so, and does nothing, when the statement itself was edited since the run.
     /// </summary>
     public void GoToStatement(StatementResultViewModel result)
     {
         if (!result.HasRange) return;
-        if (_runText != Text)
+        if (CurrentRangeOf(result) is not { } range)
         {
-            _status.Info("The script changed since this run, so the statement cannot be located. Run it again.");
+            _status.Info("The statement changed since this run, so it cannot be located. Run it again.");
             return;
         }
-        RevealRequested?.Invoke(result.StartOffset, result.EndOffset);
+        RevealRequested?.Invoke(range.Start, range.End);
     }
 
     private (int Start, int End)? _pendingReveal;
@@ -1318,6 +1334,7 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
     public void Close()
     {
         DiscardPersisted(keepOpen: false);
+        CloseMarks();
         Cancel();
         ClaudePanel?.Close();
         CloseGroupRun();

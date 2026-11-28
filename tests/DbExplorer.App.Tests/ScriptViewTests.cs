@@ -213,19 +213,44 @@ public class ScriptViewTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task TheMarks_FollowTheRun_AndGoAsSoonAsTheTextIsEdited()
+    public async Task TheMarks_FollowEditsElsewhere_AndGoWhenTheirOwnStatementIsEdited()
     {
         var (window, view, tab) = await Open("SELECT 1;\nSELECT * FROM nope;");
         await tab.RunScriptAsync();
         Pump();
         var editor = view.FindControl<TextEditor>("Editor")!;
         var renderer = editor.TextArea.TextView.BackgroundRenderers.OfType<StatementMarkRenderer>().Single();
-        Assert.True(renderer.HasMarks);
+        Assert.Equal(2, renderer.Marks.Count);
 
         editor.Document.Insert(0, "-- edited\n");
         Pump();
 
-        Assert.False(renderer.HasMarks);
+        Assert.Equal(2, renderer.Marks.Count);   // moved down with the text
+        Assert.Equal(editor.Text.IndexOf("SELECT * FROM", StringComparison.Ordinal), renderer.Marks[1].Start);
+
+        editor.Document.Insert(editor.Text.IndexOf("nope", StringComparison.Ordinal), "x");
+        Pump();
+
+        Assert.Single(renderer.Marks);
+        Assert.Equal("SELECT 1", editor.Text[renderer.Marks[0].Start..renderer.Marks[0].End]);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task TheCaretCue_ShowsTheStatementCtrlEnterRuns_AndHidesForASelection()
+    {
+        var (window, view, tab) = await Open("SELECT 1;\n\nSELECT 2\nFROM t;");
+        var editor = view.FindControl<TextEditor>("Editor")!;
+        var renderer = editor.TextArea.TextView.BackgroundRenderers.OfType<StatementMarkRenderer>().Single();
+
+        editor.CaretOffset = editor.Text.IndexOf("FROM", StringComparison.Ordinal);
+        tab.RefreshCaretStatementNow();
+        Pump();
+        Assert.Equal((editor.Text.IndexOf("SELECT 2", StringComparison.Ordinal), editor.Text.Length - 1), renderer.Cue);
+
+        editor.Select(0, 6);
+        Pump();
+        Assert.Null(renderer.Cue);
         window.Close();
     }
 
