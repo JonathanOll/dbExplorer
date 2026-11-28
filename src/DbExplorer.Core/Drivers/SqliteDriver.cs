@@ -8,6 +8,9 @@ public sealed partial class SqliteDriver : IDbDriver
 {
     public DbKind Kind => DbKind.Sqlite;
 
+    // A SQLite file has no schema level that matters ("main" only): tables hang directly under the connection.
+    public bool HasSchemas => false;
+
     public string ParamPrefix => "@";
 
     public string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"") + "\"";

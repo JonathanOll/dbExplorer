@@ -26,6 +26,7 @@ internal sealed class SqlLog
 internal sealed class RecordingDriver(IDbDriver inner, SqlLog log) : IDbDriver
 {
     public DbKind Kind => inner.Kind;
+    public bool HasSchemas => inner.HasSchemas;
     public string ParamPrefix => inner.ParamPrefix;
     public string Quote(string identifier) => inner.Quote(identifier);
     public string QuoteTable(TableRef t) => inner.QuoteTable(t);

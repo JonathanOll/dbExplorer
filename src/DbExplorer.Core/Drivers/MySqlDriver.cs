@@ -14,6 +14,14 @@ public sealed partial class MySqlDriver(ISecretProtector? secrets = null) : IDbD
 
     public DbKind Kind => DbKind.MySql;
 
+    // A MySQL "database" is the schema: tables hang directly under the connection.
+    public bool HasSchemas => false;
+
+    public bool SupportsActualPlan => true;
+
+    public string ActualPlanDescription =>
+        "Run the statements and show the plan they ran with, with real rows and times (MariaDB: ANALYZE; MySQL: EXPLAIN ANALYZE, SELECT only). The rows themselves are not returned";
+
     public IDbDriver WithSecrets(ISecretProtector protector) => new MySqlDriver(protector);
 
     public string ParamPrefix => "@";

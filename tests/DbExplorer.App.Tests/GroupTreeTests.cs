@@ -705,6 +705,7 @@ internal sealed class HangingSqliteDriver : DbExplorer.Core.Drivers.IDbDriver
     public TaskCompletionSource Entered { get; } = new();
 
     public DbKind Kind => _inner.Kind;
+    public bool HasSchemas => _inner.HasSchemas;
     public string ParamPrefix => _inner.ParamPrefix;
     public string Quote(string identifier) => _inner.Quote(identifier);
     public string QuoteTable(TableRef t) => _inner.QuoteTable(t);

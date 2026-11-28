@@ -309,7 +309,7 @@ public partial class ConnectionTreeViewModel : ObservableObject
     public static void ApplySchema(ConnectionNodeViewModel node, Session session)
     {
         var tables = session.Schema;
-        if (session.Driver.Kind is DbKind.Sqlite or DbKind.MySql)   // no schema level
+        if (!session.Driver.HasSchemas)
         {
             node.SetLazyChildren(() => SchemaChildren(node, session, "", tables));
             node.IsExpanded = tables.Count <= AutoExpandLimit;

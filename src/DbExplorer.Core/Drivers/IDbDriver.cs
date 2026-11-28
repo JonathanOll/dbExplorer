@@ -62,6 +62,21 @@ public interface IDbDriver
 
     Task<IReadOnlyList<TableInfo>> LoadSchemaAsync(DbConnection c, CancellationToken ct);
 
+    // ---- engine capabilities (the defaults describe an engine with schemas and no extras) ----
+
+    /// <summary>True when tables sit under a schema level (false: tables hang directly under the database).</summary>
+    bool HasSchemas => true;
+
+    /// <summary>True when the engine reports per-statement I/O and time statistics (STATISTICS IO / TIME).</summary>
+    bool SupportsStatistics => false;
+
+    /// <summary>True when the engine can give the plan a statement really ran with.</summary>
+    bool SupportsActualPlan => false;
+
+    /// <summary>What running with the actual plan does on this engine, in plain words (a tooltip).</summary>
+    string ActualPlanDescription =>
+        "Run the statements and show the plan they ran with, with real row counts and times, next to the results";
+
     // ---- views and routines, read on demand (the defaults describe an engine that has none) ----
 
     /// <summary>True when the engine has stored procedures and functions.</summary>

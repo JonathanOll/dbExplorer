@@ -15,6 +15,11 @@ public sealed partial class PostgresDriver(ISecretProtector? secrets = null) : I
 
     public DbKind Kind => DbKind.Postgres;
 
+    public bool SupportsActualPlan => true;
+
+    public string ActualPlanDescription =>
+        "Run the statements and show the plan they ran with, with real rows and times (EXPLAIN ANALYZE: the rows themselves are not returned)";
+
     public IDbDriver WithSecrets(ISecretProtector protector) => new PostgresDriver(protector);
 
     public string ParamPrefix => "@";

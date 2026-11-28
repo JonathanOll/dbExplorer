@@ -16,6 +16,10 @@ public sealed partial class SqlServerDriver : IDbDriver
 
     public DbKind Kind => DbKind.SqlServer;
 
+    public bool SupportsStatistics => true;
+
+    public bool SupportsActualPlan => true;
+
     public string ParamPrefix => "@";
 
     public string Quote(string identifier) => "[" + identifier.Replace("]", "]]") + "]";

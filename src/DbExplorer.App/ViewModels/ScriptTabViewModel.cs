@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DbExplorer.Core.Drivers;
 using DbExplorer.Core.Model;
 using DbExplorer.Core.Plans;
 using DbExplorer.Core.Scripting;
@@ -435,8 +436,8 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
     /// </summary>
     [ObservableProperty] private bool _statisticsEnabled;
 
-    /// <summary>The tab's connection is SQL Server, the only engine with STATISTICS IO / TIME.</summary>
-    public bool CanUseStatistics => Connection.Kind == DbKind.SqlServer;
+    /// <summary>The tab's engine reports STATISTICS IO / TIME (SQL Server only).</summary>
+    public bool CanUseStatistics => Engine.SupportsStatistics;
 
     // ---- execution plans ----
 
@@ -448,14 +449,12 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
     [ObservableProperty] private bool _actualPlanEnabled;
 
     /// <summary>The engine can give the plan a statement really ran with.</summary>
-    public bool CanUseActualPlan => Connection.Kind != DbKind.Sqlite;
+    public bool CanUseActualPlan => Engine.SupportsActualPlan;
 
-    public string ActualPlanTip => Connection.Kind switch
-    {
-        DbKind.Postgres => "Run the statements and show the plan they ran with, with real rows and times (EXPLAIN ANALYZE: the rows themselves are not returned)",
-        DbKind.MySql => "Run the statements and show the plan they ran with, with real rows and times (MariaDB: ANALYZE; MySQL: EXPLAIN ANALYZE, SELECT only). The rows themselves are not returned",
-        _ => "Run the statements and show the plan they ran with, with real row counts and times, next to the results",
-    };
+    public string ActualPlanTip => Engine.ActualPlanDescription;
+
+    /// <summary>The capabilities of the tab's engine (the shared driver for its kind, not the open session's).</summary>
+    private IDbDriver Engine => DriverFactory.For(Connection.Kind);
 
     /// <summary>Ctrl+L: the plan the optimizer would use for the selection or the statement at the caret. Nothing is run.</summary>
     [RelayCommand]
@@ -650,7 +649,7 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
             var planMode = PlanCapture.Effective(kind, planRequest != PlanMode.None ? planRequest : ActualPlanEnabled ? PlanMode.Actual : PlanMode.None);
             _estimatedRun = planMode == PlanMode.Estimated;
             // An estimated plan runs nothing, so there is nothing to count or time.
-            var statistics = StatisticsEnabled && kind == DbKind.SqlServer && !_estimatedRun;
+            var statistics = StatisticsEnabled && DriverFactory.For(kind).SupportsStatistics && !_estimatedRun;
             var options = new ScriptOptions(maxRows, session.Config.ReadOnly, kind, statistics, planMode, CaptureMessages: true);
             var plans = new List<(QueryPlan Plan, PlanStatement Statement)>();
 
