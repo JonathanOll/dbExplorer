@@ -525,6 +525,8 @@ public class ScriptLibraryTests : ShellTestBase
 
         Assert.Equal(Path.Combine(LibDir, "Fresh"), vm.SelectedFolder.Path);
         Assert.False(vm.IsCreatingFolder);
+        Assert.True(vm.Folders[0].HasChildren);           // the root now holds a folder: shown with a chevron
+        Assert.False(vm.SelectedFolder.HasChildren);
         vm.BeginNewFolderCommand.Execute(null);
         vm.NewFolderName = "..\\x";
         Assert.False(vm.TryCreateFolder());
@@ -537,8 +539,10 @@ public class ScriptLibraryTests : ShellTestBase
     public void SaveDialog_EmptyName_DisablesSave()
     {
         var vm = new SaveScriptViewModel(Lib(), "x");
+        Assert.Equal("Save the script in the library (Enter)", vm.SaveTip);
         vm.Name = "  ";
         Assert.False(vm.CanSave);
+        Assert.StartsWith("Cannot save: ", vm.SaveTip);   // the disabled Save says why, not a fixed text
         Assert.False(vm.TryConfirm());
         Assert.Null(vm.SavedPath);
     }

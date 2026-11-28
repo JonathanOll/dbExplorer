@@ -15,28 +15,35 @@
                 ToolTip.Tip="Pick any folder on this computer with the system file dialog" />
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
           <Button Content="Save" Classes="accent" IsDefault="True" Click="OnOkClick" IsEnabled="{Binding CanSave}" MinWidth="88"
-                  HorizontalContentAlignment="Center" ToolTip.Tip="Type a valid name first" ToolTip.ShowOnDisabled="True" />
-          <Button Content="Cancel" IsCancel="True" Click="OnCancelClick" MinWidth="88" HorizontalContentAlignment="Center" />
+                  HorizontalContentAlignment="Center" ToolTip.Tip="{Binding SaveTip}" ToolTip.ShowOnDisabled="True" />
+          <Button Content="Cancel" IsCancel="True" Click="OnCancelClick" MinWidth="88" HorizontalContentAlignment="Center" ToolTip.Tip="Close without saving (Esc)" />
         </StackPanel>
       </Grid>
     </views:DialogFooter>
 
-    <views:DialogHeader DockPanel.Dock="Top" Icon="{StaticResource IconSave}" Title="Save script"
+    <views:DialogHeader DockPanel.Dock="Top" Icon="{StaticResource IconScript}" Title="Save script"
                         Subtitle="Scripts in your library are listed in the navigator and in File > Recent scripts." />
 
     <Grid Background="{DynamicResource DbxContentBg}" RowDefinitions="Auto,Auto,*" Margin="0">
       <StackPanel Margin="24,20,24,10" Spacing="4">
         <Label Content="_Name" Target="{Binding #NameBox}" Foreground="{DynamicResource DbxTextDim}" Padding="0" />
-        <TextBox x:Name="NameBox" Text="{Binding Name}" Classes.error="{Binding HasError}" AutomationProperties.Name="Script name" />
+        <TextBox x:Name="NameBox" Text="{Binding Name}" Watermark="e.g. Orders by status" Classes.error="{Binding HasError}" AutomationProperties.Name="Script name" />
         <TextBlock Classes="fielderror" Text="{Binding Error}" IsVisible="{Binding HasError}" />
-        <TextBlock Classes="dim small" Text="{Binding Hint}" TextWrapping="Wrap" IsVisible="{Binding Hint, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <!-- A name that exists is not overwritten: the file gets another name, which deserves a warning, not a dim note -->
+        <Border Classes="banner warn" CornerRadius="{DynamicResource DbxRadius}" BorderThickness="1" Padding="10,6" Margin="0,4,0,0"
+                IsVisible="{Binding Hint, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <Grid ColumnDefinitions="Auto,*">
+            <PathIcon Classes="bi" Data="{StaticResource IconWarning}" VerticalAlignment="Top" Margin="0,2,8,0" />
+            <TextBlock Grid.Column="1" Classes="small" Text="{Binding Hint}" TextWrapping="Wrap" />
+          </Grid>
+        </Border>
       </StackPanel>
 
       <Grid Grid.Row="1" Margin="24,6,24,6" ColumnDefinitions="*,Auto">
         <TextBlock Classes="section" Text="FOLDER" VerticalAlignment="Center" Margin="0" />
         <Button Grid.Column="1" Classes="ghost" Click="OnNewFolderClick" Command="{Binding BeginNewFolderCommand}" Padding="8,2" MinHeight="26">
           <StackPanel Orientation="Horizontal" Spacing="6">
-            <PathIcon Data="{StaticResource IconFolderAdd}" Width="14" Height="14" />
+            <PathIcon Classes="dim" Data="{StaticResource IconFolderAdd}" Width="14" Height="14" />
             <TextBlock Text="New folder…" />
           </StackPanel>
         </Button>
@@ -59,7 +66,11 @@
                    BorderThickness="0" AutomationProperties.Name="Library folders" DoubleTapped="OnFolderDoubleTapped">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:SaveFolderItem">
-                <StackPanel Orientation="Horizontal" Spacing="8" Margin="{Binding Indent, Converter={x:Static views:SaveScriptDialog.IndentMargin}}">
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="{Binding Indent, Converter={x:Static views:SaveScriptDialog.IndentMargin}}">
+                  <!-- Every folder is shown open: the chevron marks the ones with sub-folders so the nesting reads as a tree -->
+                  <Panel Width="10" VerticalAlignment="Center">
+                    <PathIcon Classes="dim" Data="{StaticResource IconChevronDown}" Width="10" Height="10" IsVisible="{Binding HasChildren}" />
+                  </Panel>
                   <PathIcon Data="{StaticResource IconFolder}" Width="15" Height="15" Foreground="{DynamicResource DbxIconFolder}" />
                   <TextBlock Text="{Binding Display}" VerticalAlignment="Center" />
                 </StackPanel>

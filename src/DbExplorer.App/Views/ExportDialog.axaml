@@ -13,7 +13,7 @@
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
           <Button Content="Export…" Classes="accent" MinWidth="100" HorizontalContentAlignment="Center" IsDefault="True"
-                  Command="{Binding ExportCommand}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="Choose the file and write it" />
+                  Command="{Binding ExportCommand}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding ExportTip}" />
           <Button Content="Cancel" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" Command="{Binding CancelCommand}"
                   ToolTip.Tip="Stop the export (the partial file is deleted), or close (Esc)" />
         </StackPanel>
@@ -57,7 +57,7 @@
             <TextBlock Classes="section" Text="Options" Margin="0,10,0,0" />
             <StackPanel Spacing="4" IsVisible="{Binding ShowTableName}">
               <TextBlock Classes="dim small" Text="Table of the INSERT statements" />
-              <TextBox Text="{Binding TableName}" AutomationProperties.Name="Table name" />
+              <TextBox Text="{Binding TableName}" Watermark="schema.table" AutomationProperties.Name="Table name" />
             </StackPanel>
             <CheckBox Content="Column names in the first row" IsChecked="{Binding Header}" IsVisible="{Binding ShowHeader}" />
             <StackPanel Spacing="4" IsVisible="{Binding ShowDelimiter}">
@@ -80,6 +80,8 @@
               <TextBlock Classes="dim small" Text="Encoding" />
               <ComboBox ItemsSource="{Binding Encodings}" SelectedItem="{Binding Encoding}" HorizontalAlignment="Stretch"
                         AutomationProperties.Name="Encoding" />
+              <TextBlock Classes="dim small" Text="{Binding EncodingNote}" TextWrapping="Wrap"
+                         IsVisible="{Binding EncodingNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
             </StackPanel>
             <StackPanel Spacing="2" IsVisible="{Binding ShowGuard}">
               <CheckBox Content="Protect against spreadsheet formulas" IsChecked="{Binding GuardFormulas}" />
@@ -90,8 +92,9 @@
 
         <DockPanel Grid.Column="1" Margin="12,16,24,16">
           <TextBlock DockPanel.Dock="Top" Classes="section" Text="Preview (first rows)" Margin="0,0,0,6" />
-          <TextBox Text="{Binding Preview, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
-                   VerticalContentAlignment="Top" FontFamily="{DynamicResource DbxMonoFont}" FontSize="12"
+          <!-- Top aligned: the box is as tall as the preview (up to the space there is), so its scroll bar sits under the text -->
+          <TextBox Text="{Binding Preview, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" VerticalAlignment="Top"
+                   VerticalContentAlignment="Top" FontFamily="{DynamicResource DbxMonoFont}" FontSize="{DynamicResource DbxMonoFontSize}"
                    ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
                    AutomationProperties.Name="Preview" />
         </DockPanel>

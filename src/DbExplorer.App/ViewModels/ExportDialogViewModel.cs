@@ -20,10 +20,11 @@ public sealed partial class ExportDialogViewModel : ObservableObject
     private readonly bool _ready;
     private CancellationTokenSource? _cts;
 
-    [NotifyPropertyChangedFor(nameof(ShowEncoding), nameof(ShowDelimiter), nameof(ShowHeader), nameof(ShowTextOptions), nameof(ShowGuard), nameof(ShowTableName))]
+    [NotifyPropertyChangedFor(nameof(ShowEncoding), nameof(ShowDelimiter), nameof(ShowHeader), nameof(ShowTextOptions), nameof(ShowGuard), nameof(ShowTableName), nameof(EncodingNote))]
     [ObservableProperty] private ExportChoice<ExportKind> _format;
     [NotifyPropertyChangedFor(nameof(IsSelectionScope), nameof(IsLoadedScope), nameof(IsAllScope), nameof(ScopeNote))]
     [ObservableProperty] private ExportScope _scope;
+    [NotifyPropertyChangedFor(nameof(EncodingNote))]
     [ObservableProperty] private ExportChoice<ExportEncoding> _encoding;
     [ObservableProperty] private ExportChoice<string> _delimiter;
     [ObservableProperty] private bool _header;
@@ -34,7 +35,7 @@ public sealed partial class ExportDialogViewModel : ObservableObject
     [ObservableProperty] private string _preview = "";
     [NotifyPropertyChangedFor(nameof(HasError))]
     [ObservableProperty] private string? _error;
-    [NotifyPropertyChangedFor(nameof(IsIdle))]
+    [NotifyPropertyChangedFor(nameof(IsIdle), nameof(ExportTip))]
     [NotifyCanExecuteChangedFor(nameof(ExportCommand))]
     [ObservableProperty] private bool _isExporting;
     [ObservableProperty] private string? _progressText;
@@ -69,7 +70,7 @@ public sealed partial class ExportDialogViewModel : ObservableObject
 
     public IReadOnlyList<ExportChoice<ExportEncoding>> Encodings { get; } =
     [
-        new("Automatic (BOM for CSV, TSV)", ExportEncoding.Automatic),
+        new("Automatic", ExportEncoding.Automatic),
         new("UTF-8", ExportEncoding.Utf8),
         new("UTF-8 with BOM", ExportEncoding.Utf8Bom),
         new("UTF-16 LE with BOM", ExportEncoding.Utf16),
@@ -111,6 +112,14 @@ public sealed partial class ExportDialogViewModel : ObservableObject
     public bool HasError => Error is not null;
 
     public bool IsIdle => !IsExporting;
+
+    /// <summary>What "Automatic" means for the chosen format (a byte order mark only where spreadsheets need it); null otherwise.</summary>
+    public string? EncodingNote => Encoding.Value != ExportEncoding.Automatic ? null
+        : Format.Value is ExportKind.Csv or ExportKind.Tsv ? "UTF-8 with a byte order mark, so spreadsheets read accented letters."
+        : "UTF-8 without a byte order mark.";
+
+    /// <summary>The tooltip of Export: what it does, or why it is off (an export is running).</summary>
+    public string ExportTip => IsExporting ? "An export is running: wait for it, or cancel it." : "Choose the file and write it (Enter)";
 
     private ExportSpec Spec => new(Format.Value)
     {

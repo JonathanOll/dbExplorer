@@ -13,6 +13,9 @@ public sealed record SaveFolderItem(string Path, string Display, int Depth)
 {
     /// <summary>Left margin in pixels for the nesting.</summary>
     public double Indent => Depth * 16;
+
+    /// <summary>Folders sit under it: the list shows an open chevron, so the nesting reads as a tree.</summary>
+    public bool HasChildren { get; init; }
 }
 
 /// <summary>
@@ -44,12 +47,15 @@ public sealed partial class SaveScriptViewModel : ObservableObject
 
     /// <summary>Why the name is refused (shown under the box and disables Save), or null.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasError), nameof(CanSave), nameof(Hint))]
+    [NotifyPropertyChangedFor(nameof(HasError), nameof(CanSave), nameof(SaveTip), nameof(Hint))]
     private string? _error;
 
     public bool HasError => Error is not null;
 
     public bool CanSave => Error is null;
+
+    /// <summary>The tooltip of Save: what it does, or why it is off (the problem with the name).</summary>
+    public string SaveTip => Error is { } error ? $"Cannot save: {error}" : "Save the script in the library (Enter)";
 
     /// <summary>"A script with this name exists: it will be saved as name (2).sql", or null.</summary>
     public string? Hint
@@ -160,17 +166,20 @@ public sealed partial class SaveScriptViewModel : ObservableObject
     private void LoadFolders()
     {
         var keep = SelectedFolder?.Path;
-        Folders.Clear();
-        Folders.Add(new SaveFolderItem(_library.Root, "Scripts", 0));
+        var items = new List<SaveFolderItem> { new(_library.Root, "Scripts", 0) };
         try
         {
             foreach (var f in _library.AllFolders())
-                Folders.Add(new SaveFolderItem(f.Path, System.IO.Path.GetFileName(f.Path), f.Depth + 1));
+                items.Add(new SaveFolderItem(f.Path, System.IO.Path.GetFileName(f.Path), f.Depth + 1));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // the root alone is still a valid target
         }
+        Folders.Clear();
+        // The list is in tree order: a folder has children when the next entry is deeper.
+        for (var i = 0; i < items.Count; i++)
+            Folders.Add(items[i] with { HasChildren = i + 1 < items.Count && items[i + 1].Depth > items[i].Depth });
         if (keep is not null && Folders.FirstOrDefault(f => f.Path == keep) is { } same) SelectedFolder = same;
     }
 }

@@ -107,6 +107,7 @@ public class ResultExportTests : IDisposable
         vm.Delimiter = vm.Delimiters[^1];
         Assert.True(vm.IsCustomDelimiter);
         Assert.False(vm.CanCopy);
+        Assert.Equal("Cannot copy: Type the delimiter.", vm.CopyTip);   // the disabled Copy says why
         Assert.Null(vm.Copy());
         vm.CustomDelimiter = " ~ ";
         Assert.StartsWith("1 ~ 1 ~ a", vm.Copy());
@@ -139,6 +140,21 @@ public class ResultExportTests : IDisposable
         Assert.True(closed);
         Assert.Contains("Exported 2 rows", _t.Status.Message);
         Assert.Equal(ExportKind.SqlInsert, services.Preferences.Format);
+    }
+
+    [Fact]
+    public void ExportDialog_EncodingNote_FollowsTheFormat()
+    {
+        var vm = new ExportDialogViewModel(Context(), Services);
+        vm.Encoding = vm.Encodings.Single(e => e.Value == ExportEncoding.Automatic);
+
+        vm.Format = vm.Formats.Single(f => f.Value == ExportKind.Csv);
+        Assert.Contains("byte order mark, so spreadsheets", vm.EncodingNote);
+        vm.Format = vm.Formats.Single(f => f.Value == ExportKind.SqlInsert);
+        Assert.Equal("UTF-8 without a byte order mark.", vm.EncodingNote);   // no "BOM for CSV, TSV" on a SQL export
+        vm.Encoding = vm.Encodings.Single(e => e.Value == ExportEncoding.Utf16);
+        Assert.Null(vm.EncodingNote);
+        Assert.Equal("Choose the file and write it (Enter)", vm.ExportTip);
     }
 
     [Fact]

@@ -33,7 +33,7 @@ public sealed partial class AdvancedCopyViewModel : ObservableObject
     [ObservableProperty] private string _dateFormat = "";
     [ObservableProperty] private bool _guardFormulas;
     [ObservableProperty] private string _preview = "";
-    [NotifyPropertyChangedFor(nameof(HasError), nameof(CanCopy))]
+    [NotifyPropertyChangedFor(nameof(HasError), nameof(CanCopy), nameof(CopyTip))]
     [ObservableProperty] private string? _error;
 
     public AdvancedCopyViewModel(ExportContext context, ExportServices services)
@@ -77,6 +77,9 @@ public sealed partial class AdvancedCopyViewModel : ObservableObject
 
     public bool CanCopy => Error is null;
 
+    /// <summary>The tooltip of Copy: what it does, or why it is off (the problem the banner shows).</summary>
+    public string CopyTip => Error is { } error ? $"Cannot copy: {error}" : "Copy to the clipboard (Enter)";
+
     /// <summary>"3 rows × 2 columns".</summary>
     public string Subtitle => $"{GridCopy.Rows(_rows.Count)} × {(_columns.Count == 1 ? "1 column" : $"{_columns.Count} columns")}";
 
@@ -104,7 +107,7 @@ public sealed partial class AdvancedCopyViewModel : ObservableObject
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (_ready && e.PropertyName is not (nameof(Preview) or nameof(Error) or nameof(HasError) or nameof(CanCopy))) Refresh();
+        if (_ready && e.PropertyName is not (nameof(Preview) or nameof(Error) or nameof(HasError) or nameof(CanCopy) or nameof(CopyTip))) Refresh();
     }
 
     private void Refresh() => Preview = Render(_rows.Take(PreviewRows)) ?? "";
