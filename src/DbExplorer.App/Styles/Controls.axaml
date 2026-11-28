@@ -236,7 +236,7 @@
     <Setter Property="Foreground" Value="{DynamicResource DbxTextDim}" />
     <Setter Property="Margin" Value="0,10,0,4" />
   </Style>
-  <Style Selector="TextBlock.fielderror">
+  <Style Selector="TextBlock.fielderror, SelectableTextBlock.fielderror">
     <Setter Property="FontSize" Value="{DynamicResource DbxSmallFontSize}" />
     <Setter Property="Foreground" Value="{DynamicResource DbxError}" />
     <Setter Property="TextWrapping" Value="Wrap" />

@@ -50,14 +50,14 @@ public sealed partial class UpgradeViewModel
     /// <summary>At least one long-running script is ticked: the toggle unticks them all (a mixed list is disabled first).</summary>
     private bool AnyLongTicked => LongRows.Any(r => r.IsSelected);
 
-    /// <summary><c>Untick long (3)</c> or <c>Tick long (3)</c>.</summary>
+    /// <summary><c>Deselect long (3)</c> or <c>Select long (3)</c>.</summary>
     public string LongToggleText
     {
         get
         {
             var count = LongRows.Count();
-            if (count == 0) return "Tick long";
-            return $"{(AnyLongTicked ? "Untick" : "Tick")} long ({count})";
+            if (count == 0) return "Select long";
+            return $"{(AnyLongTicked ? "Deselect" : "Select")} long ({count})";
         }
     }
 
@@ -70,7 +70,7 @@ public sealed partial class UpgradeViewModel
             var count = LongRows.Count();
             if (count == 0) return "No long-running script in this list.";
             var what = count == 1 ? "the long-running script" : $"all {count} long-running scripts";
-            return $"{(AnyLongTicked ? "Untick" : "Tick")} {what}, including any hidden by the search";
+            return $"{(AnyLongTicked ? "Deselect" : "Select")} {what}, including any hidden by the search";
         }
     }
 

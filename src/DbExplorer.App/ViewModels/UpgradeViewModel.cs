@@ -90,6 +90,9 @@ public sealed partial class UpgradeScriptRow : ObservableObject
 
     public bool CanSelect => Item.LoadError is null;
 
+    /// <summary>The check box tooltip: why a script that cannot be played cannot be selected; null when it can.</summary>
+    public string? SelectTip => Item.LoadError is null ? null : $"Cannot be selected: {Item.LoadError}";
+
     partial void OnIsSelectedChanged(bool value) => _changed?.Invoke();
 
     private static string KindText(ScriptWarningKind kind) => kind == ScriptWarningKind.Index ? "Index" : "Long-running";
@@ -364,7 +367,7 @@ public sealed partial class UpgradeViewModel : ObservableObject
     // ---- setup ----
 
     [NotifyPropertyChangedFor(nameof(IsSetup), nameof(IsPreview), nameof(IsConfirm), nameof(IsRunning), nameof(IsFinished),
-        nameof(ShowInput), nameof(ShowMembers), nameof(CanClose), nameof(HasWarnMessage), nameof(HasInfoMessage))]
+        nameof(ShowInput), nameof(ShowMembers), nameof(CanClose), nameof(CloseTip), nameof(HasWarnMessage), nameof(HasInfoMessage))]
     [ObservableProperty] private UpgradePhase _phase = UpgradePhase.Setup;
 
     [ObservableProperty] private string _sprintText = "";
@@ -417,6 +420,9 @@ public sealed partial class UpgradeViewModel : ObservableObject
     /// <summary>The window may close: not while a run is in progress (Cancel all first).</summary>
     public bool CanClose => Phase != UpgradePhase.Running;
 
+    /// <summary>The tooltip of the Close button: when it is off, why.</summary>
+    public string CloseTip => CanClose ? "Close (Esc)" : "A run is in progress. Stop it first, or wait for it to end.";
+
     partial void OnPhaseChanged(UpgradePhase value)
     {
         LoadCommand.NotifyCanExecuteChanged();
@@ -437,7 +443,7 @@ public sealed partial class UpgradeViewModel : ObservableObject
         }
         foreach (var name in new[]
                  {
-                     nameof(ChooseDone), nameof(ConfirmDone), nameof(InChoose), nameof(InConfirm), nameof(InRun), nameof(ShowRunReason),
+                     nameof(ChooseDone), nameof(ConfirmDone), nameof(InChoose), nameof(InConfirm), nameof(InRun), nameof(ShowRunReason), nameof(ConfirmRunTip),
                      nameof(RunDisabledReason), nameof(OutcomeIsSuccess), nameof(OutcomeIsWarn), nameof(OutcomeIsError), nameof(ShowOverall),
                      nameof(CanGoBack), nameof(ShowCopyLog), nameof(ShowRetry), nameof(RetryButtonText), nameof(RunDone), nameof(ShowStopButton), nameof(RunButtonText), nameof(IsDangerRun),
                  })
@@ -541,6 +547,7 @@ public sealed partial class UpgradeViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ConfirmHeading))]
     [ObservableProperty] private int _selectedCount;
 
+    [NotifyPropertyChangedFor(nameof(ProductionSelectedText))]
     [ObservableProperty] private int _productionSelectedCount;
 
     public bool HasRows => Rows.Count > 0;
@@ -566,6 +573,7 @@ public sealed partial class UpgradeViewModel : ObservableObject
     partial void OnConfirmInputChanged(string value)
     {
         OnPropertyChanged(nameof(RunDisabledReason));
+        OnPropertyChanged(nameof(ConfirmRunTip));
         OnPropertyChanged(nameof(ShowRunReason));
     }
 
@@ -688,6 +696,7 @@ public sealed partial class UpgradeViewModel : ObservableObject
         OnPropertyChanged(nameof(ProductionTargetsText));
         OnPropertyChanged(nameof(TickedText));
         OnPropertyChanged(nameof(RunDisabledReason));
+        OnPropertyChanged(nameof(ConfirmRunTip));
         OnPropertyChanged(nameof(ShowRunReason));
         OnPropertyChanged(nameof(RunButtonText));
         OnPropertyChanged(nameof(IsDangerRun));
@@ -709,14 +718,25 @@ public sealed partial class UpgradeViewModel : ObservableObject
                 return NeedsTypedConfirmation && !ConfirmMatches ? $"Type {ConfirmToken} in the box to enable the run." : null;
             if (Phase != UpgradePhase.Preview) return null;
             if (LoadErrorCount() is > 0 and var errors) return LoadErrorMessage(errors);
-            return SelectedCount == 0 ? "Tick at least one script to continue." : null;
+            return SelectedCount == 0 ? "Select at least one script to continue." : null;
         }
     }
 
     public bool ShowRunReason => RunDisabledReason is not null;
 
-    /// <summary><c>12 of 27 scripts ticked</c> above the script list.</summary>
-    public string TickedText => $"{SelectedCount} of {Rows.Count} {(Rows.Count == 1 ? "script" : "scripts")} ticked";
+    /// <summary>The tooltip of the confirmation's run button: why it is off, or what Enter does.</summary>
+    public string ConfirmRunTip => RunDisabledReason ?? "Run the selected scripts (Enter)";
+
+    /// <summary><c>2 Production scripts selected: they target specific servers.</c>; empty when none is selected.</summary>
+    public string ProductionSelectedText => ProductionSelectedCount switch
+    {
+        0 => "",
+        1 => "1 Production script selected: it targets specific servers.",
+        var n => $"{n} Production scripts selected: they target specific servers.",
+    };
+
+    /// <summary><c>12 of 27 scripts selected</c> above the script list.</summary>
+    public string TickedText => $"{SelectedCount} of {Rows.Count} {(Rows.Count == 1 ? "script" : "scripts")} selected";
 
     /// <summary>The scripts of the preview by version folder (the folder name once, then its files).</summary>
     [ObservableProperty] private IReadOnlyList<UpgradeFolderGroup> _groups = [];
@@ -827,7 +847,7 @@ public sealed partial class UpgradeViewModel : ObservableObject
         Message = null;
 
         if (LoadErrorCount() is > 0 and var errors) { Message = LoadErrorMessage(errors); return; }
-        if (!Rows.Any(r => r.IsSelected)) { Message = "Tick at least one script to run."; return; }
+        if (!Rows.Any(r => r.IsSelected)) { Message = "Select at least one script to run."; return; }
         if (SelectedTarget is not { } target) { Message = "Choose where to run the upgrade."; return; }
         if (UpgradeRules.Refusal(target.Members, _requireSqlServer) is { } refusal) { Message = refusal; return; }
 

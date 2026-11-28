@@ -73,7 +73,7 @@ public class UpgradeDialogFlowTests : IDisposable
         Assert.False(vm.ShowRunReason);
 
         vm.SelectNoneCommand.Execute(null);
-        Assert.Equal("Tick at least one script to continue.", vm.RunDisabledReason);
+        Assert.Equal("Select at least one script to continue.", vm.RunDisabledReason);
         Assert.True(vm.ShowRunReason);
         Assert.False(vm.RequestRunCommand.CanExecute(null));
 
@@ -88,6 +88,36 @@ public class UpgradeDialogFlowTests : IDisposable
         Assert.True(vm.ConfirmMatches);
     }
 
+    [Fact]
+    public async Task ConfirmRunTip_SaysWhyTheRunIsOff_UntilTheTokenIsTyped()
+    {
+        var vm = await InConfirm(UpgradeFixture.Group("G", _f.Db("B"), _f.Db("C")));
+        Assert.Equal("Type 143 in the box to enable the run.", vm.ConfirmRunTip);
+
+        vm.ConfirmInput = "143";
+        Assert.Equal("Run the selected scripts (Enter)", vm.ConfirmRunTip);
+    }
+
+    [Fact]
+    public async Task ProductionSelectedText_IsPluralised_AndEmptyWhenNone()
+    {
+        var vm = _f.Vm([UpgradeFixture.One(_f.Db("A"))]);
+        await Load(vm);
+        Assert.Equal("", vm.ProductionSelectedText);
+
+        vm.SelectAllCommand.Execute(null);
+        Assert.Equal("1 Production script selected: it targets specific servers.", vm.ProductionSelectedText);
+    }
+
+    [Fact]
+    public void CloseTip_SaysClose_WhenTheWindowMayClose()
+    {
+        var vm = _f.Vm([UpgradeFixture.One(_f.Db("A"))]);
+
+        Assert.True(vm.CanClose);
+        Assert.Equal("Close (Esc)", vm.CloseTip);
+    }
+
     // ---- bulk ticks and the list ----
 
     [Fact]
@@ -95,11 +125,11 @@ public class UpgradeDialogFlowTests : IDisposable
     {
         var vm = _f.Vm([UpgradeFixture.One(_f.Db("A"))]);
         await Load(vm);
-        Assert.Equal("9 of 10 scripts ticked", vm.TickedText);   // Production scripts start unticked
+        Assert.Equal("9 of 10 scripts selected", vm.TickedText);   // Production scripts start unticked
 
         vm.SelectNoneCommand.Execute(null);
         Assert.Equal(0, vm.SelectedCount);
-        Assert.Equal("0 of 10 scripts ticked", vm.TickedText);
+        Assert.Equal("0 of 10 scripts selected", vm.TickedText);
 
         vm.SelectAllCommand.Execute(null);
         Assert.Equal(10, vm.SelectedCount);
@@ -161,6 +191,7 @@ public class UpgradeDialogFlowTests : IDisposable
         var run = vm.ConfirmRunCommand.ExecuteAsync(null);
         Assert.Equal(UpgradePhase.Running, vm.Phase);
         Assert.True(vm.ShowStopButton);
+        Assert.Equal("A run is in progress. Stop it first, or wait for it to end.", vm.CloseTip);
 
         vm.RequestStopCommand.Execute(null);
         Assert.True(vm.ConfirmingStop);

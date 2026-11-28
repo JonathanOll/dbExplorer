@@ -346,6 +346,8 @@ public class UpgradeViewModelTests : IDisposable
         Assert.Equal("adj - 10 - x.sql", bad.Name);
         Assert.Contains("GO n", bad.LoadError);
         Assert.False(bad.CanSelect);
+        Assert.Equal($"Cannot be selected: {bad.LoadError}", bad.SelectTip);   // the disabled check box says why
+        Assert.Null(vm.Rows.First(r => r.CanSelect).SelectTip);
         Assert.False(bad.IsSelected);
         Assert.False(vm.RequestRunCommand.CanExecute(null));
 
@@ -407,7 +409,7 @@ public class UpgradeViewModelTests : IDisposable
         vm.RequestRunCommand.Execute(null);
 
         Assert.Equal(UpgradePhase.Preview, vm.Phase);
-        Assert.Equal("Tick at least one script to run.", vm.Message);
+        Assert.Equal("Select at least one script to run.", vm.Message);
     }
 
     [Fact]

@@ -121,19 +121,19 @@ public class UpgradeScriptListTests : IDisposable
         vm.FilterText = "adj";   // both long scripts are hidden
         Assert.True(Row(vm, Loop).IsSelected);
         Assert.False(Row(vm, ProductionLoop).IsSelected);   // Production starts unticked
-        Assert.Equal("Untick long (2)", vm.LongToggleText);
+        Assert.Equal("Deselect long (2)", vm.LongToggleText);
 
         vm.ToggleLongCommand.Execute(null);
 
         Assert.False(Row(vm, Loop).IsSelected);
         Assert.False(Row(vm, ProductionLoop).IsSelected);
-        Assert.Equal("Tick long (2)", vm.LongToggleText);
+        Assert.Equal("Select long (2)", vm.LongToggleText);
 
         vm.ToggleLongCommand.Execute(null);
 
         Assert.True(Row(vm, Loop).IsSelected);
         Assert.True(Row(vm, ProductionLoop).IsSelected);
-        Assert.Equal("Untick long (2)", vm.LongToggleText);
+        Assert.Equal("Deselect long (2)", vm.LongToggleText);
         Assert.Contains("hidden by the search", vm.LongToggleTip);
         Assert.Equal(others, vm.Rows.Where(r => !r.IsLongRunning).Select(r => r.IsSelected));   // an index script is not "long"
     }
@@ -144,7 +144,7 @@ public class UpgradeScriptListTests : IDisposable
         var vm = await Loaded(withLong: false);
 
         Assert.False(vm.ToggleLongCommand.CanExecute(null));
-        Assert.Equal("Tick long", vm.LongToggleText);
+        Assert.Equal("Select long", vm.LongToggleText);
         Assert.Equal("No long-running script in this list.", vm.LongToggleTip);
     }
 

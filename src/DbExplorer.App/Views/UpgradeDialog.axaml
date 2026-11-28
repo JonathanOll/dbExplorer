@@ -18,7 +18,7 @@
     <Style Selector="Border.dot">
       <Setter Property="Width" Value="22" />
       <Setter Property="Height" Value="22" />
-      <Setter Property="CornerRadius" Value="11" />
+      <Setter Property="CornerRadius" Value="{DynamicResource DbxPillRadius}" />
       <Setter Property="Background" Value="{DynamicResource DbxHover}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
@@ -62,7 +62,8 @@
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-          <Button Content="Keep running" Command="{Binding KeepRunningCommand}" IsVisible="{Binding ConfirmingStop}"
+          <Button x:Name="KeepRunningButton" Content="Keep running" Command="{Binding KeepRunningCommand}" IsVisible="{Binding ConfirmingStop}"
+                  IsDefault="{Binding ConfirmingStop}" IsCancel="{Binding ConfirmingStop}" ToolTip.Tip="Let the run go on (Enter or Esc)"
                   MinWidth="100" HorizontalContentAlignment="Center" />
           <Button Content="Stop upgrade" Classes="danger" Command="{Binding ConfirmStopCommand}" IsVisible="{Binding ConfirmingStop}"
                   MinWidth="100" HorizontalContentAlignment="Center" />
@@ -81,10 +82,10 @@
           <Button x:Name="RunButton" Content="{Binding RunButtonText}" Command="{Binding ConfirmRunCommand}" IsVisible="{Binding IsConfirm}"
                   Classes.accent="{Binding !IsDangerRun}" Classes.danger="{Binding IsDangerRun}" IsDefault="{Binding IsConfirm}"
                   MinWidth="132" HorizontalContentAlignment="Center" ToolTip.ShowOnDisabled="True"
-                  ToolTip.Tip="Run the ticked scripts (Enter)" />
+                  ToolTip.Tip="{Binding ConfirmRunTip}" />
           <Button Content="Close" IsCancel="{Binding !IsConfirm}" Click="OnCloseClick" IsEnabled="{Binding CanClose}"
                   Classes.accent="{Binding IsFinished}" IsVisible="{Binding !IsConfirm}" ToolTip.ShowOnDisabled="True"
-                  ToolTip.Tip="{Binding CanClose, Converter={x:Static views:UpgradeDialog.CloseTip}}"
+                  ToolTip.Tip="{Binding CloseTip}"
                   MinWidth="88" HorizontalContentAlignment="Center" />
         </StackPanel>
       </DockPanel>
@@ -101,7 +102,7 @@
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Border Classes="dot" Classes.active="{Binding InChoose}" Classes.done="{Binding ChooseDone}">
             <Panel>
-              <TextBlock Text="1" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !ChooseDone}" />
+              <TextBlock Classes="small" Text="1" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !ChooseDone}" />
               <PathIcon Data="{StaticResource IconCheck}" Width="11" Height="11" Foreground="{DynamicResource DbxSuccess}" IsVisible="{Binding ChooseDone}" />
             </Panel>
           </Border>
@@ -111,7 +112,7 @@
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Border Classes="dot" Classes.active="{Binding InConfirm}" Classes.done="{Binding ConfirmDone}">
             <Panel>
-              <TextBlock Text="2" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !ConfirmDone}" />
+              <TextBlock Classes="small" Text="2" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !ConfirmDone}" />
               <PathIcon Data="{StaticResource IconCheck}" Width="11" Height="11" Foreground="{DynamicResource DbxSuccess}" IsVisible="{Binding ConfirmDone}" />
             </Panel>
           </Border>
@@ -121,7 +122,7 @@
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Border Classes="dot" Classes.active="{Binding InRun}" Classes.done="{Binding RunDone}">
             <Panel>
-              <TextBlock Text="3" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !RunDone}" />
+              <TextBlock Classes="small" Text="3" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !RunDone}" />
               <PathIcon Data="{StaticResource IconCheck}" Width="11" Height="11" Foreground="{DynamicResource DbxSuccess}" IsVisible="{Binding RunDone}" />
             </Panel>
           </Border>
@@ -156,8 +157,8 @@
           </ComboBox>
         </Grid>
 
-        <Label Grid.Row="1" Content="Run on" Padding="0" VerticalAlignment="Center" Foreground="{DynamicResource DbxTextDim}" />
-        <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget}" MinWidth="320"
+        <Label Grid.Row="1" Content="_Run on" Target="{Binding #TargetBox}" Padding="0" VerticalAlignment="Center" Foreground="{DynamicResource DbxTextDim}" />
+        <ComboBox x:Name="TargetBox" Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget}" MinWidth="320"
                   HorizontalAlignment="Left" IsVisible="{Binding ShowTargets}" AutomationProperties.Name="Run on">
           <ComboBox.ItemTemplate>
             <DataTemplate x:DataType="up:UpgradeTarget">
@@ -279,10 +280,10 @@
                 <TextBlock Classes="dim small" Text="{Binding ShownText}" IsVisible="{Binding IsFiltering}" VerticalAlignment="Center" />
               </StackPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
-                <Button Content="All" Classes="ghost" Command="{Binding SelectAllCommand}" ToolTip.Tip="Tick every script that can be played" />
-                <Button Content="None" Classes="ghost" Command="{Binding SelectNoneCommand}" ToolTip.Tip="Untick every script" />
+                <Button Content="All" Classes="ghost" Command="{Binding SelectAllCommand}" ToolTip.Tip="Select every script that can be played" />
+                <Button Content="None" Classes="ghost" Command="{Binding SelectNoneCommand}" ToolTip.Tip="Deselect every script" />
                 <Button Content="No Production" Classes="ghost" Command="{Binding SelectNonProductionCommand}"
-                        ToolTip.Tip="Tick everything except the scripts that target specific servers" />
+                        ToolTip.Tip="Select everything except the scripts that target specific servers" />
                 <Border Classes="vsep" Margin="6,4" />
                 <Button Content="{Binding LongToggleText}" Classes="ghost" Command="{Binding ToggleLongCommand}"
                         ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding LongToggleTip}" />
@@ -310,17 +311,18 @@
                                     Tapped="OnRowTapped">
                               <Grid ColumnDefinitions="Auto,*,Auto">
                                 <CheckBox IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanSelect}" VerticalAlignment="Center" Margin="0,0,8,0"
+                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding SelectTip}"
                                           AutomationProperties.Name="{Binding Name}" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                   <TextBlock Text="{Binding Name}" FontFamily="{DynamicResource DbxMonoFont}" FontSize="12.5"
                                              TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-                                  <SelectableTextBlock Foreground="{DynamicResource DbxError}" Text="{Binding LoadError}" TextWrapping="Wrap"
+                                  <SelectableTextBlock Classes="fielderror" Text="{Binding LoadError}"
                                                        IsVisible="{Binding HasLoadError}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="12,0,0,0">
                                   <Border Classes="badge warn" IsVisible="{Binding IsProduction}"
-                                          ToolTip.Tip="Targets specific servers: unticked by default">
-                                    <TextBlock Text="{Binding ProductionTag}" FontSize="11.5" />
+                                          ToolTip.Tip="Targets specific servers: not selected by default">
+                                    <TextBlock Text="{Binding ProductionTag}" />
                                   </Border>
                                   <ItemsControl ItemsSource="{Binding WarningBadges}">
                                     <ItemsControl.ItemsPanel>
@@ -331,7 +333,7 @@
                                     <ItemsControl.ItemTemplate>
                                       <DataTemplate x:DataType="vm:UpgradeWarningBadge">
                                         <Border Classes="badge warn" ToolTip.Tip="{Binding Tip}">
-                                          <TextBlock Text="{Binding Text}" FontSize="11.5" />
+                                          <TextBlock Text="{Binding Text}" />
                                         </Border>
                                       </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -355,7 +357,7 @@
           <StackPanel Margin="24,20" Spacing="14" MaxWidth="640" HorizontalAlignment="Left">
             <Border Classes="card" Padding="18,16">
               <StackPanel Spacing="10">
-                <TextBlock Text="{Binding ConfirmHeading}" FontSize="15" FontWeight="SemiBold" />
+                <TextBlock Classes="h2" Text="{Binding ConfirmHeading}" />
                 <ItemsControl ItemsSource="{Binding ConfirmDatabases}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="x:String">
@@ -377,7 +379,7 @@
                 <TextBlock Classes="dim" Text="{Binding PlanLabel}" />
               </StackPanel>
             </Border>
-            <Border Classes="banner warn" CornerRadius="6" BorderThickness="1" Padding="12,10" IsVisible="{Binding HasRetryWarnings}">
+            <Border Classes="banner warn" CornerRadius="{DynamicResource DbxRadius}" BorderThickness="1" Padding="12,10" IsVisible="{Binding HasRetryWarnings}">
               <Grid ColumnDefinitions="Auto,*">
                 <PathIcon Classes="bi" Data="{StaticResource IconWarning}" VerticalAlignment="Top" Margin="0,2,8,0" />
                 <ItemsControl Grid.Column="1" ItemsSource="{Binding RetryWarnings}">
@@ -389,18 +391,18 @@
                 </ItemsControl>
               </Grid>
             </Border>
-            <Border Classes="banner error" CornerRadius="6" BorderThickness="1" Padding="12,10"
+            <Border Classes="banner error" CornerRadius="{DynamicResource DbxRadius}" BorderThickness="1" Padding="12,10"
                     IsVisible="{Binding ProductionTargetsText, Converter={x:Static ObjectConverters.IsNotNull}}">
               <Grid ColumnDefinitions="Auto,*">
                 <PathIcon Classes="bi" Data="{StaticResource IconWarning}" VerticalAlignment="Top" Margin="0,2,8,0" />
                 <TextBlock Grid.Column="1" Text="{Binding ProductionTargetsText}" TextWrapping="Wrap" />
               </Grid>
             </Border>
-            <Border Classes="banner warn" CornerRadius="6" BorderThickness="1" Padding="12,10" IsVisible="{Binding !!ProductionSelectedCount}">
+            <Border Classes="banner warn" CornerRadius="{DynamicResource DbxRadius}" BorderThickness="1" Padding="12,10" IsVisible="{Binding ProductionSelectedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
               <Grid ColumnDefinitions="Auto,*">
                 <PathIcon Classes="bi" Data="{StaticResource IconWarning}" VerticalAlignment="Top" Margin="0,2,8,0" />
                 <TextBlock Grid.Column="1" TextWrapping="Wrap"
-                           Text="{Binding ProductionSelectedCount, StringFormat='{}{0} Production script(s) ticked: they target specific servers.'}" />
+                           Text="{Binding ProductionSelectedText}" />
               </Grid>
             </Border>
             <StackPanel Spacing="4" IsVisible="{Binding !!SelectedWarnings.Count}">
@@ -459,7 +461,7 @@
                       <TextBlock Classes="dim" Text="{Binding DoneSummary}" IsVisible="{Binding IsDone}" />
                       <TextBlock Classes="dim" Text="Waiting for a free slot…" IsVisible="{Binding IsPending}" />
                       <TextBlock Classes="dim" Text="Cancelled: the scripts that did not run were not played." IsVisible="{Binding IsCancelled}" TextWrapping="Wrap" />
-                      <SelectableTextBlock Foreground="{DynamicResource DbxErrorText}" Text="{Binding ErrorText}" TextWrapping="Wrap"
+                      <SelectableTextBlock Classes="fielderror" Text="{Binding ErrorText}"
                                            IsVisible="{Binding IsFailed}" />
                       <TextBlock Classes="dim small" Text="{Binding Note}" IsVisible="{Binding HasNote}" TextWrapping="Wrap" />
                       <ToggleButton Classes="fold" IsChecked="{Binding IsDetailsOpen}" IsVisible="{Binding HasDetails}" HorizontalAlignment="Left"
@@ -483,7 +485,7 @@
                               </Panel>
                               <SelectableTextBlock Grid.Column="1" Text="{Binding Name}" FontFamily="{DynamicResource DbxMonoFont}" FontSize="12"
                                                    TextTrimming="CharacterEllipsis" />
-                              <SelectableTextBlock Grid.Column="2" Foreground="{DynamicResource DbxTextDim}" FontSize="11.5" Text="{Binding Text}" Margin="12,0,0,0"
+                              <SelectableTextBlock Grid.Column="2" Foreground="{DynamicResource DbxTextDim}" FontSize="{DynamicResource DbxSmallFontSize}" Text="{Binding Text}" Margin="12,0,0,0"
                                                    MaxWidth="360" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text}" />
                             </Grid>
                           </DataTemplate>

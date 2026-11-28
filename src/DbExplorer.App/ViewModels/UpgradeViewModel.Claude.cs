@@ -24,7 +24,7 @@ public sealed partial class UpgradeViewModel
     public string? ClaudeReviewDisabledReason =>
         _claude is null || SelectedTarget is not { } target ? "Not available"
         : _claude.GrantFor([.. target.Members.Select(m => m.Id)]) is { Allowed: false } refused ? refused.Refusal
-        : !Rows.Any(r => r.IsSelected) ? "Tick at least one script to review."
+        : !Rows.Any(r => r.IsSelected) ? "Select at least one script to review."
         : null;
 
     public bool CanReviewWithClaude => ClaudeReviewDisabledReason is null;

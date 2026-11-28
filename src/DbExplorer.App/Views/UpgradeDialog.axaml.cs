@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -17,10 +16,6 @@ namespace DbExplorer.App.Views;
 /// </summary>
 public partial class UpgradeDialog : Window
 {
-    /// <summary>The tooltip of the Close button: when it is off, why.</summary>
-    public static readonly IValueConverter CloseTip = new FuncValueConverter<bool, string>(canClose =>
-        canClose ? "Close (Esc)" : "A run is in progress. Stop it first, or wait for it to end.");
-
     private UpgradeViewModel? _watched;
 
     public UpgradeDialog()
@@ -52,7 +47,14 @@ public partial class UpgradeDialog : Window
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(UpgradeViewModel.Phase) || _watched is not { } vm) return;
+        if (_watched is not { } vm) return;
+        if (e.PropertyName == nameof(UpgradeViewModel.ConfirmingStop))
+        {
+            // "Stop the upgrade?": the safe answer has the focus, so a reflex Enter keeps the run going.
+            if (vm.ConfirmingStop) Dispatcher.UIThread.Post(() => KeepRunningButton.Focus(), DispatcherPriority.Background);
+            return;
+        }
+        if (e.PropertyName != nameof(UpgradeViewModel.Phase)) return;
         // After the layout has swapped the views: land on what the user does next.
         Dispatcher.UIThread.Post(() =>
         {
