@@ -97,6 +97,9 @@ public abstract class TabViewModel : ObservableObject
         private set => SetProperty(ref _isSwitching, value);
     }
 
+    /// <summary>Why the database selector is off right now (the tooltip of the disabled selector); null when it can be used.</summary>
+    public virtual string? GroupSwitchBlockedReason => IsSwitching ? "Switching to the other database…" : null;
+
     // ---- environment ----
 
     /// <summary>The tab's connection as saved now (its environment may have been edited since the tab opened).</summary>

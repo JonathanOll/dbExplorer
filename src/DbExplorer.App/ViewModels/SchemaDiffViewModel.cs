@@ -144,9 +144,11 @@ public sealed class SchemaDiffViewModel
         {
             if (!CanCompare) return "Fewer than two databases could be loaded: nothing to compare.";
             var differing = Members.Count(m => !m.IsClean);
-            return differing == 0
-                ? $"The {Members.Count} databases have the same tables and columns."
-                : $"{differing} of {Members.Count} databases differ from the rest of the group.";
+            // "2 of 2 differ from the rest" says nothing: when every database differs there is no "rest" to compare with.
+            if (differing == 0) return $"The {Members.Count} databases have the same tables and columns.";
+            if (differing == Members.Count)
+                return Members.Count == 2 ? "The 2 databases have different schemas." : $"All {Members.Count} databases have differences: see each one below.";
+            return $"{differing} of {Members.Count} databases differ from the rest of the group.";
         }
     }
 

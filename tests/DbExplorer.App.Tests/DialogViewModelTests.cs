@@ -42,6 +42,35 @@ public class DialogViewModelTests
     }
 
     [Fact]
+    public void GroupEditor_Arrows_AreLiveOnlyWithSomethingToDo_AndSayWhy()
+    {
+        var a = Conn("A");
+        var b = Conn("B");
+        var existing = Group("G", a, b);
+        var vm = new GroupEditorViewModel(Config([a, b, Conn("C")], existing), existing);
+
+        vm.SetPicked(0, []);
+        Assert.False(vm.CanAdd);
+        Assert.Equal("Select connections on the left to add them", vm.AddTip);
+        Assert.False(vm.CanRemove);
+        Assert.Equal("Select a member to move it", vm.MoveUpTip);
+
+        vm.SetPicked(1, [a]);
+        Assert.True(vm.CanAdd);
+        Assert.Equal("Add the selected connections (Enter)", vm.AddTip);
+        Assert.True(vm.CanRemove);
+        Assert.False(vm.CanMoveUp);
+        Assert.Equal("Already first", vm.MoveUpTip);
+        Assert.True(vm.CanMoveDown);
+        Assert.Equal("Move down (Alt+Down)", vm.MoveDownTip);
+
+        vm.SetPicked(0, [b]);
+        Assert.True(vm.CanMoveUp);
+        Assert.False(vm.CanMoveDown);
+        Assert.Equal("Already last", vm.MoveDownTip);
+    }
+
+    [Fact]
     public void GroupEditor_EditingAGroup_DoesNotClashWithItself()
     {
         var a = Conn("A");
@@ -179,6 +208,18 @@ public class DialogViewModelTests
         Assert.Equal(2, vm.ExtraCount);     // table logs + column email
         Assert.Equal(1, vm.DifferentCount);
         Assert.Equal("1 type difference", vm.DifferentText);
+        Assert.Equal("The 2 databases have different schemas.", vm.Summary);   // not "2 of 2 differ from the rest"
+    }
+
+    [Fact]
+    public void SchemaDiff_Summary_SaysHowManyDiffer()
+    {
+        SchemaDiff Differs(string db) => new(db, ["t"], [], []);
+        SchemaDiff Clean(string db) => new(db, [], [], []);
+
+        Assert.Equal("1 of 3 databases differ from the rest of the group.", new SchemaDiffViewModel("G", [Clean("A"), Differs("B"), Clean("C")], []).Summary);
+        Assert.Equal("All 3 databases have differences: see each one below.",
+            new SchemaDiffViewModel("G", [Differs("A"), Differs("B"), Differs("C")], []).Summary);
     }
 
     [Fact]

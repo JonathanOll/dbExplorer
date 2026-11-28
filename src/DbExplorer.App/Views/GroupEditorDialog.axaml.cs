@@ -137,28 +137,9 @@ public partial class GroupEditorDialog : Window
 
     private void OnMembersChanged(object? sender, NotifyCollectionChangedEventArgs e) => UpdateButtons();
 
-    /// <summary>Each arrow is live only when it has something to do; its tooltip says what it does, or why it cannot.</summary>
-    private void UpdateButtons()
-    {
-        var vm = ViewModel;
-        var candidates = CandidateList.SelectedItems?.Count ?? 0;
-        var members = MemberList.SelectedItems?.OfType<ConnectionConfig>().ToList() ?? [];
-        var indexes = vm is null ? [] : members.Select(m => vm.Selected.IndexOf(m)).Where(i => i >= 0).ToList();
-        var count = vm?.Selected.Count ?? 0;
-
-        Set(AddButton, candidates > 0, "Add the selected connections (Enter)", "Select connections on the left to add them");
-        Set(RemoveButton, indexes.Count > 0, "Remove the selected members (Delete)", "Select members on the right to remove them");
-        Set(UpButton, indexes.Count > 0 && indexes.Min() > 0, "Move up (Alt+Up)",
-            indexes.Count == 0 ? "Select a member to move it" : "Already first");
-        Set(DownButton, indexes.Count > 0 && indexes.Max() < count - 1, "Move down (Alt+Down)",
-            indexes.Count == 0 ? "Select a member to move it" : "Already last");
-    }
-
-    private static void Set(Button button, bool enabled, string tip, string reason)
-    {
-        button.IsEnabled = enabled;
-        ToolTip.SetTip(button, enabled ? tip : reason);
-    }
+    /// <summary>Hands what is selected in the list boxes to the view model, which decides what the arrows can do.</summary>
+    private void UpdateButtons() =>
+        ViewModel?.SetPicked(CandidateList.SelectedItems?.Count ?? 0, MemberList.SelectedItems?.OfType<ConnectionConfig>().ToList() ?? []);
 
     // ---- keyboard ----
 

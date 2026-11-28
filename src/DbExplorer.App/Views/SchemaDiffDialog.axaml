@@ -70,13 +70,13 @@
             <!-- Totals over every database -->
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Border Classes="badge error" IsVisible="{Binding !!MissingCount}">
-                <TextBlock Text="{Binding MissingText}" FontSize="11.5" />
+                <TextBlock Text="{Binding MissingText}" />
               </Border>
               <Border Classes="badge warn" IsVisible="{Binding !!DifferentCount}">
-                <TextBlock Text="{Binding DifferentText}" FontSize="11.5" />
+                <TextBlock Text="{Binding DifferentText}" />
               </Border>
               <Border Classes="badge info" IsVisible="{Binding !!ExtraCount}">
-                <TextBlock Text="{Binding ExtraText}" FontSize="11.5" />
+                <TextBlock Text="{Binding ExtraText}" />
               </Border>
             </StackPanel>
 
@@ -95,8 +95,8 @@
                           </Panel>
                           <PathIcon Grid.Column="1" Classes="dim" Data="{StaticResource IconDatabase}" Width="15" Height="15" Margin="0,0,8,0" />
                           <TextBlock Grid.Column="2" Text="{Binding Database}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                          <Border Grid.Column="3" Classes="badge warn">
-                            <TextBlock Text="{Binding Summary}" FontSize="11.5" />
+                          <Border Grid.Column="3" Classes="badge">
+                            <TextBlock Text="{Binding Summary}" />
                           </Border>
                         </Grid>
                       </ToggleButton>
@@ -105,7 +105,7 @@
                           <DataTemplate x:DataType="vm:TableDiffGroup">
                             <Border BorderBrush="{DynamicResource DbxBorderSubtle}" BorderThickness="0,1,0,0" Padding="12,8">
                               <Grid ColumnDefinitions="200,*">
-                                <SelectableTextBlock Text="{Binding Table}" FontFamily="{DynamicResource DbxMonoFont}" FontSize="12.5"
+                                <SelectableTextBlock Text="{Binding Table}" FontFamily="{DynamicResource DbxMonoFont}" FontSize="{DynamicResource DbxMonoFontSize}"
                                                      FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,2,12,0"
                                                      VerticalAlignment="Top" ToolTip.Tip="{Binding Table}" />
                                 <ItemsControl Grid.Column="1" ItemsSource="{Binding Findings}">
@@ -114,10 +114,10 @@
                                       <Grid ColumnDefinitions="116,*" Margin="0,2">
                                         <Border Classes="badge" HorizontalAlignment="Left" VerticalAlignment="Top"
                                                 Classes.error="{Binding IsError}" Classes.warn="{Binding IsWarn}" Classes.info="{Binding IsInfo}">
-                                          <TextBlock Text="{Binding Label}" FontSize="11.5" />
+                                          <TextBlock Text="{Binding Label}" />
                                         </Border>
                                         <SelectableTextBlock Grid.Column="1" TextWrapping="Wrap" Margin="0,2,0,0">
-                                          <Run Text="{Binding ColumnText, Mode=OneWay}" FontFamily="{DynamicResource DbxMonoFont}" FontSize="12.5" />
+                                          <Run Text="{Binding ColumnText, Mode=OneWay}" FontFamily="{DynamicResource DbxMonoFont}" FontSize="{DynamicResource DbxMonoFontSize}" />
                                           <Run Text="{Binding Detail, Mode=OneWay, StringFormat='  {0}'}" Foreground="{DynamicResource DbxTextDim}" />
                                         </SelectableTextBlock>
                                       </Grid>

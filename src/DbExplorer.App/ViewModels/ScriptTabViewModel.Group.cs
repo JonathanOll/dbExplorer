@@ -47,6 +47,10 @@ public sealed partial class ScriptTabViewModel
     /// <summary>Something is running (an ordinary run or a group run): the progress bar and the Cancel button follow it.</summary>
     public bool IsBusy => IsRunning || IsGroupRunning;
 
+    /// <summary>A group run pins the tab to its database: the selector says so while it is off.</summary>
+    public override string? GroupSwitchBlockedReason =>
+        IsGroupRunning ? "A group run is in progress: the tab stays on this database until it ends." : base.GroupSwitchBlockedReason;
+
     partial void OnIsRunningChanged(bool value)
     {
         OnPropertyChanged(nameof(CanRun));

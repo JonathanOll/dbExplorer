@@ -45,7 +45,7 @@
           <TextBlock Classes="section" Text="{Binding MembersTitle}" Margin="0" VerticalAlignment="Center" />
           <Border Grid.Column="1" Classes="badge" IsVisible="{Binding EngineOnlyText, Converter={x:Static ObjectConverters.IsNotNull}}"
                   ToolTip.Tip="All members use one engine: only connections of the first member's engine are offered.">
-            <TextBlock Text="{Binding EngineOnlyText}" FontSize="11.5" />
+            <TextBlock Text="{Binding EngineOnlyText}" />
           </Border>
         </Grid>
 
@@ -88,14 +88,14 @@
         <!-- Move between the lists, reorder -->
         <StackPanel Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Spacing="6" Margin="10,0">
           <Button x:Name="AddButton" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconChevronRight}" HorizontalAlignment="Center"
-                  Click="OnAddClick" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Add the selected connections" />
+                  Click="OnAddClick" IsEnabled="{Binding CanAdd}" ToolTip.Tip="{Binding AddTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Add the selected connections" />
           <Button x:Name="RemoveButton" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconChevronLeft}" HorizontalAlignment="Center"
-                  Click="OnRemoveClick" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Remove the selected members" />
+                  Click="OnRemoveClick" IsEnabled="{Binding CanRemove}" ToolTip.Tip="{Binding RemoveTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Remove the selected members" />
           <Border Height="1" Margin="2,4" Background="{DynamicResource DbxBorderSubtle}" />
           <Button x:Name="UpButton" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconSortUp}" HorizontalAlignment="Center"
-                  Click="OnMoveUpClick" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Move the selected member up" />
+                  Click="OnMoveUpClick" IsEnabled="{Binding CanMoveUp}" ToolTip.Tip="{Binding MoveUpTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Move the selected member up" />
           <Button x:Name="DownButton" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconSortDown}" HorizontalAlignment="Center"
-                  Click="OnMoveDownClick" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Move the selected member down" />
+                  Click="OnMoveDownClick" IsEnabled="{Binding CanMoveDown}" ToolTip.Tip="{Binding MoveDownTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Move the selected member down" />
         </StackPanel>
 
         <!-- Members, in order -->
@@ -104,7 +104,7 @@
             <Border DockPanel.Dock="Bottom" Classes="banner warn" BorderThickness="0,1,0,0" Padding="12,7" IsVisible="{Binding NeedsMoreMembers}">
               <Grid ColumnDefinitions="Auto,*">
                 <PathIcon Classes="bi" Data="{StaticResource IconWarning}" VerticalAlignment="Top" Margin="0,2,8,0" />
-                <TextBlock Grid.Column="1" Text="{Binding MembersHint}" TextWrapping="Wrap" FontSize="12" />
+                <TextBlock Grid.Column="1" Text="{Binding MembersHint}" TextWrapping="Wrap" Classes="small" />
               </Grid>
             </Border>
             <Panel>
@@ -114,8 +114,8 @@
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="model:ConnectionConfig">
                     <Grid ColumnDefinitions="Auto,Auto,*,Auto" Background="Transparent" Margin="2,2">
-                      <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource DbxHover}" VerticalAlignment="Center" Margin="0,0,10,0">
-                        <TextBlock FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      <Border Width="22" Height="22" CornerRadius="{DynamicResource DbxPillRadius}" Background="{DynamicResource DbxHover}" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <TextBlock Classes="small" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
                                    Text="{Binding $parent[ListBoxItem].Tag}" />
                       </Border>
                       <views:EngineIcon Grid.Column="1" Kind="{Binding Kind}" Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,10,0" />

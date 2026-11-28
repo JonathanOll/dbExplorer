@@ -4,15 +4,19 @@
              xmlns:views="using:DbExplorer.App.Views"
              x:Class="DbExplorer.App.Views.CompareView"
              x:DataType="vm:CompareTabViewModel">
+  <UserControl.KeyBindings>
+    <!-- Only while comparing (the command is off otherwise, so Esc goes on to the grid) -->
+    <KeyBinding Gesture="Escape" Command="{Binding CancelCommand}" />
+  </UserControl.KeyBindings>
   <DockPanel Background="{DynamicResource DbxContentBg}">
     <!-- Toolbar: navigate | matching | columns and text options | swap. Wraps in a narrow window. -->
     <Border DockPanel.Dock="Top" Classes="toolbar">
       <WrapPanel Orientation="Horizontal">
         <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,10,0">
           <Button Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconSortUp}" Command="{Binding PreviousDifferenceCommand}"
-                  ToolTip.Tip="{Binding NavigateTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Previous difference" />
+                  ToolTip.Tip="{Binding PreviousTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Previous difference" />
           <Button Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconSortDown}" Command="{Binding NextDifferenceCommand}"
-                  ToolTip.Tip="{Binding NavigateTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Next difference" />
+                  ToolTip.Tip="{Binding NextTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Next difference" />
           <TextBlock Classes="dim num" Text="{Binding PositionText}" MinWidth="90" VerticalAlignment="Center" />
           <ToggleButton Classes="segment" Content="Only differences" IsChecked="{Binding OnlyDifferences}"
                         ToolTip.Tip="Hide the rows that are the same on both sides" />
@@ -66,9 +70,9 @@
     <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource DbxBorderSubtle}" BorderThickness="0,0,0,1" Padding="12,8,12,6">
       <StackPanel Spacing="4">
         <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
-          <Border Classes="badge" Margin="0,0,8,2"><TextBlock Text="A" FontSize="11.5" FontWeight="SemiBold" /></Border>
+          <Border Classes="badge" Margin="0,0,8,2"><TextBlock Text="A" FontWeight="SemiBold" /></Border>
           <TextBlock Grid.Column="1" Text="{Binding LeftText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LeftText}" />
-          <Border Grid.Row="1" Classes="badge" Margin="0,0,8,0"><TextBlock Text="B" FontSize="11.5" FontWeight="SemiBold" /></Border>
+          <Border Grid.Row="1" Classes="badge" Margin="0,0,8,0"><TextBlock Text="B" FontWeight="SemiBold" /></Border>
           <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding RightText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                      ToolTip.Tip="{Binding RightText}" />
         </Grid>
@@ -76,15 +80,14 @@
           <Border Classes="badge success" Margin="0,2,6,2" IsVisible="{Binding IsIdentical}">
             <StackPanel Orientation="Horizontal" Spacing="4">
               <PathIcon Data="{StaticResource IconCheck}" Width="11" Height="11" />
-              <TextBlock Text="Identical" FontSize="11.5" />
+              <TextBlock Text="Identical" />
             </StackPanel>
           </Border>
-          <Border Classes="badge warn" Margin="0,2,6,2" IsVisible="{Binding HasDifferences}"><TextBlock Text="{Binding ChangedText}" FontSize="11.5" /></Border>
-          <Border Classes="badge success" Margin="0,2,6,2" IsVisible="{Binding HasDifferences}"><TextBlock Text="{Binding AddedText}" FontSize="11.5" /></Border>
-          <Border Classes="badge error" Margin="0,2,6,2" IsVisible="{Binding HasDifferences}"><TextBlock Text="{Binding RemovedText}" FontSize="11.5" /></Border>
-          <Border Classes="badge" Margin="0,2,12,2"><TextBlock Text="{Binding SameText}" FontSize="11.5" /></Border>
-          <TextBlock Classes="dim small" Text="{Binding MatchText}" VerticalAlignment="Center" Margin="0,0,6,0" />
-          <TextBlock Classes="dim small" Text="{Binding KeyNote}" VerticalAlignment="Center" />
+          <Border Classes="badge warn" Margin="0,2,6,2" IsVisible="{Binding HasDifferences}"><TextBlock Text="{Binding ChangedText}" /></Border>
+          <Border Classes="badge success" Margin="0,2,6,2" IsVisible="{Binding HasDifferences}"><TextBlock Text="{Binding AddedText}" /></Border>
+          <Border Classes="badge error" Margin="0,2,6,2" IsVisible="{Binding HasDifferences}"><TextBlock Text="{Binding RemovedText}" /></Border>
+          <Border Classes="badge" Margin="0,2,12,2"><TextBlock Text="{Binding SameText}" /></Border>
+          <TextBlock Classes="dim small" Text="{Binding MatchText}" VerticalAlignment="Center" />
         </WrapPanel>
       </StackPanel>
     </Border>
@@ -127,7 +130,7 @@
         <StackPanel Orientation="Horizontal" Spacing="10">
           <PathIcon Classes="spin" Data="{StaticResource IconRefresh}" Width="14" Height="14" IsVisible="{Binding IsBusy}" />
           <TextBlock Text="Comparing…" VerticalAlignment="Center" />
-          <Button Content="Cancel" Command="{Binding CancelCommand}" />
+          <Button Content="Cancel" Command="{Binding CancelCommand}" ToolTip.Tip="Stop the comparison (Esc)" />
         </StackPanel>
       </Border>
     </Grid>

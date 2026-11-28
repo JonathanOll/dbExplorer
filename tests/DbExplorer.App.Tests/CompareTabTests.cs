@@ -38,6 +38,9 @@ public class CompareTabTests : IDisposable
         Assert.True(tab.IsByKey);
         Assert.Equal(["id"], tab.Choices.Where(c => c.IsKey).Select(c => c.Name));
         Assert.Contains("id", tab.KeyNote);
+        Assert.Equal(tab.KeyNote, tab.MatchText);   // the key is named once, not "matched by id" twice
+        Assert.Equal("Next difference (F8)", tab.NextTip);
+        Assert.Equal("Previous difference (Shift+F8)", tab.PreviousTip);
         Assert.Equal("≠ 1 changed", tab.ChangedText);
         Assert.Equal("+ 1 only in B", tab.AddedText);
         Assert.Equal("− 1 only in A", tab.RemovedText);

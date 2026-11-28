@@ -59,7 +59,9 @@ public partial class GroupSwitcher : UserControl
         try
         {
             Root.IsVisible = vm.HasGroupSwitch;
-            Root.IsEnabled = !vm.IsSwitching && vm is not ScriptTabViewModel { IsGroupRunning: true };   // a group run pins the tab to its database
+            var blocked = vm.GroupSwitchBlockedReason;   // switching, or a group run pins the tab to its database
+            Root.IsEnabled = blocked is null;
+            ToolTip.SetTip(Root, blocked);
             if (!vm.HasGroupSwitch) return;
             GroupBox.IsVisible = vm.HasGroupPicker;
             GroupBox.ItemsSource = vm.Groups;

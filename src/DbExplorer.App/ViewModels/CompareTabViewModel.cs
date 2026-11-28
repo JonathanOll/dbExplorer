@@ -75,7 +75,7 @@ public sealed partial class CompareTabViewModel : TabViewModel, IGridExportHost
     private bool _onlyDifferences;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowEmpty), nameof(ShowGrid), nameof(NavigateTip))]
+    [NotifyPropertyChangedFor(nameof(ShowEmpty), nameof(ShowGrid), nameof(NavigateTip), nameof(NextTip), nameof(PreviousTip))]
     [NotifyCanExecuteChangedFor(nameof(CancelCommand), nameof(NextDifferenceCommand), nameof(PreviousDifferenceCommand))]
     private bool _isBusy;
 
@@ -88,7 +88,7 @@ public sealed partial class CompareTabViewModel : TabViewModel, IGridExportHost
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasResult), nameof(ChangedText), nameof(AddedText), nameof(RemovedText), nameof(SameText),
-        nameof(IsIdentical), nameof(HasDifferences), nameof(EmptyText), nameof(ShowEmpty), nameof(ShowGrid), nameof(NavigateTip),
+        nameof(IsIdentical), nameof(HasDifferences), nameof(EmptyText), nameof(ShowEmpty), nameof(ShowGrid), nameof(NavigateTip), nameof(NextTip), nameof(PreviousTip),
         nameof(DuplicateText), nameof(HasDuplicates))]
     private ComparisonResult? _result;
 
@@ -128,12 +128,15 @@ public sealed partial class CompareTabViewModel : TabViewModel, IGridExportHost
         }
     }
 
-    public string MatchText => IsByPosition ? "Rows are matched by position."
+    /// <summary>How the rows are matched, said once: the reason of the guessed key while it stands, the chosen rule otherwise.</summary>
+    public string MatchText => KeyNote.Length > 0 ? KeyNote
+        : IsByPosition ? "Rows are matched by position."
         : Choices.Where(c => c.IsKey).Select(c => c.Name).ToList() is { Count: > 0 } keys
             ? $"Rows are matched by {string.Join(", ", keys)}."
             : "No key column is chosen.";
 
     /// <summary>Why the key was chosen, until the user changes it.</summary>
+    [NotifyPropertyChangedFor(nameof(MatchText))]
     [ObservableProperty] private string _keyNote = "";
 
     /// <summary>Said when a side does not hold every row: the differences are only those of the loaded rows.</summary>
@@ -182,6 +185,12 @@ public sealed partial class CompareTabViewModel : TabViewModel, IGridExportHost
 
     public string NavigateTip => HasDifferences ? "Next difference (F8), previous (Shift+F8)"
         : IsBusy ? "The comparison is running." : "There is no difference to go to.";
+
+    /// <summary>The tooltip of the Next button: its shortcut, or why it is off.</summary>
+    public string NextTip => HasDifferences ? "Next difference (F8)" : NavigateTip;
+
+    /// <summary>The tooltip of the Previous button: its shortcut, or why it is off.</summary>
+    public string PreviousTip => HasDifferences ? "Previous difference (Shift+F8)" : NavigateTip;
 
     // ---- options ----
 

@@ -225,6 +225,7 @@ public class GroupRunViewModelTests : IDisposable
             var running = tab.RunOnGroupAsync(false);
             await Eventually(() => tab.GroupRun is { } r && r.Members.Any(m => m.IsRunning), "a member running");
             Assert.True(tab.IsGroupRunning);
+            Assert.StartsWith("A group run is in progress", tab.GroupSwitchBlockedReason);
 
             tab.CancelGroupCommand.Execute(null);
             await running.WaitAsync(TimeSpan.FromSeconds(15));
@@ -417,6 +418,7 @@ public class GroupRunViewModelTests : IDisposable
         {
             var switching = tab.SwitchConnectionAsync(_g.B);
             await Eventually(() => tab.IsSwitching, "the switch started");
+            Assert.Equal("Switching to the other database…", tab.GroupSwitchBlockedReason);   // the disabled selector says why
             var before = _g.ResolveCount(_g.Prod.Id);
 
             await RunGroup(tab, Three).WaitAsync(Bound);
