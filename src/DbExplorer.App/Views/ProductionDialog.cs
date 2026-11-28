@@ -33,13 +33,21 @@ public static class ProductionDialog
         }
         body.Children.Add(new ScrollViewer { MaxHeight = 160, Content = targets });
 
-        var lines = new SelectableTextBlock { Text = string.Join("\n", request.Summary), TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+        // SQL is not wrapped (a break inside a literal misleads): long lines scroll sideways.
+        var lines = new SelectableTextBlock { Text = string.Join("\n", request.Summary), TextWrapping = TextWrapping.NoWrap };
         lines.Bind(SelectableTextBlock.FontFamilyProperty, lines.GetResourceObservable("DbxMonoFont"));
-        var box = new Border { Child = new ScrollViewer { MaxHeight = 180, Content = lines }, Padding = new Avalonia.Thickness(10, 8) };
+        lines.Bind(SelectableTextBlock.FontSizeProperty, lines.GetResourceObservable("DbxMonoFontSize"));
+        var scroll = new ScrollViewer
+        {
+            MaxHeight = 180, Content = lines,
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+        };
+        var box = new Border { Child = scroll, Padding = new Avalonia.Thickness(10, 8) };
         box.Classes.Add("surface");
         body.Children.Add(box);
 
         var snooze = new CheckBox { Content = ProductionWriteRequest.SnoozeText, IsVisible = request.CanSnooze };
+        ToolTip.SetTip(snooze, "Only this tab and this connection: other tabs still ask.");
         body.Children.Add(snooze);
 
         // Cancel is the default and the Escape button: Enter on a reflex writes nothing.

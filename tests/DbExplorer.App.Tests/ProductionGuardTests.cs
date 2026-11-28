@@ -86,6 +86,10 @@ public class ProductionGuardTests
         Assert.Equal("… and 3 more", request.Summary[^1]);
     }
 
+    [Fact]
+    public void SnoozeText_IsShort() =>
+        Assert.Equal("Don't ask again in this tab for 5 min", ProductionWriteRequest.SnoozeText);
+
     [AvaloniaFact]
     public void Dialog_DefaultsToCancel_AndEscapeCancels()
     {

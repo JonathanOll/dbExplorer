@@ -22,7 +22,7 @@ public sealed record ProductionWriteRequest(
     private const int MaxLineLength = 100;
 
     public static string SnoozeText =>
-        $"Do not ask again in this tab for {(int)ProductionGuard.SnoozeDuration.TotalMinutes} minutes (this connection only)";
+        $"Don't ask again in this tab for {(int)ProductionGuard.SnoozeDuration.TotalMinutes} min";
 
     /// <summary>One line per item, at most <see cref="MaxLines"/>, then "and N more".</summary>
     public IReadOnlyList<string> Summary

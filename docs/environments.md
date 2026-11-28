@@ -25,7 +25,7 @@ On a **Production** connection, a confirmation names the connection, server and 
 Plain reads, table browsing, search, diagrams and export never ask. A read-only connection does not ask either: it
 refuses writes.
 
-Scripts and grid edits offer **Do not ask again in this tab for 5 minutes**. It applies to that tab and that connection
+Scripts and grid edits offer **Don't ask again in this tab for 5 min**. It applies to that tab and that connection
 only, and editing the connection cancels it. The upgrade always asks.
 
 ## What counts as a write
