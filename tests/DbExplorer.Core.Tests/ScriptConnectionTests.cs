@@ -334,6 +334,18 @@ public class ScriptConnectionTests : IDisposable
     }
 
     [Fact]
+    public async Task SessionClosed_BeforeItsTeardown_RefusesTheNextRunOnTheHeldConnection()
+    {
+        using var script = new ScriptConnection(_session);
+        await RunAsync(script, "SELECT 1");
+        Assert.NotNull(script.CurrentConnection);
+
+        _session.MarkClosed();   // a disconnect detaches at once; the dispose runs later on the thread pool
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => RunAsync(script, "SELECT 1"));
+    }
+
+    [Fact]
     public async Task BrokenConnection_IsReopenedByTheNextRun_AndSaysSo()
     {
         using var script = new ScriptConnection(_session);

@@ -124,8 +124,11 @@ public class SessionManager(
     {
         Session? session;
         lock (_gate) session = Detach(id);
-        return session is null ? Task.CompletedTask : Task.Run(session.Dispose);
+        return session is null ? Task.CompletedTask : RunTeardown(session.Dispose);
     }
+
+    /// <summary>Schedules the teardown of <see cref="CloseInBackground"/>; tests replace it to hold the teardown back.</summary>
+    internal Func<Action, Task> RunTeardown { get; init; } = Task.Run;
 
     /// <summary>Closes the session and deletes its metadata cache (used when a connection is deleted).</summary>
     public void Remove(Guid id)
@@ -259,7 +262,11 @@ public class SessionManager(
     private Session? Detach(Guid id)
     {
         if (_pending.Remove(id, out var attempt)) CancelIfRunning(attempt);
-        return _open.Remove(id, out var session) ? session : null;
+        if (!_open.Remove(id, out var session)) return null;
+        // Closed now, even when the teardown runs later on the thread pool: a run started right after a disconnect
+        // must fail like one started after the dispose, not still reach the server through the detached session.
+        session.MarkClosed();
+        return session;
     }
 
     /// <summary>

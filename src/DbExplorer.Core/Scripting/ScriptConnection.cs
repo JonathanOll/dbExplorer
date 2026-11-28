@@ -146,7 +146,8 @@ public sealed class ScriptConnection : IDisposable
     public async IAsyncEnumerable<StatementResult> RunAsync(
         IReadOnlyList<ScriptStatement> stmts, ScriptOptions o, [EnumeratorCancellation] CancellationToken ct)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        // The session check: a closed session may still be waiting for its teardown to dispose this connection.
+        ObjectDisposedException.ThrowIf(_disposed || Session.IsClosed, this);
         lock (_gate)
         {
             if (_running) throw new InvalidOperationException("A script is already running on this connection.");

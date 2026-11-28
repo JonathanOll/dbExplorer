@@ -43,24 +43,35 @@ public partial class Session : IDisposable
     /// <summary>Last loaded schema; replaced as a whole by <see cref="SessionManager.RefreshSchemaAsync"/>.</summary>
     public IReadOnlyList<TableInfo> Schema { get; private set; }
 
+    private volatile bool _closed;
+
+    /// <summary>
+    /// True once the session was closed, possibly before its teardown ran (<see cref="SessionManager.CloseInBackground"/>
+    /// disposes on the thread pool): from then on nothing may open or run on it, as after <see cref="Dispose"/>.
+    /// </summary>
+    internal bool IsClosed => _closed || IsDisposed;
+
+    /// <summary>Refuses further opens and runs at once; <see cref="Dispose"/> still does the teardown.</summary>
+    internal void MarkClosed() => _closed = true;
+
     private bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
     /// <summary>Opens a new connection; the caller disposes it. Throws <see cref="ObjectDisposedException"/> once the session is closed.</summary>
     public async Task<DbConnection> OpenConnectionAsync(CancellationToken ct)
     {
-        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        ObjectDisposedException.ThrowIf(IsClosed, this);
         DbConnection connection;
         try
         {
             connection = await _link.OpenAsync(Config, PlainPassword(), ct).ConfigureAwait(false);
         }
-        catch (Exception e) when (IsDisposed && e is not ObjectDisposedException)
+        catch (Exception e) when (IsClosed && e is not ObjectDisposedException)
         {
             // Closed while opening: the failure (tunnel torn down, pool cleared) is a consequence of the close.
             throw new ObjectDisposedException(nameof(Session), e);
         }
 
-        if (!IsDisposed) return connection;
+        if (!IsClosed) return connection;
         await connection.DisposeAsync().ConfigureAwait(false);
         throw new ObjectDisposedException(nameof(Session));
     }

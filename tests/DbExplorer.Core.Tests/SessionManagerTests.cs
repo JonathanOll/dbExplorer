@@ -428,6 +428,29 @@ public class SessionManagerTests : IDisposable
         await Assert.ThrowsAsync<ObjectDisposedException>(() => session.OpenConnectionAsync(CancellationToken.None));
     }
 
+    [Fact]
+    public async Task CloseInBackground_RefusesOpensAtOnce_EvenBeforeTheTeardownRuns()
+    {
+        Action? teardown = null;
+        var protector = new PlainProtector();
+        var manager = new SessionManager(
+            new ConfigStore(Path.Combine(_dir, "config.json"), protector), new MetadataCache(Path.Combine(_dir, "cache")), protector,
+            _ => new FakeDriver())
+        {
+            RunTeardown = action => { teardown = action; return Task.CompletedTask; },   // held: the dispose has not run yet
+        };
+        var cfg = FakeConfig();
+        var session = await manager.GetOrOpenAsync(cfg, CancellationToken.None);
+
+        await manager.CloseInBackground(cfg.Id);
+
+        // A run right after a disconnect must not still reach the server through the detached session.
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => session.OpenConnectionAsync(CancellationToken.None));
+        Assert.NotNull(teardown);
+        teardown();
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => session.OpenConnectionAsync(CancellationToken.None));
+    }
+
     // ---- cosmetic changes reach an existing or still connecting session ----
 
     [Fact]
