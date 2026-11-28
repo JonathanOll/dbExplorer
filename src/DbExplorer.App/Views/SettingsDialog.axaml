@@ -37,7 +37,7 @@
 
     <DataTemplate DataType="vm:FormatPreviewViewModel">
       <StackPanel Spacing="6" Margin="0,0,0,20">
-        <TextBlock Classes="section" Text="PREVIEW" Margin="0,0,0,2" />
+        <TextBlock Classes="section" Text="Preview" Margin="0,0,0,2" />
         <Border Background="{DynamicResource DbxInputBg}" BorderBrush="{DynamicResource DbxBorder}" BorderThickness="1"
                 CornerRadius="{DynamicResource DbxRadius}" Padding="10,8">
           <TextBlock x:Name="PreviewText" Text="{Binding Text}" FontFamily="{DynamicResource DbxMonoFont}" FontSize="12"
@@ -68,7 +68,7 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:SettingGroupViewModel">
               <StackPanel Spacing="4" Margin="0,0,0,20">
-                <TextBlock Classes="section" Text="{Binding Caption}" Margin="0,0,0,6" />
+                <TextBlock Classes="section" Text="{Binding Title}" Margin="0,0,0,6" />
                 <ItemsControl ItemsSource="{Binding Items}" />
               </StackPanel>
             </DataTemplate>

@@ -176,7 +176,7 @@ public class DialogViewTests : IDisposable
         Assert.False(ShowsText(window, "No members yet"));
         Assert.True(ShowsText(window, "1"));
         Assert.True(ShowsText(window, "2"));
-        Assert.True(ShowsText(window, "MEMBERS (2)"));
+        Assert.True(ShowsText(window, "Members (2)"));
 
         vm.MoveTo(b, 0);   // the numbers follow the order
         Dispatcher.UIThread.RunJobs();

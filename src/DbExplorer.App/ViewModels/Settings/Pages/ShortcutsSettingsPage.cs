@@ -6,11 +6,7 @@ using DbExplorer.App.Views;
 namespace DbExplorer.App.ViewModels;
 
 /// <summary>A section of the shortcut list after filtering.</summary>
-public sealed record ShortcutGroupViewModel(string Title, IReadOnlyList<ShortcutItem> Items)
-{
-    /// <summary>The title as a section caption: capitals, like every <c>TextBlock.section</c> of the app.</summary>
-    public string Caption => Title.ToUpperInvariant();
-}
+public sealed record ShortcutGroupViewModel(string Title, IReadOnlyList<ShortcutItem> Items);
 
 /// <summary>
 /// Every keyboard shortcut, from <see cref="ShortcutCatalog"/> (the one list the F1 card and the welcome page use). Read only:

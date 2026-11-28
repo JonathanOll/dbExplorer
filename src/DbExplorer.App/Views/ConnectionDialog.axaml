@@ -95,7 +95,7 @@
         </ListBox>
 
         <StackPanel Spacing="12">
-          <TextBlock Classes="section" Text="GENERAL" Margin="0" />
+          <TextBlock Classes="section" Text="General" Margin="0" />
 
           <Grid ColumnDefinitions="92,*">
             <Label Classes="cap" Content="_Name" Target="{Binding #NameBox}" />
@@ -133,7 +133,7 @@
         </StackPanel>
 
         <StackPanel Spacing="12">
-          <TextBlock Classes="section" Text="CONNECTION" Margin="0" />
+          <TextBlock Classes="section" Text="Connection" Margin="0" />
 
           <Grid ColumnDefinitions="92,*" IsVisible="{Binding IsNetwork}">
             <Label Classes="cap" Content="_Host" Target="{Binding #HostBox}" />
@@ -281,7 +281,7 @@
 
         <!-- SSH tunnel: one check box until it is wanted -->
         <StackPanel Spacing="12" IsVisible="{Binding IsNetwork}">
-          <TextBlock Classes="section" Text="SSH TUNNEL" Margin="0" />
+          <TextBlock Classes="section" Text="SSH tunnel" Margin="0" />
           <CheckBox x:Name="SshCheck" IsChecked="{Binding UseSsh}">
             <StackPanel>
               <TextBlock Text="Connect through an SSH tunnel" />
@@ -354,7 +354,7 @@
         </StackPanel>
 
         <StackPanel Spacing="10">
-          <TextBlock Classes="section" Text="OPTIONS" Margin="0" />
+          <TextBlock Classes="section" Text="Options" Margin="0" />
           <CheckBox IsChecked="{Binding Encrypt}" IsVisible="{Binding IsSqlServer}">
             <StackPanel>
               <TextBlock Text="Encrypt connection" />

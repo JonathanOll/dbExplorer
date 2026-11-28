@@ -406,7 +406,7 @@
               </Grid>
             </Border>
             <StackPanel Spacing="4" IsVisible="{Binding !!SelectedWarnings.Count}">
-              <TextBlock Classes="section" Text="WARNINGS" />
+              <TextBlock Classes="section" Text="Warnings" />
               <ItemsControl ItemsSource="{Binding SelectedWarnings}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:UpgradeWarningLine">

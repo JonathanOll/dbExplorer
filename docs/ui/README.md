@@ -135,7 +135,7 @@ Themes (`Theme="{StaticResource ...}"`): `DbxToolButton`, `DbxDocTabControl` + `
 | `error` | `TextBox`, `ComboBox` | error border and error focus glow; add `TextBlock.fielderror` under it |
 | `bare` | `TextBox` | no frame, no glow (search box inside a card; `search` is also accepted) |
 | `fielderror` | `TextBlock` | 11.5 px error text for an inline validation line |
-| `h1` `h2` `title` `section` `dim` `faint` `small` | `TextBlock` | 20 semi-bold / 15 semi-bold / semi-bold / 11.5 caps-style dim label / dim / faint / 11.5 |
+| `h1` `h2` `title` `section` `dim` `faint` `small` | `TextBlock` | 20 semi-bold / 15 semi-bold / semi-bold / 11.5 dim semi-bold label, written in sentence case / dim / faint / 11.5 |
 | `panelHeader` | `Border` | panel title strip: chrome, hairline below, 40 high |
 | `toolbar` | `Border` | toolbar band: content colour, hairline below, 40 high, padding 8,4 |
 | `vsep` | `Border` | 1 px vertical separator between toolbar groups |

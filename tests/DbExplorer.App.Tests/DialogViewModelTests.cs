@@ -147,7 +147,7 @@ public class DialogViewModelTests
 
         Assert.Equal([a, b], vm.Selected.OrderBy(c => c.Name));   // the first one fixed the engine, Lite was refused
         Assert.DoesNotContain(lite, vm.Selected);
-        Assert.Equal("MEMBERS (2)", vm.MembersTitle);
+        Assert.Equal("Members (2)", vm.MembersTitle);
 
         vm.RemoveRange([a, b]);
 

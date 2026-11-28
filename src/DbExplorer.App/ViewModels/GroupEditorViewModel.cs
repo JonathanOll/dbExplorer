@@ -83,7 +83,7 @@ public sealed partial class GroupEditorViewModel : ObservableObject
 
     public bool IsMembersEmpty => Selected.Count == 0;
     public bool NeedsMoreMembers => Selected.Count == 1;
-    public string MembersTitle => $"MEMBERS ({Selected.Count})";
+    public string MembersTitle => $"Members ({Selected.Count})";
 
     /// <summary>The engine members must share (that of the first member); null while the group is empty.</summary>
     public DbKind? Kind => Selected.Count > 0 ? Selected[0].Kind : null;

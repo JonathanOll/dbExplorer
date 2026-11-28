@@ -19,7 +19,7 @@
       <ItemsControl.ItemTemplate>
         <DataTemplate DataType="vm:ShortcutGroupViewModel">
           <StackPanel Margin="0,0,0,18" Spacing="2">
-            <TextBlock Classes="section" Text="{Binding Caption}" Margin="0,0,0,6" />
+            <TextBlock Classes="section" Text="{Binding Title}" Margin="0,0,0,6" />
             <ItemsControl ItemsSource="{Binding Items}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>

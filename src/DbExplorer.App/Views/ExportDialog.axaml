@@ -38,11 +38,11 @@
       <Grid ColumnDefinitions="340,*">
         <ScrollViewer VerticalScrollBarVisibility="Auto" IsEnabled="{Binding IsIdle}">
           <StackPanel Spacing="6" Margin="24,16,20,16">
-            <TextBlock Classes="section" Text="FORMAT" />
+            <TextBlock Classes="section" Text="Format" />
             <ComboBox ItemsSource="{Binding Formats}" SelectedItem="{Binding Format}" HorizontalAlignment="Stretch"
                       AutomationProperties.Name="Format" />
 
-            <TextBlock Classes="section" Text="ROWS" Margin="0,10,0,0" />
+            <TextBlock Classes="section" Text="Rows" Margin="0,10,0,0" />
             <RadioButton GroupName="scope" Content="{Binding SelectionLabel}" IsChecked="{Binding IsSelectionScope}"
                          IsEnabled="{Binding CanSelection}" ToolTip.Tip="{Binding SelectionTip}" ToolTip.ShowOnDisabled="True" />
             <RadioButton GroupName="scope" Content="{Binding LoadedLabel}" IsChecked="{Binding IsLoadedScope}"
@@ -54,7 +54,7 @@
             <TextBlock Classes="dim small" Text="{Binding ScopeNote}" TextWrapping="Wrap"
                        IsVisible="{Binding ScopeNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
-            <TextBlock Classes="section" Text="OPTIONS" Margin="0,10,0,0" />
+            <TextBlock Classes="section" Text="Options" Margin="0,10,0,0" />
             <StackPanel Spacing="4" IsVisible="{Binding ShowTableName}">
               <TextBlock Classes="dim small" Text="Table of the INSERT statements" />
               <TextBox Text="{Binding TableName}" Watermark="schema.table" AutomationProperties.Name="Table name" />
@@ -91,7 +91,7 @@
         </ScrollViewer>
 
         <DockPanel Grid.Column="1" Margin="12,16,24,16">
-          <TextBlock DockPanel.Dock="Top" Classes="section" Text="PREVIEW (FIRST ROWS)" Margin="0,0,0,6" />
+          <TextBlock DockPanel.Dock="Top" Classes="section" Text="Preview (first rows)" Margin="0,0,0,6" />
           <!-- Top aligned: the box is as tall as the preview (up to the space there is), so its scroll bar sits under the text -->
           <TextBox Text="{Binding Preview, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" VerticalAlignment="Top"
                    VerticalContentAlignment="Top" FontFamily="{DynamicResource DbxMonoFont}" FontSize="{DynamicResource DbxMonoFontSize}"

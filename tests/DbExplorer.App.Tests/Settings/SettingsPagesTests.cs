@@ -88,14 +88,6 @@ public class SettingsPagesTests
         Assert.Equal(3, accent.StackColumns);   // two even rows: no chip left alone on the last one
     }
 
-    [Fact]
-    public void GroupCaptions_AreCapitals_LikeEverySectionHeader()
-    {
-        var page = new Rig().Page<AppearanceSettingsPage>();
-
-        Assert.Equal("SIZE AND DENSITY", page.VisibleGroups.Single(g => g.Title == "Size and density").Caption);
-    }
-
     [Theory]
     [InlineData(400, 150)]
     [InlineData(10, 90)]
