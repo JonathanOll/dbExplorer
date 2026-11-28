@@ -21,11 +21,11 @@
         <Button DockPanel.Dock="Left" Content="Clear all…" Command="{Binding ClearAllCommand}" Classes="ghost"
                 ToolTip.Tip="Delete the whole history (asks first)" />
         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-          <Button Content="Close" IsCancel="True" Click="OnCloseClick" MinWidth="88" HorizontalContentAlignment="Center" />
+          <Button Content="Open in new tab" Command="{Binding OpenCommand}" Classes="accent" IsDefault="True" MinWidth="128" HorizontalContentAlignment="Center"
+                  ToolTip.Tip="{Binding OpenTip}" ToolTip.ShowOnDisabled="True" />
           <Button Content="Run again" Command="{Binding RunAgainCommand}" MinWidth="104" HorizontalContentAlignment="Center"
-                  ToolTip.Tip="Open the statement in a new script tab and run it" ToolTip.ShowOnDisabled="True" />
-          <Button Content="Open in new tab" Command="{Binding OpenCommand}" Classes="accent" MinWidth="128" HorizontalContentAlignment="Center"
-                  ToolTip.Tip="Open the statement in a new script tab (Enter)" ToolTip.ShowOnDisabled="True" />
+                  ToolTip.Tip="{Binding RunAgainTip}" ToolTip.ShowOnDisabled="True" />
+          <Button Content="Close" IsCancel="True" Click="OnCloseClick" MinWidth="88" HorizontalContentAlignment="Center" ToolTip.Tip="Close (Esc)" />
         </StackPanel>
       </DockPanel>
     </views:DialogFooter>
@@ -33,27 +33,25 @@
     <views:DialogHeader DockPanel.Dock="Top" Icon="{StaticResource IconHistory}" Title="Query history" Subtitle="{Binding CountText}" />
 
     <!-- Search and filter -->
-    <Border DockPanel.Dock="Top" Classes="toolbar" Padding="16,0" Height="52">
+    <Border DockPanel.Dock="Top" Classes="toolbar" Padding="16,4">
       <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
-        <Border Background="{DynamicResource DbxInputBg}" BorderBrush="{DynamicResource DbxBorder}" BorderThickness="1" CornerRadius="6"
-                Padding="10,0" Height="32" Margin="0,0,16,0">
-          <Grid ColumnDefinitions="Auto,*,Auto">
-            <PathIcon Data="{StaticResource IconSearch}" Width="14" Height="14" Classes="dim" Margin="0,0,8,0" />
-            <TextBox x:Name="SearchBox" Grid.Column="1" Classes="bare" Text="{Binding SearchText, Mode=TwoWay}"
-                     Watermark="Search the SQL or the connection…" VerticalAlignment="Center" MinHeight="30"
-                     AutomationProperties.Name="Search the history" />
-            <Button Grid.Column="2" Classes="ghost" Padding="4" MinHeight="0" MinWidth="0" Click="OnClearSearchClick"
-                    IsVisible="{Binding SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                    ToolTip.Tip="Clear the search" AutomationProperties.Name="Clear the search">
-              <PathIcon Data="{StaticResource IconClose}" Width="10" Height="10" />
-            </Button>
-          </Grid>
-        </Border>
+        <TextBox x:Name="SearchBox" Text="{Binding SearchText, Mode=TwoWay}" Margin="0,0,16,0"
+                 Watermark="Search the SQL or the connection…" AutomationProperties.Name="Search the history">
+          <TextBox.InnerLeftContent>
+            <PathIcon Classes="dim" Data="{StaticResource IconSearch}" Width="13" Height="13" Margin="8,0,0,0" />
+          </TextBox.InnerLeftContent>
+          <TextBox.InnerRightContent>
+            <Button Classes="close" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconClose}" Margin="0,0,4,0"
+                    Click="OnClearSearchClick" IsVisible="{Binding SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    ToolTip.Tip="Clear the search" AutomationProperties.Name="Clear the search" />
+          </TextBox.InnerRightContent>
+        </TextBox>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <ToggleButton Classes="segment" Content="All" IsChecked="{Binding ShowAll, Mode=TwoWay}" />
-          <ToggleButton Classes="segment" Content="Errors" IsChecked="{Binding ShowErrors, Mode=TwoWay}"
+          <ToggleButton Classes="segment" Content="All" IsChecked="{Binding ShowAll, Mode=TwoWay}" MinHeight="{StaticResource DbxControlHeight}" />
+          <ToggleButton Classes="segment" Content="Errors" IsChecked="{Binding ShowErrors, Mode=TwoWay}" MinHeight="{StaticResource DbxControlHeight}"
                         ToolTip.Tip="Only the statements that failed or were refused" />
           <ToggleButton Classes="segment" Content="This connection" IsChecked="{Binding ShowThisConnection, Mode=TwoWay}"
+                        MinHeight="{StaticResource DbxControlHeight}"
                         IsEnabled="{Binding CanFilterByConnection}" ToolTip.Tip="{Binding ThisConnectionTip}" ToolTip.ShowOnDisabled="True" />
         </StackPanel>
       </Grid>
@@ -76,7 +74,7 @@
               <DataTemplate x:DataType="vm:HistoryItemViewModel">
                 <StackPanel Spacing="4">
                   <Grid ColumnDefinitions="Auto,*,Auto">
-                    <Border Width="3" Height="12" CornerRadius="2" Background="{Binding ChipColor}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                    <Border Width="3" Height="12" CornerRadius="{DynamicResource DbxRadiusXs}" Background="{Binding ChipColor}" VerticalAlignment="Center" Margin="0,0,7,0" />
                     <TextBlock Grid.Column="1" Classes="dim small" Text="{Binding ConnectionName}" TextTrimming="CharacterEllipsis"
                                VerticalAlignment="Center" />
                     <TextBlock Grid.Column="2" Classes="faint small" Text="{Binding TimeAgo}" Margin="8,0,0,0" VerticalAlignment="Center"
@@ -85,13 +83,13 @@
                   <TextBlock Text="{Binding Preview}" FontFamily="{DynamicResource DbxMonoFont}" FontSize="12.5" MaxLines="2"
                              TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                   <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Border Classes="badge error" IsVisible="{Binding HasError}">
-                      <TextBlock Text="Failed" FontSize="11.5" />
+                    <Border Classes="badge" Classes.error="{Binding !IsRefused}" Classes.warn="{Binding IsRefused}" IsVisible="{Binding HasError}">
+                      <TextBlock Text="{Binding ErrorWord}" />
                     </Border>
                     <Border Classes="badge info" IsVisible="{Binding IsPlan}">
-                      <TextBlock Text="{Binding PlanText}" FontSize="11.5" />
+                      <TextBlock Text="{Binding PlanText}" />
                     </Border>
-                    <TextBlock Classes="faint small" Text="{Binding DurationText}" VerticalAlignment="Center" />
+                    <TextBlock Classes="faint small" Text="{Binding DurationText}" IsVisible="{Binding HasDuration}" VerticalAlignment="Center" />
                     <TextBlock Classes="faint small" Text="{Binding RowsText}" IsVisible="{Binding HasRows}" VerticalAlignment="Center" />
                   </StackPanel>
                 </StackPanel>
@@ -106,23 +104,23 @@
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Spacing="3">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Border Width="3" Height="14" CornerRadius="2" Background="{Binding Selected.ChipColor}" VerticalAlignment="Center" />
+                  <Border Width="3" Height="14" CornerRadius="{DynamicResource DbxRadiusXs}" Background="{Binding Selected.ChipColor}" VerticalAlignment="Center" />
                   <TextBlock Classes="title" Text="{Binding Selected.Where}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
                 <TextBlock Classes="dim small" Text="{Binding Selected.ExactTime}" />
                 <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
-                  <Border Classes="badge">
-                    <TextBlock Text="{Binding Selected.DurationText}" FontSize="11.5" />
+                  <Border Classes="badge" IsVisible="{Binding Selected.HasDuration}">
+                    <TextBlock Text="{Binding Selected.DurationText}" />
                   </Border>
                   <Border Classes="badge" IsVisible="{Binding Selected.HasRows}">
-                    <TextBlock Text="{Binding Selected.RowsText}" FontSize="11.5" />
+                    <TextBlock Text="{Binding Selected.RowsText}" />
                   </Border>
                   <Border Classes="badge info" IsVisible="{Binding Selected.IsPlan}">
-                    <TextBlock Text="{Binding Selected.PlanText}" FontSize="11.5" />
+                    <TextBlock Text="{Binding Selected.PlanText}" />
                   </Border>
                   <Border Classes="badge warn" IsVisible="{Binding !Selected.ConnectionExists}"
                           ToolTip.Tip="This connection was deleted: the statement opens on the active connection">
-                    <TextBlock Text="Connection deleted" FontSize="11.5" />
+                    <TextBlock Text="Connection deleted" />
                   </Border>
                 </StackPanel>
               </StackPanel>
@@ -133,7 +131,8 @@
                     <TextBlock Text="Copy SQL" />
                   </StackPanel>
                 </Button>
-                <Button Classes="subtle" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete this entry (Delete)" AutomationProperties.Name="Delete this entry">
+                <Button Classes="subtle" Foreground="{DynamicResource DbxError}" Command="{Binding DeleteCommand}"
+                        ToolTip.Tip="Delete this entry (Delete)" AutomationProperties.Name="Delete this entry">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <PathIcon Data="{StaticResource IconDelete}" Width="13" Height="13" />
                     <TextBlock Text="Delete" />
@@ -142,7 +141,7 @@
               </StackPanel>
             </Grid>
 
-            <Border Grid.Row="1" Classes="banner error" Margin="0,12,0,0" IsVisible="{Binding Selected.HasError}">
+            <Border Grid.Row="1" Classes="banner" Classes.error="{Binding !Selected.IsRefused}" Classes.warn="{Binding Selected.IsRefused}" Margin="0,12,0,0" IsVisible="{Binding Selected.HasError}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <PathIcon Classes="bi" Data="{StaticResource IconError}" />
                 <SelectableTextBlock Text="{Binding Selected.Error}" TextWrapping="Wrap" MaxWidth="520" VerticalAlignment="Center" />

@@ -290,6 +290,34 @@ public class HistoryViewModelTests : IDisposable
         Assert.False(item.HasRows);
     }
 
+    [Fact]
+    public void ErrorWord_MatchesTheErrorText_AndARefusedStatementHasNoDuration()
+    {
+        var refused = new HistoryItemViewModel(new HistoryEntry(Guid.NewGuid(), Now, A, "Shop", DbKind.Sqlite, "x.db", "DELETE FROM t", 0, null,
+            "Refused: this connection is read-only, write statements are not allowed."), Now, true);
+        var failed = new HistoryItemViewModel(new HistoryEntry(Guid.NewGuid(), Now, A, "Shop", DbKind.Sqlite, "x.db", "SELEC 1", 3, null,
+            "near \"SELEC\": syntax error"), Now, true);
+
+        Assert.Equal("Refused", refused.ErrorWord);
+        Assert.True(refused.IsRefused);
+        Assert.False(refused.HasDuration);   // "0 ms" alone says nothing
+        Assert.Equal("Failed", failed.ErrorWord);
+        Assert.True(failed.HasDuration);
+    }
+
+    [Fact]
+    public async Task FooterTips_SayWhy_WhenNothingIsSelected()
+    {
+        var vm = Vm(A);
+        await vm.LoadAsync();
+
+        vm.Selected = null;
+        Assert.Equal("Select a statement first", vm.OpenTip);
+        Assert.Equal("Select a statement first", vm.RunAgainTip);
+        vm.Selected = vm.Items[0];
+        Assert.Equal("Open the statement in a new script tab (Enter)", vm.OpenTip);
+    }
+
     [Theory]
     [InlineData(10, "just now")]
     [InlineData(90, "2 min ago")]

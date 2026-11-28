@@ -42,11 +42,20 @@ public sealed class HistoryItemViewModel(HistoryEntry entry, DateTime now, bool 
 
     public string DurationText { get; } = HistoryTime.Duration(entry.DurationMs);
 
+    /// <summary>A refused statement never ran: "0 ms" on its own says nothing, so the duration is hidden.</summary>
+    public bool HasDuration => Entry.DurationMs > 0;
+
     public bool HasRows => Entry.Rows is not null;
 
     public string RowsText => Entry.Rows is { } n ? (n == 1 ? "1 row" : $"{n:N0} rows") : "";
 
     public bool HasError => Entry.Error is not null;
+
+    /// <summary>The read-only guard stopped it before it ran (its error starts with "Refused:").</summary>
+    public bool IsRefused => Entry.Error?.StartsWith(StatementResultViewModel.RefusedPrefix, StringComparison.Ordinal) == true;
+
+    /// <summary>The word of the list badge, the same as the error text uses: <c>Refused</c> or <c>Failed</c>.</summary>
+    public string ErrorWord => IsRefused ? "Refused" : "Failed";
 
     public string? Error => Entry.Error;
 
@@ -122,7 +131,7 @@ public sealed partial class HistoryViewModel : ObservableObject
     [ObservableProperty] private HistoryFilter _filter = HistoryFilter.All;
 
     [NotifyCanExecuteChangedFor(nameof(OpenCommand), nameof(RunAgainCommand), nameof(CopySqlCommand), nameof(DeleteCommand))]
-    [NotifyPropertyChangedFor(nameof(HasSelection))]
+    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(OpenTip), nameof(RunAgainTip))]
     [ObservableProperty] private HistoryItemViewModel? _selected;
 
     /// <summary>True while the file is being read for the first time.</summary>
@@ -133,6 +142,12 @@ public sealed partial class HistoryViewModel : ObservableObject
     [ObservableProperty] private string? _message;
 
     public bool HasSelection => Selected is not null;
+
+    /// <summary>The tooltip of "Open in new tab": what it does, or why it is off.</summary>
+    public string OpenTip => HasSelection ? "Open the statement in a new script tab (Enter)" : "Select a statement first";
+
+    /// <summary>The tooltip of "Run again": what it does, or why it is off.</summary>
+    public string RunAgainTip => HasSelection ? "Open the statement in a new script tab and run it" : "Select a statement first";
 
     public bool HasItems => Items.Count > 0;
 
