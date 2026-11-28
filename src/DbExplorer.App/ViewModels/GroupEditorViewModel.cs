@@ -89,14 +89,7 @@ public sealed partial class GroupEditorViewModel : ObservableObject
     public DbKind? Kind => Selected.Count > 0 ? Selected[0].Kind : null;
 
     /// <summary>The engine as text for the member header chip ("PostgreSQL only"); null while the group is empty.</summary>
-    public string? EngineOnlyText => Kind switch
-    {
-        DbKind.Postgres => "PostgreSQL only",
-        DbKind.SqlServer => "SQL Server only",
-        DbKind.Sqlite => "SQLite only",
-        DbKind.MySql => "MySQL / MariaDB only",
-        _ => null,
-    };
+    public string? EngineOnlyText => Kind is { } kind ? $"{kind.Display()} only" : null;
 
     /// <summary>Connections of another engine that are not offered (and why), once the first member fixed the engine.</summary>
     public int HiddenCount { get; private set; }

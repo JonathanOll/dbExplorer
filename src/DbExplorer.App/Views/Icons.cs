@@ -25,14 +25,7 @@ public static class Icons
     /// <summary>A script title starts with a bullet while it has unsaved text; the tab draws a dot instead.</summary>
     public static readonly IValueConverter WithoutBullet = new FuncValueConverter<string?, string?>(t => t is not null && t.StartsWith("• ", StringComparison.Ordinal) ? t[2..] : t);
 
-    public static readonly IValueConverter EngineName = new FuncValueConverter<DbKind, string>(kind => kind switch
-    {
-        DbKind.Postgres => "PostgreSQL",
-        DbKind.SqlServer => "SQL Server",
-        DbKind.Sqlite => "SQLite",
-        DbKind.MySql => "MySQL / MariaDB",
-        _ => kind.ToString(),
-    });
+    public static readonly IValueConverter EngineName = new FuncValueConverter<DbKind, string>(kind => kind.Display());
 
     /// <summary>"Pre-production": an environment in words.</summary>
     public static readonly IValueConverter EnvironmentName = new FuncValueConverter<DbEnvironment, string>(e => e.Label());

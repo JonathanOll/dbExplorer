@@ -159,22 +159,13 @@ public sealed partial class ConnectionNodeViewModel(ConnectionConfig config) : T
     {
         get
         {
-            var lines = new List<string> { Config.Name, $"{EngineName(Config.Kind)} · {Target(Config)}", StateText };
+            var lines = new List<string> { Config.Name, $"{Config.Kind.Display()} · {Target(Config)}", StateText };
             if (Config.Environment != DbEnvironment.None) lines.Add($"Environment: {Config.Environment.Label()}");
             if (Config.ReadOnly) lines.Add("Read-only: no editing, scripts refuse writes");
             if (HasError) lines.Add("Double-click to retry");
             return string.Join(Environment.NewLine, lines);
         }
     }
-
-    private static string EngineName(DbKind kind) => kind switch
-    {
-        DbKind.Postgres => "PostgreSQL",
-        DbKind.SqlServer => "SQL Server",
-        DbKind.Sqlite => "SQLite",
-        DbKind.MySql => "MySQL / MariaDB",
-        _ => kind.ToString(),
-    };
 
     private static string Target(ConnectionConfig c)
     {

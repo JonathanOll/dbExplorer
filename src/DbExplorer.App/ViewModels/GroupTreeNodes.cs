@@ -33,7 +33,7 @@ public sealed partial class GroupNodeViewModel(ConnectionGroup group) : TreeNode
     public bool IsUnderPopulated => MemberCount < 2;
 
     /// <summary>Dim text after the name, e.g. "SQLite · 3".</summary>
-    public string Summary => Kind is { } kind ? $"{EngineName(kind)} · {MemberCount}" : $"{MemberCount}";
+    public string Summary => Kind is { } kind ? $"{kind.Display()} · {MemberCount}" : $"{MemberCount}";
 
     public ConnectionTreeViewModel? Tree { get; set; }
 
@@ -45,15 +45,6 @@ public sealed partial class GroupNodeViewModel(ConnectionGroup group) : TreeNode
         OnPropertyChanged(nameof(IsUnderPopulated));
         OnPropertyChanged(nameof(Summary));
     }
-
-    private static string EngineName(DbKind kind) => kind switch
-    {
-        DbKind.Postgres => "PostgreSQL",
-        DbKind.SqlServer => "SQL Server",
-        DbKind.Sqlite => "SQLite",
-        DbKind.MySql => "MySQL / MariaDB",
-        _ => kind.ToString(),
-    };
 }
 
 /// <summary>
