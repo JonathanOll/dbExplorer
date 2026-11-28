@@ -3,7 +3,11 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace DbExplorer.App.ViewModels;
 
 /// <summary>A titled block of settings inside a page; <see cref="Items"/> are the ones that match the current search.</summary>
-public sealed record SettingGroupViewModel(string Title, IReadOnlyList<SettingItemViewModel> Items);
+public sealed record SettingGroupViewModel(string Title, IReadOnlyList<SettingItemViewModel> Items)
+{
+    /// <summary>The title as a section caption: capitals, like every <c>TextBlock.section</c> of the app.</summary>
+    public string Caption => Title.ToUpperInvariant();
+}
 
 /// <summary>
 /// One category of the Settings dialog. A plain page is just groups of <see cref="SettingItemViewModel"/>: the dialog renders

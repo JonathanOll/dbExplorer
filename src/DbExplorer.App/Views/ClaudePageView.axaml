@@ -52,7 +52,7 @@
     <StackPanel Spacing="6">
       <TextBlock Classes="section" Text="Use it" Margin="0" />
       <TextBlock Classes="dim small" TextWrapping="Wrap"
-                 Text="Tools, Open in Claude Code starts a session with these tools. To have them in your own sessions too, run this command once:" />
+                 Text="Tools > Open in Claude Code starts a session with these tools. To use them in your own sessions too, run this command once:" />
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
         <TextBox Text="{Binding AddCommand, Mode=OneWay}" IsReadOnly="True" FontFamily="{DynamicResource DbxMonoFont}" FontSize="{DynamicResource DbxMonoFontSize}"
                  AutomationProperties.Name="Command that adds the server to Claude Code" />

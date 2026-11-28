@@ -79,6 +79,9 @@ public sealed class ChoiceSettingItem : SettingItemViewModel
     public bool StackChips => UseChips && Options.Count > 4;
     public bool SideChips => UseChips && !StackChips;
 
+    /// <summary>Stacked chips fill two even rows (a free wrap leaves one chip alone on the last row at a large UI scale).</summary>
+    public int StackColumns => (Options.Count + 1) / 2;
+
     public ChoiceOption Selected
     {
         get => Options.FirstOrDefault(o => Equals(o.Value, _get())) ?? Options.First(o => Equals(o.Value, _default));

@@ -32,9 +32,11 @@ public sealed class ClaudeConnectionRow(ClaudeSettingsPage page, ConnectionConfi
     public string Name => connection.Name;
     public DbEnvironment Environment => connection.Environment;
 
-    public string Detail => connection.IsProduction ? $"{connection.Kind} · production connections are never available"
-        : ClaudePolicy.CannotConnectUnattended(connection) is not null ? $"{connection.Kind} · interactive sign-in: Claude Code cannot connect"
-        : connection.Kind.ToString();
+    public string Detail => connection.IsProduction ? $"{Engine} · production connections are never available"
+        : ClaudePolicy.CannotConnectUnattended(connection) is not null ? $"{Engine} · interactive sign-in: Claude Code cannot connect"
+        : Engine;
+
+    private string Engine => DbKindNames.Display(connection.Kind);
 
     public bool CanChoose => page.IsEnabled && !connection.IsProduction;
 

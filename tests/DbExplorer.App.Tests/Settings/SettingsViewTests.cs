@@ -87,7 +87,8 @@ public class SettingsViewTests : IDisposable
         Dispatcher.UIThread.RunJobs();
 
         Assert.Equal(AccentPalette.Presets.Count + 3 + 3, window.GetVisualDescendants().OfType<ToggleButton>().Count(t => t.Classes.Contains("segment") && t.IsEffectivelyVisible));
-        Assert.Single(window.GetVisualDescendants().OfType<NumericUpDown>());
+        var spin = Assert.Single(window.GetVisualDescendants().OfType<NumericUpDown>());
+        Assert.Same(System.Globalization.NumberFormatInfo.InvariantInfo, spin.NumberFormat);   // "12.5" whatever the Windows culture
 
         vm.Select("editor");
         Dispatcher.UIThread.RunJobs();

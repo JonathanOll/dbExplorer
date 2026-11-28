@@ -262,6 +262,8 @@ public sealed class ClaudeIntegrationTests : IDisposable
 
         Assert.False(prod.CanChoose);
         Assert.NotNull(prod.DisabledReason);
+        Assert.DoesNotContain("Sqlite ", prod.Detail);   // the engine in words, not the enum name
+        Assert.StartsWith(DbKindNames.Display(_hidden.Kind), hidden.Detail);
         Assert.Equal(ClaudeAccess.None, prod.Selected.Access);
 
         page.IsEnabled = false;

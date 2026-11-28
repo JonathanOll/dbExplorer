@@ -84,6 +84,16 @@ public class SettingsPagesTests
 
         Assert.Equal(["Blue", "Teal", "Green", "Orange", "Pink", "Purple"], accent.Options.Select(o => o.Label));
         Assert.All(accent.Options, o => Assert.StartsWith("#", o.Swatch));
+        Assert.True(accent.StackChips);
+        Assert.Equal(3, accent.StackColumns);   // two even rows: no chip left alone on the last one
+    }
+
+    [Fact]
+    public void GroupCaptions_AreCapitals_LikeEverySectionHeader()
+    {
+        var page = new Rig().Page<AppearanceSettingsPage>();
+
+        Assert.Equal("SIZE AND DENSITY", page.VisibleGroups.Single(g => g.Title == "Size and density").Caption);
     }
 
     [Theory]
