@@ -361,6 +361,25 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
         RevealRequested?.Invoke(range.Start, range.End);
     }
 
+    /// <summary>
+    /// "Go to error": selects the token the engine pointed at; the whole statement when it pointed at none. Like
+    /// <see cref="GoToStatement"/>, nothing happens but a note once the script was edited.
+    /// </summary>
+    public void GoToError(StatementResultViewModel result)
+    {
+        if (result is not { HasErrorPosition: true, ErrorStart: { } start, ErrorEnd: { } end })
+        {
+            GoToStatement(result);
+            return;
+        }
+        if (_runText != Text)
+        {
+            _status.Info("The script changed since this run, so the error cannot be located. Run it again.");
+            return;
+        }
+        RevealRequested?.Invoke(start, end);
+    }
+
     private (int Start, int End)? _pendingReveal;
 
     /// <summary>
@@ -395,15 +414,6 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
 
     /// <summary>The statement results still point at the text in the editor (it was not edited since the run).</summary>
     public bool ResultsMatchText => _runText == Text;
-
-    /// <summary>1-based line of <paramref name="offset"/> in <paramref name="text"/>.</summary>
-    private static int LineOf(string text, int offset)
-    {
-        var line = 1;
-        for (var i = 0; i < Math.Min(offset, text.Length); i++)
-            if (text[i] == '\n') line++;
-        return line;
-    }
 
     /// <summary>Results of the last run, one per executed statement.</summary>
     public ObservableCollection<StatementResultViewModel> Results { get; } = new();
@@ -711,7 +721,8 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
                 // An estimated plan replaces the statement's tab: nothing ran, so it has no result to show.
                 if (!(_estimatedRun && plan is not null))
                 {
-                    var vm = new StatementResultViewModel(ran, r, maxRows) { StartLine = LineOf(_runText, r.Statement.Start) };
+                    var vm = new StatementResultViewModel(ran, r, maxRows);
+                    vm.Locate(_runText);
                     foreach (var set in vm.Sets) set.Source = new ResultSource(session.Config.Id, kind, r.Statement.Text, set.Index);
                     Results.Add(vm);
                     if (!vm.IsQuiet)

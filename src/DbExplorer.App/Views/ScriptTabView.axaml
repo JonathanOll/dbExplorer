@@ -25,6 +25,39 @@
       <Setter Property="BorderBrush" Value="{DynamicResource DbxAccent}" />
     </Style>
     <Style Selector="ToggleButton.tooltoggle:checked /template/ PathIcon#Ico"><Setter Property="Foreground" Value="{DynamicResource DbxAccent}" /></Style>
+    <!-- the error card of a failed statement: a raised card edged in red, the failing lines in a code well -->
+    <Style Selector="Border.errorcard">
+      <Setter Property="Background" Value="{DynamicResource DbxSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DbxErrorBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource DbxCardRadius}" />
+      <Setter Property="Padding" Value="16,14" />
+    </Style>
+    <Style Selector="Border.errorsql">
+      <Setter Property="Background" Value="{DynamicResource DbxContentBg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DbxBorderSubtle}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource DbxRadius}" />
+      <Setter Property="Padding" Value="0,6" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Border.errorline"><Setter Property="Padding" Value="0,1,12,1" /></Style>
+    <Style Selector="Border.errorline.hit"><Setter Property="Background" Value="{DynamicResource DbxErrorBg}" /></Style>
+    <Style Selector="Border.errorline TextBlock">
+      <Setter Property="FontFamily" Value="{DynamicResource DbxMonoFont}" />
+      <Setter Property="FontSize" Value="{DynamicResource DbxMonoFontSize}" />
+    </Style>
+    <Style Selector="TextBlock.lineno">
+      <Setter Property="Foreground" Value="{DynamicResource DbxEditorGutterText}" />
+      <Setter Property="TextAlignment" Value="Right" />
+      <Setter Property="Margin" Value="0,0,12,0" />
+    </Style>
+    <Style Selector="Border.errorline.hit TextBlock.lineno"><Setter Property="Foreground" Value="{DynamicResource DbxErrorText}" /></Style>
+    <Style Selector="TextBlock.token">
+      <Setter Property="Foreground" Value="{DynamicResource DbxErrorText}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextDecorations" Value="Underline" />
+    </Style>
   </UserControl.Styles>
 
   <!-- What the result strip shows for a statement's result, and for the Statistics / Messages grids (one table each) -->
@@ -74,8 +107,9 @@
     <!-- What one statement (or one member of a group run) produced: result line, error banner, result grids. -->
     <DataTemplate x:Key="StatementResultContent" x:DataType="vm:StatementResultViewModel">
       <DockPanel>
-        <!-- Result line: "60 rows · 12 ms" on the left, the row-limit warning and its action on the right -->
-        <Border DockPanel.Dock="Bottom" Classes="toolbar strip" BorderThickness="0,1,0,0">
+        <!-- Result line: "60 rows · 12 ms" on the left, the row-limit warning and its action on the right. Not for an error:
+             the error card says it all -->
+        <Border DockPanel.Dock="Bottom" Classes="toolbar strip" BorderThickness="0,1,0,0" IsVisible="{Binding !HasError}">
           <!-- the detail sits in the star column: its text can never be cut by a stale arrange width -->
           <Grid ColumnDefinitions="Auto,*,Auto">
             <!-- 6 px before the "·": the strip text's own 2 px slack plus this margin -->
@@ -97,36 +131,82 @@
           </Grid>
         </Border>
 
-        <!-- Error: a failure is red, a statement the read-only guard refused is amber with a lock -->
-        <Border DockPanel.Dock="Top" Classes="banner" Classes.error="{Binding IsFailure}" Classes.warn="{Binding IsBlocked}"
-                IsVisible="{Binding HasError}">
-          <!-- the actions sit under the detail, so the message keeps the full width of the band -->
+        <!-- A statement the read-only guard refused: amber band with a lock -->
+        <Border DockPanel.Dock="Top" Classes="banner warn" IsVisible="{Binding IsBlocked}">
           <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto">
-            <PathIcon Classes="bi" Grid.RowSpan="3" Data="{StaticResource IconError}" Margin="0,1,10,0" VerticalAlignment="Top"
-                      IsVisible="{Binding IsFailure}" />
-            <PathIcon Classes="bi" Grid.RowSpan="3" Data="{StaticResource IconLock}" Margin="0,1,10,0" VerticalAlignment="Top"
-                      IsVisible="{Binding IsBlocked}" />
+            <PathIcon Classes="bi" Grid.RowSpan="3" Data="{StaticResource IconLock}" Margin="0,1,10,0" VerticalAlignment="Top" />
             <TextBlock Grid.Column="1" Text="{Binding ErrorTitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <ScrollViewer Grid.Column="1" Grid.Row="1" MaxHeight="96" VerticalScrollBarVisibility="Auto" Margin="0,2,0,0">
-              <SelectableTextBlock Text="{Binding ErrorDetail}" TextWrapping="Wrap" FontFamily="{DynamicResource DbxMonoFont}"
-                                   FontSize="{DynamicResource DbxMonoFontSize}" />
-            </ScrollViewer>
+            <SelectableTextBlock Grid.Column="1" Grid.Row="1" Margin="0,2,0,0" Text="{Binding ErrorDetail}" TextWrapping="Wrap" />
             <!-- -8 left: the ghost buttons' text lines up with the message above -->
             <WrapPanel Grid.Column="1" Grid.Row="2" Orientation="Horizontal" Margin="-8,4,0,0">
-              <Panel IsVisible="{Binding IsFailure}" Margin="0,0,4,0">
+              <Button Classes="ghost" MinHeight="26" Padding="8,0" Margin="0,0,4,0" Content="Go to statement" Click="OnGoToStatementClick"
+                      IsVisible="{Binding HasRange}" ToolTip.Tip="Select the statement in the editor" />
+            </WrapPanel>
+          </Grid>
+        </Border>
+
+        <!-- A failure: one card with the message, where it is, the lines of the statement around it and what to do -->
+        <ScrollViewer DockPanel.Dock="Top" IsVisible="{Binding IsFailure}" VerticalScrollBarVisibility="Auto">
+          <Border Classes="errorcard" Margin="12">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <PathIcon Data="{StaticResource IconError}" Width="16" Height="16" Foreground="{DynamicResource DbxError}"
+                          Margin="0,0,8,0" VerticalAlignment="Center" />
+                <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                  <TextBlock Classes="title" Text="{Binding FailureTitle}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                  <Border Classes="badge error" VerticalAlignment="Center"
+                          IsVisible="{Binding LocationText, Converter={x:Static ObjectConverters.IsNotNull}}"
+                          ToolTip.Tip="Where the database says the error is">
+                    <TextBlock Text="{Binding LocationText}" />
+                  </Border>
+                </WrapPanel>
+                <TextBlock Grid.Column="2" Classes="dim small" Text="{Binding DurationText}" VerticalAlignment="Center"
+                           ToolTip.Tip="How long the statement ran before it failed" />
+              </Grid>
+
+              <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">
+                <SelectableTextBlock Text="{Binding ErrorDetail}" TextWrapping="Wrap" />
+              </ScrollViewer>
+
+              <!-- The failing lines, the error line tinted and its token underlined -->
+              <Border Classes="errorsql" IsVisible="{Binding HasErrorPreview}">
+                <ItemsControl ItemsSource="{Binding ErrorPreview}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ErrorPreviewLine">
+                      <Border Classes="errorline" Classes.hit="{Binding IsError}">
+                        <Grid ColumnDefinitions="36,*">
+                          <TextBlock Classes="lineno" Text="{Binding Number}" />
+                          <StackPanel Grid.Column="1" Orientation="Horizontal" ClipToBounds="True">
+                            <TextBlock Classes="code" Text="{Binding Before}" />
+                            <TextBlock Classes="code token" Text="{Binding Token}" />
+                            <TextBlock Classes="code" Text="{Binding After}" />
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Border>
+
+              <!-- -8 left: the ghost buttons' text lines up with the message above -->
+              <WrapPanel Orientation="Horizontal" Margin="-8,0,0,0">
+                <Button Classes="ghost" MinHeight="26" Padding="8,0" Margin="0,0,4,0" Content="Go to error" Click="OnGoToErrorClick"
+                        IsVisible="{Binding HasErrorPosition}" ToolTip.Tip="Select the text the error is about in the editor"
+                        AutomationProperties.Name="Go to the error in the editor" />
+                <Button Classes="ghost" MinHeight="26" Padding="8,0" Margin="0,0,4,0" Content="Go to statement" Click="OnGoToStatementClick"
+                        IsVisible="{Binding !HasErrorPosition}" IsEnabled="{Binding HasRange}" ToolTip.ShowOnDisabled="True"
+                        ToolTip.Tip="Select the statement in the editor" />
+                <Button Classes="ghost" MinHeight="26" Padding="8,0" Margin="0,0,4,0" Content="Copy" Click="OnCopyErrorClick"
+                        ToolTip.Tip="Copy the error message" AutomationProperties.Name="Copy the error message" />
                 <Button Classes="ghost" MinHeight="26" Padding="8,0" Content="Explain with Claude" Click="OnExplainErrorClick"
                         IsVisible="{Binding $parent[views:ScriptTabView].((vm:ScriptTabViewModel)DataContext).ClaudeEnabled}"
                         IsEnabled="{Binding $parent[views:ScriptTabView].((vm:ScriptTabViewModel)DataContext).CanAskClaude}"
                         ToolTip.ShowOnDisabled="True"
                         ToolTip.Tip="{Binding $parent[views:ScriptTabView].((vm:ScriptTabViewModel)DataContext).ClaudeTip}" />
-              </Panel>
-              <Button Classes="ghost" MinHeight="26" Padding="8,0" Margin="0,0,4,0" Content="Go to statement" Click="OnGoToStatementClick"
-                      IsVisible="{Binding HasRange}" ToolTip.Tip="Select the statement in the editor" />
-              <Button Classes="ghost" MinHeight="26" Padding="8,0" Content="Copy" Click="OnCopyErrorClick"
-                      ToolTip.Tip="Copy the error message" AutomationProperties.Name="Copy the error message" />
-            </WrapPanel>
-          </Grid>
-        </Border>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+        </ScrollViewer>
 
         <Grid>
           <!-- A statement that worked and returned no rows: say so instead of leaving the area blank -->

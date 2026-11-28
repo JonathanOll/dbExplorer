@@ -234,7 +234,7 @@ public class ScriptUxTests : IDisposable
         var failed = tab.Results[1];
         Assert.True(failed.IsFailure);
         Assert.False(failed.IsBlocked);
-        Assert.Equal("Statement 2 failed · line 3", failed.ErrorTitle);
+        Assert.Equal("Statement 2 failed · line 3, col 15", failed.ErrorTitle);
         Assert.Contains("nope", failed.ErrorDetail);
         Assert.True(failed.HasRange);
         Assert.Equal(tab.Text.IndexOf("SELECT * FROM nope", StringComparison.Ordinal), failed.StartOffset);

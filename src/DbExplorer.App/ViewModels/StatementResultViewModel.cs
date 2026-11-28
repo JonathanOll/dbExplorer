@@ -61,6 +61,11 @@ public sealed partial class StatementResultViewModel : IResultTab
         EndOffset = result.Statement.End;
         Duration = result.Duration;
         Error = result.Error;
+        if (result.Error is not null && result.ErrorAt is { } at)
+        {
+            ErrorStart = StartOffset + at.Offset;
+            ErrorEnd = ErrorStart + at.Length;
+        }
         Messages = result.Messages ?? [];
         var number = 0;
         Sets = result.Sets
@@ -124,6 +129,43 @@ public sealed partial class StatementResultViewModel : IResultTab
     /// <summary>1-based line of the statement in the script it ran from; set by the tab that ran it.</summary>
     public int? StartLine { get; set; }
 
+    /// <summary>Where the engine says the error is, in the script it ran from (start inclusive, end exclusive); null when it did not say.</summary>
+    public int? ErrorStart { get; }
+
+    public int? ErrorEnd { get; }
+
+    /// <summary>The engine pointed at a token of the statement: "Go to error" can select it.</summary>
+    public bool HasErrorPosition => ErrorStart is not null && HasRange;
+
+    /// <summary>1-based line and column of the error in the script; set by <see cref="Locate"/>.</summary>
+    public (int Line, int Column)? ErrorLineColumn { get; private set; }
+
+    /// <summary>"line 3, col 15" (or "line 3" when only the statement is known); null before <see cref="Locate"/>.</summary>
+    public string? LocationText => ErrorLineColumn is { } p
+        ? $"line {p.Line.ToString(CultureInfo.InvariantCulture)}, col {p.Column.ToString(CultureInfo.InvariantCulture)}"
+        : StartLine is { } line ? $"line {line.ToString(CultureInfo.InvariantCulture)}" : null;
+
+    /// <summary>The lines of the failed statement around the error, for the error card; empty before <see cref="Locate"/>.</summary>
+    public IReadOnlyList<ErrorPreviewLine> ErrorPreview { get; private set; } = [];
+
+    public bool HasErrorPreview => ErrorPreview.Count > 0;
+
+    /// <summary>"53 ms": how long the failed statement took, shown in the error card (the result line is hidden for an error).</summary>
+    public string DurationText => ((long)Duration.TotalMilliseconds).ToString("N0", CultureInfo.InvariantCulture) + " ms";
+
+    /// <summary>
+    /// Places the statement in <paramref name="script"/>, the text it ran from: its start line and, for a failure, the line and
+    /// column of the error and the lines the error card shows.
+    /// </summary>
+    public void Locate(string script)
+    {
+        if (!HasRange || EndOffset > script.Length) return;
+        StartLine = ViewModels.ErrorPreview.LineColumn(script, StartOffset).Line;
+        if (!IsFailure) return;
+        if (HasErrorPosition) ErrorLineColumn = ViewModels.ErrorPreview.LineColumn(script, ErrorStart!.Value);
+        ErrorPreview = ViewModels.ErrorPreview.Build(script, StartOffset, EndOffset, ErrorStart, ErrorEnd);
+    }
+
     public TimeSpan Duration { get; }
 
     /// <summary>Tab header: the number and the start of the statement ("1 · SELECT … FROM orders"). A failure is shown by the tab's icon.</summary>
@@ -147,10 +189,13 @@ public sealed partial class StatementResultViewModel : IResultTab
 
     bool IResultTab.ShowFailure => IsFailure;
 
-    /// <summary>"Statement 3 failed · line 10", or "Blocked: this connection is read-only".</summary>
+    /// <summary>"Statement 3 failed · line 10, col 15", or "Blocked: this connection is read-only".</summary>
     public string ErrorTitle => IsBlocked
         ? "Blocked: this connection is read-only"
-        : StartLine is { } line ? $"Statement {Index} failed · line {line.ToString(CultureInfo.InvariantCulture)}" : $"Statement {Index} failed";
+        : LocationText is { } where ? $"Statement {Index} failed · {where}" : $"Statement {Index} failed";
+
+    /// <summary>"Statement 3 failed": the title of the error card, which shows the location on its own.</summary>
+    public string FailureTitle => $"Statement {Index} failed";
 
     /// <summary>What the banner says under the title: the engine's message, or how to allow the write.</summary>
     public string? ErrorDetail => IsBlocked

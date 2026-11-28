@@ -49,6 +49,7 @@ public partial class ScriptTabView : UserControl
         _marks.MarkClicked += OnRunMarkClicked;
         SearchPanel.Install(Editor);   // Ctrl+F, F3 / Shift+F3, case and whole-word options
         InitCompletion();
+        InitErrorSquiggle();
         // After the completion: a character that ends the word closes the list first, then it is paired.
         _pairing = new EditorPairing(Editor.TextArea, () => _vm?.Connection.Kind, () => SettingsService.Instance.Current.Editor.AutoCloseBrackets);
         Editor.TextArea.TextEntering += _pairing.OnTextEntering;
