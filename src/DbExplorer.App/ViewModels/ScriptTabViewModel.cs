@@ -36,6 +36,9 @@ public interface IScriptFiles
 /// <param name="History">Every statement that ran is appended to it (when <paramref name="RecordHistory"/> says so).</param>
 /// <param name="RecordHistory">The "record history" setting, read at each statement; null means on.</param>
 /// <param name="Claude">The questions to Claude Code; without it nothing of them shows.</param>
+/// <param name="RefreshSchema">Reloads the schema of an open connection (no-op when it is not open). The autocomplete uses it when a
+/// session has no schema yet and after a statement changed the schema; without it the schema is never reloaded from here.</param>
+/// <param name="Usage">Counts the tables of the statements that ran; the autocomplete ranks frequent tables first.</param>
 public sealed record ScriptTabHooks(
     Func<CancellationToken, Task<Session?>> ResolveSession,
     IScriptFiles? Files = null,
@@ -50,7 +53,9 @@ public sealed record ScriptTabHooks(
     Func<bool>? RecordHistory = null,
     Func<SqlFormatOptions>? FormatOptions = null,
     ProductionGuard? Guard = null,
-    ClaudeAssistant? Claude = null);
+    ClaudeAssistant? Claude = null,
+    Func<Guid, CancellationToken, Task>? RefreshSchema = null,
+    TableUsage? Usage = null);
 
 /// <summary>
 /// A SQL script editor on one connection. Runs the statement under the caret / the selection (Ctrl+Enter) or the
@@ -280,8 +285,21 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
     /// What the autocomplete may offer: the schema already loaded for this tab's connection. Null when the connection is not
     /// open (or its schema is not loaded): then only keywords and functions are offered. Never connects, never queries.
     /// </summary>
-    public ICompletionSchema? CompletionSchema =>
-        (_session ?? _hooks.FindSession?.Invoke(Connection.Id)) is { } session ? new TableListSchema(session.Schema) : null;
+    public ICompletionSchema? CompletionSchema
+    {
+        get
+        {
+            if ((_session ?? _hooks.FindSession?.Invoke(Connection.Id)) is not { } session) return null;
+            SchemaLoader.EnsureLoaded(session);   // a session without a schema gets one in the background, for the next keystroke
+            return new TableListSchema(session.Schema, _hooks.Usage?.For(session.Config.Id));
+        }
+    }
+
+    private CompletionSchemaLoader? _schemaLoaderField;
+    private CompletionSchemaLoader SchemaLoader => _schemaLoaderField ??= new CompletionSchemaLoader(_hooks.RefreshSchema);
+
+    /// <summary>The background schema reload of the autocomplete, while one runs (tests).</summary>
+    internal Task? SchemaReload => _schemaLoaderField?.Running;
 
     /// <summary>
     /// Called when a fresh editor is attached (the tab control recreates the view on every tab switch): a new editor has
@@ -652,6 +670,7 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
         using var cts = _runCts = new CancellationTokenSource();
         var ct = cts.Token;
         var ran = 0;
+        Guid? schemaChangedOn = null;       // a DDL statement ran: the autocomplete's schema is reloaded after the run
         ScriptConnection? started = null;   // set once the database work was handed to the pool
         Task? startedWork = null;
         try
@@ -717,6 +736,11 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
                     }
 
                 RecordInHistory(session.Config, r, planMode);
+                if (r.Error is null && !_estimatedRun)
+                {
+                    _hooks.Usage?.Record(session.Config.Id, r.Statement.Text, kind);
+                    if (SchemaChanges.Changes(r.Statement.Text, kind)) schemaChangedOn = session.Config.Id;
+                }
 
                 // An estimated plan replaces the statement's tab: nothing ran, so it has no result to show.
                 if (!(_estimatedRun && plan is not null))
@@ -781,6 +805,7 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
         }
         finally
         {
+            if (schemaChangedOn is { } changed && !_closed) SchemaLoader.Reload(changed);
             _lastRunError = Results.LastOrDefault(r => r.HasError)?.Error ?? (ErrorIsWarning ? null : ErrorMessage);
             _runCts = null;
             RunStartedAt = null;
@@ -1266,7 +1291,11 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
         CancelPersistTimer();
         lock (_persistGate)
         {
-            if (!keepOpen) _closed = true;
+            if (!keepOpen)
+            {
+                _closed = true;
+                _schemaLoaderField?.Dispose();   // no schema reload for a closed tab
+            }
             try { _hooks.Store?.Delete(Id); }
             catch (Exception e)
             {

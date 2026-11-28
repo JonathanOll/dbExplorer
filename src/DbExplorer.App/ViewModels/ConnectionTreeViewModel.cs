@@ -1112,6 +1112,16 @@ public partial class ConnectionTreeViewModel : ObservableObject
         if (node is not null) Disconnect(node.Config.Id);
     }
 
+    /// <summary>
+    /// Reloads the schema of an open connection without a status message (the autocomplete of a script tab, after a DDL
+    /// statement); the navigator shows the new tables. No-op when the connection is not open. The database work runs off the UI thread.
+    /// </summary>
+    public async Task RefreshSchemaQuietlyAsync(Guid connectionId, CancellationToken ct)
+    {
+        await _sessions.RefreshSchemaAsync(connectionId, ct);
+        if (NodeOf(connectionId) is { IsConnected: true } node && _sessions.Find(connectionId) is { } session) ApplySchema(node, session);
+    }
+
     [RelayCommand]
     private async Task RefreshAsync(ConnectionNodeViewModel? node)
     {

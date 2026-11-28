@@ -664,8 +664,27 @@ public partial class MainViewModel : ObservableObject
         var hooks = new ScriptTabHooks(
             ct => ResolveScriptSessionAsync(connection.Id, ct), _scriptFiles, _scriptStore, Status, _scriptDialogs, SwitchHooks, Tree.FindSession,
             _library, OnScriptFileUsed, _history, () => Tree.Config.RecordHistory, () => Tree.Config.Format,
-            Guard, Assistant);
+            Guard, Assistant, Tree.RefreshSchemaQuietlyAsync, TableUsageForCompletion());
         return new ScriptTabViewModel(connection, Tree.FindSession(connection.Id), hooks, ++_scriptCounter, restored);
+    }
+
+    private TableUsage? _tableUsage;
+
+    /// <summary>
+    /// The table use counts the autocomplete ranks by, created with the first script tab (after first paint) and seeded once
+    /// from the query history on the thread pool, so the history file is never read on the UI thread.
+    /// </summary>
+    private TableUsage TableUsageForCompletion()
+    {
+        if (_tableUsage is { } usage) return usage;
+        _tableUsage = usage = new TableUsage();
+        if (_history is { } history)
+            _ = Task.Run(() =>
+            {
+                try { usage.Seed(history.Query(limit: 2000).Reverse()); }
+                catch (Exception e) { System.Diagnostics.Trace.WriteLine("Table usage: seeding failed: " + e.Message); }
+            });
+        return usage;
     }
 
     /// <summary>
