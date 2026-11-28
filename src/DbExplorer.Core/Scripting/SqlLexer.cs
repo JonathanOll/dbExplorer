@@ -167,9 +167,9 @@ internal static class SqlLexer
 
     private static bool IsPostgresBlank(char c) => c is ' ' or '\t' or '\n' or '\r' or '\f' or '\v';
 
-    private static bool IsPostgresWordStart(char c) => char.IsAsciiLetter(c) || c == '_' || c >= 0x80;
+    internal static bool IsPostgresWordStart(char c) => char.IsAsciiLetter(c) || c == '_' || c >= 0x80;
 
-    private static bool IsPostgresWordChar(char c) => IsPostgresWordStart(c) || char.IsAsciiDigit(c) || c == '$';
+    internal static bool IsPostgresWordChar(char c) => IsPostgresWordStart(c) || char.IsAsciiDigit(c) || c == '$';
 
     /// <summary>Blanks and "--" comments holding at least one line break, then a quote: the string before goes on.</summary>
     private static bool TryQuoteContinuation(string s, int i, out int quote)
