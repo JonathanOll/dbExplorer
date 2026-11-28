@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DbExplorer.Core.Groups;
 using DbExplorer.Core.Model;
+using DbExplorer.Core.Runs;
 using DbExplorer.Core.Scripting;
 using DbExplorer.Core.Sessions;
 
@@ -162,26 +163,14 @@ public sealed partial class ScriptTabViewModel
             if (generation == _groupGeneration && !_closed) run.Apply(p);
         });
 
-        Task<IReadOnlyList<MemberResult>>? work = null;
         try
         {
-            // Everything that touches a database starts on the pool: SQLite executes synchronously, so the UI thread must never
-            // be the one that opens or runs it.
-            work = Task.Run(
-                () => runner.RunAsync(members, statements, new GroupRunOptions(maxRows, Statistics: statistics), progress, ct), CancellationToken.None);
-            IReadOnlyList<MemberResult>? results;
-            try
-            {
-                results = await work.WaitAsync(ct);   // Cancel all returns control at once, as for an ordinary run
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                // Cancelled members end at once: wait a moment so the results of those that finished are shown. A member whose
-                // provider cannot interrupt its statement does not hold the panel: the run is abandoned (the runner still
-                // disposes its connections when it ends, nothing else uses them).
-                var winner = await Task.WhenAny(work, Task.Delay(GroupCancelGrace));
-                results = winner == work && work.IsCompletedSuccessfully ? work.Result : null;
-            }
+            // Cancel all returns control at once, as for an ordinary run. Cancelled members end at once: the grace lets the
+            // results of those that finished be shown. A member whose provider cannot interrupt its statement does not hold the
+            // panel: the run is abandoned (the runner still disposes its connections when it ends, nothing else uses them).
+            var results = await CancelGrace.RunAsync(
+                () => runner.RunAsync(members, statements, new GroupRunOptions(maxRows, Statistics: statistics), progress, ct),
+                GroupCancelGrace, ct);
 
             if (_closed) return;
             if (results is null)
@@ -212,7 +201,6 @@ public sealed partial class ScriptTabViewModel
         }
         finally
         {
-            if (work is { IsCompleted: false }) _ = work.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
             if (generation == _groupGeneration)
             {
                 _groupRunner = null;

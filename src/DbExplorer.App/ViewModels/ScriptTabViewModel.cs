@@ -73,7 +73,7 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
     private string? _savedText;      // text on disk (or "" for a new script); null = unknown, so always dirty
     private int _rowLimit = Settings.SettingsService.Instance.Current.Results.DefaultRowLimit;   // the Settings > Results default
     private CancellationTokenSource? _runCts;
-    private CancellationTokenSource? _persistCts;
+    private readonly Debouncer _persistTimer = new();
     private volatile bool _closed;
     private volatile bool _persistFailed;   // the last autosave write threw
     private volatile bool _discarding;  // the user chose Discard while closing: the autosave must not be written (again)
@@ -1195,20 +1195,10 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
     private void SchedulePersist()
     {
         if (_hooks.Store is null || _closed) return;
-        CancelPersistTimer();
-        var cts = _persistCts = new CancellationTokenSource();
-        var delay = PersistDelay;
-        _ = Task.Delay(delay, cts.Token).ContinueWith(
-            t => { if (!t.IsCanceled) PersistNow(); },
-            CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        _persistTimer.Schedule(PersistDelay, PersistNow);
     }
 
-    private void CancelPersistTimer()
-    {
-        var old = Interlocked.Exchange(ref _persistCts, null);
-        try { old?.Cancel(); }
-        catch (ObjectDisposedException) { }
-    }
+    private void CancelPersistTimer() => _persistTimer.Cancel();
 
     /// <summary>Writes (or, when there is nothing unsaved, deletes) the persisted copy now. Called on tab change and exit.</summary>
     public void FlushPersist()

@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Diagnostics;
 using DbExplorer.Core.Groups;
 using DbExplorer.Core.Model;
+using DbExplorer.Core.Runs;
 using DbExplorer.Core.Scripting;
 
 namespace DbExplorer.Core.Upgrade;
@@ -248,7 +249,7 @@ public sealed class UpgradeRunner
             }
             finally
             {
-                await DisposeQuietlyAsync(connection).ConfigureAwait(false);
+                await MemberConnect.DisposeQuietlyAsync(connection).ConfigureAwait(false);
             }
         }
         finally
@@ -300,64 +301,7 @@ public sealed class UpgradeRunner
         }
     }
 
-    /// <summary>
-    /// Opens the database's connection, giving up when <paramref name="token"/> is cancelled even if the delegate ignores it
-    /// (an unreachable server must not hold the run); a connection that arrives after that is disposed.
-    /// </summary>
-    private async Task<DbConnection> ConnectAsync(ConnectionConfig config, CancellationToken token)
-    {
-        var connecting = openConnection(config, token);
-        try
-        {
-            return await connecting.WaitAsync(token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            _ = connecting.ContinueWith(
-                t => { if (t.IsCompletedSuccessfully) DisposeQuietly(t.Result); else _ = t.Exception; },
-                TaskScheduler.Default);
-            throw;
-        }
-    }
-
-    private static void DisposeQuietly(DbConnection? connection)
-    {
-        try { connection?.Dispose(); }
-        catch (Exception) { /* nothing more to do for a connection being released */ }
-    }
-
-    private static async ValueTask DisposeQuietlyAsync(DbConnection? connection)
-    {
-        try { if (connection is not null) await connection.DisposeAsync().ConfigureAwait(false); }
-        catch (Exception) { /* nothing more to do for a connection being released */ }
-    }
-
-    /// <summary>One database of the current run: its cancellation (linked to the run's).</summary>
-    private sealed class MemberSlot : IDisposable
-    {
-        private readonly CancellationTokenSource _cts;
-        private int _disposed;
-
-        public MemberSlot(ConnectionConfig config, CancellationToken runToken)
-        {
-            Config = config;
-            _cts = CancellationTokenSource.CreateLinkedTokenSource(runToken);
-            Token = _cts.Token;
-        }
-
-        public ConnectionConfig Config { get; }
-        public CancellationToken Token { get; }
-
-        public void Cancel()
-        {
-            if (Volatile.Read(ref _disposed) != 0) return;
-            try { _cts.Cancel(); }
-            catch (ObjectDisposedException) { /* the run has ended */ }
-        }
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0) _cts.Dispose();
-        }
-    }
+    /// <summary>Opens the database's connection; see <see cref="MemberConnect.WaitAsync{T}"/>.</summary>
+    private Task<DbConnection> ConnectAsync(ConnectionConfig config, CancellationToken token) =>
+        MemberConnect.WaitAsync(openConnection(config, token), token);
 }

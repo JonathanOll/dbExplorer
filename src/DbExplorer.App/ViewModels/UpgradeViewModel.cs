@@ -1080,7 +1080,6 @@ public sealed partial class UpgradeViewModel : ObservableObject
         });
 
         var label = $"{_plan?.Label} on {(_runTarget ?? target).Label}" + (retry ? " (failed databases retried)" : "");
-        Task<IReadOnlyList<UpgradeResult>>? work = null;
         var abandoned = false;
         try
         {
@@ -1095,20 +1094,11 @@ public sealed partial class UpgradeViewModel : ObservableObject
                 foreach (var config in runnable) sessions.TryAdd(config.Id, StartResolve(config.Id, ct));
                 // One runner per batch (concurrent runs on one instance are unsafe); it owns the connections the delegate hands out.
                 var runner = _runner = _createRunner((config, token) => OpenMemberAsync(sessions, config, token));
-                var batchWork = work = Task.Run(() => runner.RunAsync(runnable, batch.Scripts, new UpgradeRunOptions(), progress, ct), CancellationToken.None);
-                IReadOnlyList<UpgradeResult>? results;
-                try
-                {
-                    results = await batchWork.WaitAsync(ct);   // Cancel all returns control at once
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    // Cancelled databases end at once: wait a moment so the outcome of those that finished is shown. A database whose
-                    // provider cannot interrupt its statement does not hold the dialog: the run is abandoned (the runner still
-                    // disposes its connections when it ends).
-                    var winner = await Task.WhenAny(batchWork, Task.Delay(CancelGrace));
-                    results = winner == batchWork && batchWork.IsCompletedSuccessfully ? batchWork.Result : null;
-                }
+                // Cancel all returns control at once. Cancelled databases end at once: the grace lets the outcome of those that
+                // finished be shown. A database whose provider cannot interrupt its statement does not hold the dialog: the run is
+                // abandoned (the runner still disposes its connections when it ends).
+                var results = await Core.Runs.CancelGrace.RunAsync(
+                    () => runner.RunAsync(runnable, batch.Scripts, new UpgradeRunOptions(), progress, ct), CancelGrace, ct);
 
                 if (generation != _generation) return;
                 if (results is null)
@@ -1171,7 +1161,6 @@ public sealed partial class UpgradeViewModel : ObservableObject
         }
         finally
         {
-            if (work is { IsCompleted: false }) _ = work.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
             if (generation == _generation)
             {
                 _runner = null;

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using DbExplorer.Core.Model;
+using DbExplorer.Core.Runs;
 using DbExplorer.Core.Scripting;
 
 namespace DbExplorer.Core.Groups;
@@ -156,7 +157,7 @@ public sealed class GroupRunner(Func<ConnectionConfig, CancellationToken, Task<S
             }
             finally
             {
-                DisposeQuietly(connection);
+                MemberConnect.DisposeQuietly(connection);
             }
         }
         finally
@@ -173,58 +174,7 @@ public sealed class GroupRunner(Func<ConnectionConfig, CancellationToken, Task<S
         }
     }
 
-    /// <summary>
-    /// Opens the member's connection, giving up when <paramref name="token"/> is cancelled even if the delegate ignores it
-    /// (an unreachable server must not hold the run); a connection that arrives after that is disposed.
-    /// </summary>
-    private async Task<ScriptConnection> ConnectAsync(ConnectionConfig config, CancellationToken token)
-    {
-        var connecting = connectionFor(config, token);
-        try
-        {
-            return await connecting.WaitAsync(token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            _ = connecting.ContinueWith(
-                t => { if (t.IsCompletedSuccessfully) DisposeQuietly(t.Result); else _ = t.Exception; },
-                TaskScheduler.Default);
-            throw;
-        }
-    }
-
-    private static void DisposeQuietly(ScriptConnection? connection)
-    {
-        try { connection?.Dispose(); }
-        catch (Exception) { /* nothing more to do for a connection being released */ }
-    }
-
-    /// <summary>One member of the current run: its cancellation (linked to the run's) and its place in the result order.</summary>
-    private sealed class MemberSlot : IDisposable
-    {
-        private readonly CancellationTokenSource _cts;
-        private int _disposed;
-
-        public MemberSlot(ConnectionConfig config, CancellationToken runToken)
-        {
-            Config = config;
-            _cts = CancellationTokenSource.CreateLinkedTokenSource(runToken);
-            Token = _cts.Token;
-        }
-
-        public ConnectionConfig Config { get; }
-        public CancellationToken Token { get; }
-
-        public void Cancel()
-        {
-            if (Volatile.Read(ref _disposed) != 0) return;
-            try { _cts.Cancel(); }
-            catch (ObjectDisposedException) { /* the run has ended */ }
-        }
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0) _cts.Dispose();
-        }
-    }
+    /// <summary>Opens the member's connection; see <see cref="MemberConnect.WaitAsync{T}"/>.</summary>
+    private Task<ScriptConnection> ConnectAsync(ConnectionConfig config, CancellationToken token) =>
+        MemberConnect.WaitAsync(connectionFor(config, token), token);
 }

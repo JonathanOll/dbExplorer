@@ -379,7 +379,7 @@ public partial class MainViewModel : ObservableObject
     private bool _sessionRestored;   // writing starts once the restore ran: an early close must not wipe the saved session
     private readonly object _sessionGate = new();
     private int _sessionVersion;
-    private CancellationTokenSource? _sessionTimer;
+    private readonly Debouncer _sessionTimer = new();
 
     /// <summary>How long after the last change the tab session is written (about a second).</summary>
     public TimeSpan SessionSaveDelay { get; set; } = TimeSpan.FromSeconds(1);
@@ -629,23 +629,20 @@ public partial class MainViewModel : ObservableObject
         var snapshot = SnapshotSession();
         int version;
         lock (_sessionGate) version = ++_sessionVersion;
-        var timer = new CancellationTokenSource();
-        Interlocked.Exchange(ref _sessionTimer, timer)?.Cancel();
-        _ = Task.Delay(SessionSaveDelay, timer.Token).ContinueWith(t =>
+        _sessionTimer.Schedule(SessionSaveDelay, () =>
         {
-            if (t.IsCanceled) return;
             lock (_sessionGate)
             {
                 if (version == _sessionVersion) store.Save(snapshot);   // an older snapshot never overwrites a newer write
             }
-        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        });
     }
 
     /// <summary>Writes the tab session now (the window is closing). Idempotent; does nothing before the restore ran or without a store.</summary>
     public void PersistSession()
     {
         if (_sessionStore is not { } store || !_sessionRestored) return;
-        Interlocked.Exchange(ref _sessionTimer, null)?.Cancel();
+        _sessionTimer.Cancel();
         var snapshot = SnapshotSession();
         lock (_sessionGate)
         {
