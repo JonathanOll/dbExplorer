@@ -13,13 +13,15 @@ public sealed record ResultSet(IReadOnlyList<string> Columns, IReadOnlyList<obje
 /// <param name="Error">Null on success; the failure message otherwise.</param>
 /// <param name="Messages">What the server said while this statement ran (see <see cref="ScriptOptions.Statistics"/>); null when
 /// messages were not captured.</param>
+/// <param name="ErrorAt">Where the error points inside <see cref="ScriptStatement.Text"/>, when the engine said; null otherwise.</param>
 public sealed record StatementResult(
     ScriptStatement Statement,
     IReadOnlyList<ResultSet> Sets,
     int? RowsAffected,
     TimeSpan Duration,
     string? Error,
-    IReadOnlyList<ServerMessage>? Messages = null);
+    IReadOnlyList<ServerMessage>? Messages = null,
+    Drivers.ErrorSpan? ErrorAt = null);
 
 /// <param name="Kind">Database kind of the connection, when known; lets the read-only guard lex like that database.
 /// Null makes the guard use its most conservative, kind-agnostic check.</param>
@@ -129,6 +131,7 @@ public static class ScriptRunner
     {
         var watch = Stopwatch.StartNew();
         CancelPump? pump = null;
+        string? sent = null;
         try
         {
             await using var cmd = c.CreateCommand();
@@ -137,7 +140,7 @@ public static class ScriptRunner
             var mariaDb = planKind == DbKind.MySql && Drivers.MySqlDriver.IsMariaDb(c);
             if (o.Plan != Plans.PlanMode.None && Plans.PlanCapture.CannotPlan(stmt.Text, planKind, o.Plan, mariaDb) is { } cannot)
                 return new StatementResult(stmt, [], null, watch.Elapsed, cannot);
-            cmd.CommandText = Plans.PlanCapture.Wrap(stmt.Text, planKind, o.Plan, mariaDb);
+            cmd.CommandText = sent = Plans.PlanCapture.Wrap(stmt.Text, planKind, o.Plan, mariaDb);
             Querying.CommandTimeouts.Unbounded(cmd);   // the statement ends or the user cancels it
             pump = new CancelPump(cmd);
             using var cancelRegistration = ct.Register(pump.OnCancel);
@@ -184,15 +187,39 @@ public static class ScriptRunner
         {
             // SqlClient folds the info messages still pending when an error arrives into the exception (and Message joins them
             // all): when messages are captured they go back to the messages and the error text keeps only the real errors.
+            // A wrapped statement (plan) was not sent as written: a position would point into the wrapper.
+            var at = sent == stmt.Text ? Locate(ex, stmt.Text, o.Kind ?? KindOf(c)) : null;
             if ((o.Statistics || o.CaptureMessages) && ServerMessageCapture.SplitSqlException(ex) is { } split)
-                return new StatementResult(stmt, [], null, watch.Elapsed, split.Error, split.Messages);
-            return new StatementResult(stmt, [], null, watch.Elapsed, ex.Message);
+                return new StatementResult(stmt, [], null, watch.Elapsed, split.Error, split.Messages, at);
+            return new StatementResult(stmt, [], null, watch.Elapsed, ex.Message, ErrorAt: at);
         }
         finally
         {
             pump?.Stop();   // after the command is disposed: no interrupt may reach the statements that follow on this connection
         }
     }
+
+    private static Drivers.ErrorSpan? Locate(Exception ex, string sql, DbKind? kind)
+    {
+        if (kind is null) return null;
+        try
+        {
+            return Drivers.DriverFactory.For(kind.Value).TryLocateError(ex, sql) is { Length: > 0 } span && span.End <= sql.Length ? span : null;
+        }
+        catch (Exception)
+        {
+            return null;   // a position is a nicety: reading it must never hide the error itself
+        }
+    }
+
+    private static DbKind? KindOf(DbConnection c) => c switch
+    {
+        Microsoft.Data.Sqlite.SqliteConnection => DbKind.Sqlite,
+        Microsoft.Data.SqlClient.SqlConnection => DbKind.SqlServer,
+        Npgsql.NpgsqlConnection => DbKind.Postgres,
+        MySqlConnector.MySqlConnection => DbKind.MySql,
+        _ => null,
+    };
 
     private static bool ChangesRows(string sql, DbKind kind)
     {

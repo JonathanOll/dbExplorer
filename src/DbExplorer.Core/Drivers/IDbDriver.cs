@@ -60,6 +60,12 @@ public interface IDbDriver
     /// <summary>What went wrong, in plain words, when <paramref name="e"/> is a TLS failure; null for any other failure.</summary>
     string? DescribeTlsFailure(ConnectionConfig cfg, Exception e) => null;
 
+    /// <summary>
+    /// Where <paramref name="error"/>, raised by running <paramref name="statementText"/> as sent, points in that text (the
+    /// token or the line the engine names); null when the engine says nothing usable.
+    /// </summary>
+    ErrorSpan? TryLocateError(Exception error, string statementText) => null;
+
     Task<IReadOnlyList<TableInfo>> LoadSchemaAsync(DbConnection c, CancellationToken ct);
 
     // ---- engine capabilities (the defaults describe an engine with schemas and no extras) ----
