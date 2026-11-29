@@ -101,8 +101,8 @@
     <Setter Property="FontSize" Value="{DynamicResource DbxMonoFontSize}" />
   </Style>
 
-  <!-- The signature card: above the caret while typing a call's arguments (ScriptTabView.Signature.cs). The current argument is
-       bold in the full text colour, the rest dim. -->
+  <!-- The signature card: above (or below) the caret while typing a call's arguments (ScriptTabView.Signature.cs). The current argument is
+       semibold in the accent colour (set on its run), the rest dim. -->
   <Style Selector="Border.cmpDocCard.sigCard">
     <Setter Property="MaxWidth" Value="560" />
     <Setter Property="Padding" Value="10,6" />

@@ -82,6 +82,7 @@ public static class ShortcutCatalog
             new("Ctrl+K, Ctrl+L", "Fold or unfold the block at the caret (the same keys on any keyboard)"),
             new("Ctrl+K, Ctrl+0", "Fold all"),
             new("Ctrl+K, Ctrl+J", "Unfold all"),
+            new("Esc", "Close the signature card of a call"),
             new("Tab / Shift+Tab", "Indent or outdent the selected lines"),
             new("Ctrl+= / Ctrl+- / Ctrl+0", "Larger, smaller or default editor font (Ctrl+wheel and the numpad + / - too)"),
             new("Right-click", "Editor commands: run, plan, format, comment, clipboard"),

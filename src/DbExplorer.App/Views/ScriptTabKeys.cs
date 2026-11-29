@@ -246,6 +246,7 @@ public static class ScriptTabKeys
         new("Fold or unfold the block at the caret (any keyboard)", "Ctrl+K, Ctrl+L"),
         new("Fold all", "Ctrl+K, Ctrl+0"),
         new("Unfold all", "Ctrl+K, Ctrl+J"),
+        new("Close the signature card of a call", "Esc"),
         new("Indent / outdent the selected lines", "Tab / Shift+Tab"),
         new("Larger / smaller editor font (numpad + / - too)", "Ctrl+= / Ctrl+-"),
         new("Default editor font size (Ctrl+wheel zooms too)", "Ctrl+0"),

@@ -16,7 +16,7 @@ namespace DbExplorer.App.Views;
 
 /// <summary>
 /// Signature help: while the caret is in the arguments of a known function, a small card above the caret shows its signature
-/// with the current argument in bold (<see cref="SqlSignatureHelp"/>, built-ins and the user's routines already loaded). It opens
+/// with the current argument stressed (accent, semibold) (<see cref="SqlSignatureHelp"/>, built-ins and the user's routines already loaded). It opens
 /// on '(' (typed, or inserted by the completion), follows ',' and the caret, closes on the closing ')', on Esc and when the
 /// caret leaves the call.
 /// </summary>
@@ -86,7 +86,7 @@ public partial class ScriptTabView
             {
                 Placement = PlacementMode.AnchorAndGravity,
                 PlacementAnchor = PopupAnchor.TopLeft,
-                PlacementGravity = PopupGravity.TopRight,
+                PlacementGravity = PopupGravity.BottomRight,   // the rect is the card's top-left corner
                 PlacementTarget = this,
                 IsLightDismissEnabled = false,
                 Focusable = false,
@@ -96,12 +96,17 @@ public partial class ScriptTabView
         if (!Same(_signatureHint, hint)) _signature.Child = BuildSignatureCard(hint);
         _signatureHint = hint;
 
-        // Above the caret's line, from its left edge; the popup flips below on its own when there is no room above.
+        // Above the caret's line when the card fits in the visible text, else below it (SignaturePlacement).
         var view = Editor.TextArea.TextView;
-        var position = view.GetVisualPosition(new TextViewPosition(Editor.Document.GetLocation(caret)), VisualYPosition.LineTop)
-                       - view.ScrollOffset;
-        if (view.TranslatePoint(position, this) is not { } at) return;
-        var rect = new Rect(at.X - 12, at.Y - 4, 1, 1);
+        var location = new TextViewPosition(Editor.Document.GetLocation(caret));
+        var top = view.GetVisualPosition(location, VisualYPosition.LineTop) - view.ScrollOffset;
+        var bottom = view.GetVisualPosition(location, VisualYPosition.LineBottom) - view.ScrollOffset;
+        if (view.TranslatePoint(top, this) is not { } at || view.TranslatePoint(bottom, this) is not { } below
+            || view.TranslatePoint(default, this) is not { } origin) return;
+        var card = _signature.Child!;
+        card.Measure(Size.Infinity);   // the popup's child is in the logical tree: its styles apply before it opens
+        var corner = SignaturePlacement.Place(at.X, at.Y, below.Y, card.DesiredSize, new Rect(origin, view.Bounds.Size));
+        var rect = new Rect(corner, new Size(1, 1));
         if (_signature.IsOpen && _signature.PlacementRect == rect) return;
         _signature.PlacementRect = rect;
         _signature.IsOpen = false;   // a popup takes a new placement when it opens
@@ -120,7 +125,7 @@ public partial class ScriptTabView
         _signatureHint = null;
     }
 
-    /// <summary>The card: the signature in the code font with the current parameter bold, the summary dim under it.</summary>
+    /// <summary>The card: the signature in the code font with the current parameter stressed, the summary dim under it.</summary>
     internal static Control BuildSignatureCard(SignatureHint hint)
     {
         var line = new TextBlock();
@@ -134,8 +139,9 @@ public partial class ScriptTabView
             var run = new Run(hint.Parameters[i]);
             if (current)
             {
-                run.FontWeight = FontWeight.Bold;
-                run.Bind(TextElement.ForegroundProperty, line.GetResourceObservable("DbxText"));
+                // Accent and semibold: the full text colour alone is too close to the dim one in the light theme.
+                run.FontWeight = FontWeight.SemiBold;
+                run.Bind(TextElement.ForegroundProperty, line.GetResourceObservable("DbxAccent"));
             }
             line.Inlines.Add(run);
         }

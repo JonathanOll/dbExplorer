@@ -63,6 +63,7 @@ layout a punctuation key keeps its place in the shortcut but prints another char
 | `Ctrl+Shift+Num -` / `Ctrl+Shift+Num +` | script tab | Fold / unfold the block at the cursor with the numpad (any layout) |
 | `Ctrl+K, Ctrl+L` | script tab | Unfold the folded block at the cursor, or fold it (letters only: the same keys on any layout) |
 | `Ctrl+K, Ctrl+0` / `Ctrl+K, Ctrl+J` | script tab | Fold all / unfold all (also in the right-click menu) |
+| `Esc` | script tab, signature card | Close the card that shows the signature of the call under the cursor (it opens after `(`, follows `,`, closes on `)`) |
 | `Tab` / `Shift+Tab` | script tab, lines selected | Indent / outdent the selected lines |
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0`, `Ctrl+wheel` | script editor | Larger / smaller / default editor font (10 to 24 px; the same setting as Settings > Editor > Font size). `Ctrl++` and the numpad `+` / `-` / `0` work too |
 | `Ctrl+1` ... `Ctrl+9` | script tab | Open result tab 1 to 9 (top-row digits with or without `Shift`, or the numpad) |

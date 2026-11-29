@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -58,6 +59,10 @@ public class ScriptSignatureHelpViewTests : IDisposable
         Assert.NotNull(hint);
         Assert.Equal("ROUND(", hint.Head);
         Assert.Equal(0, hint.Current);
+
+        // On the first line there is no room above inside the editor: the card goes below the line, never over the toolbar.
+        var editorTop = editor.TextArea.TextView.TranslatePoint(default, view)!.Value.Y;
+        Assert.True(view.OpenSignature!.PlacementRect!.Value.Y >= editorTop);
 
         Type(window, "1.5, ");
         Assert.Equal(1, view.SignatureShown?.Current);
