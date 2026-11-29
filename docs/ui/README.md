@@ -207,6 +207,17 @@ current-cell frame: 2 px accent, inside the cell).
   Statements with nothing to show get no tab; a run made only of them shows a check mark with the outcome instead.
   Chords: `Ctrl+Enter` / `F5` run here, `Ctrl+Shift+Enter` / `Ctrl+Shift+F5` run on the group, `Esc` stops a run, `F6` switches pane,
   `Ctrl+1…9` pick a result tab (`ScriptTabKeys`).
+  Editing: a right-click menu (run, run all, explain plan | format, line and block comment | cut, copy, paste | select all;
+  gestures on the right, disabled items say why), line commands (`Alt+Up/Down` move, `Shift+Alt+Up/Down` duplicate, `Ctrl+D`
+  delete, `Shift+Alt+A` block comment, `Ctrl+F3` next occurrence; text logic in Core `LineEdits`, one undo step each) and font
+  zoom (`Ctrl+wheel`, `Ctrl+=` / `Ctrl+-` / `Ctrl+0`: the Editor font size setting). Caret highlights (`CaretHighlights`, from
+  Core `SqlTextMap`, so strings and comments never count): the bracket pair at the caret gets a `DbxPressed` box with a
+  `DbxBorderStrong` hairline; the other occurrences of the identifier under the caret a quiet `DbxHover` fill, after a 250 ms
+  pause, never for keywords nor for more than 200 hits. No new colour tokens: both stay neutral whatever the accent preset.
+  While the editor is empty a faint hint at its bottom right names `Ctrl+Space` and right-click (the run keys are only in the
+  results' empty state, never twice). Before a run, an UPDATE / DELETE without WHERE opens a `banner warn` band over the
+  editor: "Don't run" is the accent button and has the focus (`Enter` / `Esc`), then "Run anyway" and the ghost "Run, don't
+  ask again here" (per tab). A read-only connection and an estimated plan are never asked. Scenes: `script-empty`, `script-write-check`.
 - **Claude panel** (`ClaudePanelView`, 400 px right of the editor and results, 380 in the Upgrade dialog; only while the
   integration is on): title and access level, close; the request box (Generate), or what will be sent with its exact text
   (first question of a connection), then the proposed change (removed on error tint, added on success tint) above the answer.
@@ -263,7 +274,7 @@ dotnet run --project tools/UiShots -- <outDir> [scene,scene...|all] [light|dark]
 dotnet run --project tools/UiShots -- --scroll 3        # scroll benchmark of a 200 x 20 grid, prints ms per frame
 ```
 
-Scenes: `er-diagram`, `er-diagram-focus`, `er-diagram-hover`, `er-diagram-large`, `er-diagram-export`, `empty`, `main-table`, `table-edit`, `table-structure`, `table-structure-wide`, `script`, `script-error`, `quick-open`, `quick-open-extended`, `quick-open-words`, `connection-dialog`, `connection-dialog-entra`, `connection-dialog-ssh`, `connection-dialog-tls`, `host-key-dialog`,
+Scenes: `er-diagram`, `er-diagram-focus`, `er-diagram-hover`, `er-diagram-large`, `er-diagram-export`, `empty`, `main-table`, `table-edit`, `table-structure`, `table-structure-wide`, `script`, `script-error`, `script-empty`, `script-write-check`, `quick-open`, `quick-open-extended`, `quick-open-words`, `connection-dialog`, `connection-dialog-entra`, `connection-dialog-ssh`, `connection-dialog-tls`, `host-key-dialog`,
 `sql-preview`, `virtual-key`, `history` (the Query history window), `search`, `search-data`, `format-sql`, `confirm-dialog`, `live-theme-switch` (flips the theme while the window shows),
 `main-table-125` (1024x640 DIP, the 1280x800 window at 125 percent scaling), the Settings dialog (`settings-appearance`,
 `settings-editor`, `settings-results`, `settings-history`, `settings-format`, `settings-shortcuts`, `settings-upgrade`, `settings-search`, `settings-appearance-125`), `settings-claude`, `settings-claude-activity`, `script-claude`,

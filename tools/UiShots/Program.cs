@@ -346,6 +346,8 @@ internal static partial class Scenes
         ("script-completion", s => CompletionScene(s, "SELECT c.name, o.total\nFROM orders o\nJOIN customers c ON |")),
         ("script-completion-join", s => CompletionScene(s, "SELECT *\nFROM orders o\nJOIN |")),
         ("script-completion-columns", s => CompletionScene(s, "SELECT o.|\nFROM orders o", down: 1)),
+        ("script-empty", ScriptEmpty),
+        ("script-write-check", ScriptWriteCheck),
         ("plan-sqlite", PlanSqlite),
         ("plan-sqlserver", PlanSqlServer),
         ("plan-compare", PlanCompare),
@@ -641,6 +643,32 @@ internal static partial class Scenes
         script.SelectedResultTab = script.Results[0];
         script.CaretOffset = script.Text.IndexOf("JOIN customers", StringComparison.Ordinal) + 5;
         script.RefreshCaretStatementNow();
+        await Settle();
+        await Task.Delay(100);
+        Pump();
+        return null;
+    }
+
+    // A new script: the editor's own hint while it is empty, the run keys in the results
+    private static async Task<Window?> ScriptEmpty(Demo d)
+    {
+        await Open(d);
+        d.Main.NewScript();
+        d.Window.Show();
+        await Settle();
+        Pump();
+        return null;
+    }
+
+    // F5 on a script with a DELETE without WHERE: the band that asks before anything runs
+    private static async Task<Window?> ScriptWriteCheck(Demo d)
+    {
+        await Open(d);
+        var script = d.Main.NewScript()!;
+        script.Text = "SELECT count(*) FROM orders WHERE status = 'open';\n\nDELETE FROM orders;\n";
+        d.Window.Show();
+        Pump();
+        _ = script.RunScriptAsync();   // waits for the answer: the scene shows the question
         await Settle();
         await Task.Delay(100);
         Pump();
