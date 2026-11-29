@@ -26,6 +26,9 @@ public sealed partial class MySqlDriver(ISecretProtector? secrets = null) : IDbD
 
     public string ParamPrefix => "@";
 
+    public string BindParameters(DbCommand command, string sql, IReadOnlyList<Scripting.ScriptParameter> parameters, IReadOnlyList<object> values) =>
+        ParameterBinding.MySql(command, sql, parameters, values);
+
     public string Quote(string identifier) => "`" + identifier.Replace("`", "``") + "`";
 
     public string QuoteTable(TableRef t) => t.Schema is null ? Quote(t.Name) : Quote(t.Schema) + "." + Quote(t.Name);

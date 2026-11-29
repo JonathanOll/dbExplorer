@@ -24,6 +24,19 @@ public sealed partial class PostgresDriver(ISecretProtector? secrets = null) : I
 
     public string ParamPrefix => "@";
 
+    // Npgsql binds unnamed parameters to $1..$n as written. A text goes as "unknown", like a quoted literal: the server
+    // gives it the type the expression needs (id = $1 with '42' works on an integer column).
+    public string BindParameters(DbCommand command, string sql, IReadOnlyList<Scripting.ScriptParameter> parameters, IReadOnlyList<object> values)
+    {
+        var (text, order) = ParameterBinding.ToPostgresPositional(sql, parameters);
+        foreach (var index in order)
+        {
+            var p = ParameterBinding.Add(command, null, index < 0 ? DBNull.Value : values[index]);
+            if (p is NpgsqlParameter np && (index < 0 || values[index] is string or DBNull)) np.NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Unknown;
+        }
+        return text;
+    }
+
     public string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"") + "\"";
 
     public string QuoteTable(TableRef t) => t.Schema is null ? Quote(t.Name) : Quote(t.Schema) + "." + Quote(t.Name);

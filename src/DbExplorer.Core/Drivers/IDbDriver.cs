@@ -12,6 +12,14 @@ public interface IDbDriver
     /// <summary>Prefix of command parameter names (e.g. "@").</summary>
     string ParamPrefix { get; }
 
+    /// <summary>
+    /// Adds the values of the statement's <paramref name="parameters"/> (<see cref="Scripting.ScriptParameters.Find"/>) to
+    /// <paramref name="command"/> as real parameters, <paramref name="values"/> in the same order, and returns the text to
+    /// send: rewritten when the provider binds another form than the one written.
+    /// </summary>
+    string BindParameters(DbCommand command, string sql, IReadOnlyList<Scripting.ScriptParameter> parameters, IReadOnlyList<object> values) =>
+        ParameterBinding.Named(command, sql, parameters, values);
+
     /// <summary>Quotes a single identifier, escaping embedded quote characters.</summary>
     string Quote(string identifier);
 

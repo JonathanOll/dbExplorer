@@ -35,8 +35,10 @@ public sealed record StatementResult(
 /// itself (<see cref="ScriptConnection"/> does it; the connection overload trusts the caller).</param>
 /// <param name="CaptureMessages">Capture the server's messages (PRINT, notices) into <see cref="StatementResult.Messages"/>
 /// without asking for statistics.</param>
+/// <param name="Parameters">The values of the statements' parameters by name (<see cref="ScriptParameters"/>), bound as real
+/// command parameters. Null: the statements are sent as written. Needs <see cref="Kind"/>.</param>
 public sealed record ScriptOptions(int MaxRows = 1000, bool ReadOnly = false, DbKind? Kind = null, bool Statistics = false, Plans.PlanMode Plan = Plans.PlanMode.None,
-    bool CaptureMessages = false);
+    bool CaptureMessages = false, IReadOnlyDictionary<string, ParameterValue>? Parameters = null);
 
 public static class ScriptRunner
 {
@@ -125,6 +127,35 @@ public static class ScriptRunner
     private static bool IsRefused(ScriptStatement stmt, ScriptOptions o) =>
         o.Kind is { } kind ? ReadOnlyGuard.IsWrite(stmt.Text, kind) : ReadOnlyGuard.IsWrite(stmt.Text);
 
+    /// <summary>
+    /// Adds the statement's parameters to <paramref name="cmd"/> and returns the text to send; null with
+    /// <paramref name="error"/> set when a value is missing or not of its type, null without error when there is none.
+    /// </summary>
+    private static string? BindParameters(DbCommand cmd, string sql, DbKind kind, IReadOnlyDictionary<string, ParameterValue> given, out string? error)
+    {
+        error = null;
+        var found = ScriptParameters.Find(sql, kind);
+        if (found.Count == 0) return null;
+        var values = new List<object>(found.Count);
+        foreach (var p in found)
+        {
+            var value = given.TryGetValue(p.Name, out var v) ? v
+                : given.FirstOrDefault(g => string.Equals(g.Key, p.Name, StringComparison.OrdinalIgnoreCase)).Value;
+            if (value is null)
+            {
+                error = $"No value was given for the parameter {p.Name}.";
+                return null;
+            }
+            if (!ParameterValues.TryConvert(value, kind, out var converted, out var why))
+            {
+                error = $"The value of {p.Name} is not valid: {why}.";
+                return null;
+            }
+            values.Add(converted);
+        }
+        return Drivers.DriverFactory.For(kind).BindParameters(cmd, sql, found, values);
+    }
+
     /// <summary>Runs one statement. Returns null when it was interrupted by cancellation.</summary>
     private static async Task<StatementResult?> ExecuteAsync(
         DbConnection c, DbTransaction? transaction, ScriptStatement stmt, ScriptOptions o, CancellationToken ct)
@@ -140,7 +171,15 @@ public static class ScriptRunner
             var mariaDb = planKind == DbKind.MySql && Drivers.MySqlDriver.IsMariaDb(c);
             if (o.Plan != Plans.PlanMode.None && Plans.PlanCapture.CannotPlan(stmt.Text, planKind, o.Plan, mariaDb) is { } cannot)
                 return new StatementResult(stmt, [], null, watch.Elapsed, cannot);
-            cmd.CommandText = sent = Plans.PlanCapture.Wrap(stmt.Text, planKind, o.Plan, mariaDb);
+            // The guard and the plan checks read the statement as written; only what is sent carries the parameters.
+            var text = stmt.Text;
+            if (o.Parameters is not null && o.Kind is { } kind)
+            {
+                var bound = BindParameters(cmd, stmt.Text, kind, o.Parameters, out var bindError);
+                if (bindError is not null) return new StatementResult(stmt, [], null, watch.Elapsed, bindError);
+                text = bound ?? text;
+            }
+            cmd.CommandText = sent = Plans.PlanCapture.Wrap(text, planKind, o.Plan, mariaDb);
             Querying.CommandTimeouts.Unbounded(cmd);   // the statement ends or the user cancels it
             pump = new CancelPump(cmd);
             using var cancelRegistration = ct.Register(pump.OnCancel);
