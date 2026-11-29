@@ -348,6 +348,7 @@ internal static partial class Scenes
         ("script-completion-columns", s => CompletionScene(s, "SELECT o.|\nFROM orders o", down: 1)),
         ("script-empty", ScriptEmpty),
         ("script-write-check", ScriptWriteCheck),
+        ("script-multicursor", ScriptMultiCursor),
         ("plan-sqlite", PlanSqlite),
         ("plan-sqlserver", PlanSqlServer),
         ("plan-compare", PlanCompare),

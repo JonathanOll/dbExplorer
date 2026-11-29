@@ -1,0 +1,332 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using AvaloniaEdit;
+using AvaloniaEdit.Editing;
+using DbExplorer.App.Settings;
+using DbExplorer.App.Tests.Settings;
+using DbExplorer.App.ViewModels;
+using DbExplorer.App.Views;
+using DbExplorer.Core.Model;
+using DbExplorer.Core.Scripting;
+
+namespace DbExplorer.App.Tests;
+
+/// <summary>Several cursors in the script editor, driven by real keys: adding them, typing at all of them, Esc, undo, the clipboard.</summary>
+[Collection(GlobalSettingsCollection.Name)]
+public class ScriptMultiCursorTests : IDisposable
+{
+    private readonly ScriptTabFixture _t = new();
+    private readonly SettingsService _previous = SettingsService.Instance;
+
+    public ScriptMultiCursorTests() => SettingsService.Instance = new SettingsService(new AppSettings());
+
+    public void Dispose()
+    {
+        SettingsService.Instance = _previous;
+        _t.Dispose();
+    }
+
+    private async Task<(Window Window, TextEditor Editor, ScriptTabView View)> Open(string text, int caret = 0)
+    {
+        var session = await _t.Sessions.GetOrOpenAsync(_t.Config, CancellationToken.None);
+        var tab = _t.Track(new ScriptTabViewModel(_t.Config, session, _t.Hooks, 1) { PersistDelay = TimeSpan.FromMilliseconds(40), Text = text });
+        var window = new Window { Content = new ContentControl { Content = tab }, Width = 1100, Height = 700 };
+        window.Show();
+        Pump();
+        var view = window.GetVisualDescendants().OfType<ScriptTabView>().Single();
+        var editor = view.FindControl<TextEditor>("Editor")!;
+        editor.TextArea.Focus();
+        editor.CaretOffset = caret;
+        Pump();
+        return (window, editor, view);
+    }
+
+    private static void Pump()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        }
+    }
+
+    private static void Press(Window window, PhysicalKey key, RawInputModifiers modifiers = RawInputModifiers.None)
+    {
+        window.KeyPressQwerty(key, modifiers);
+        window.KeyReleaseQwerty(key, modifiers);
+        Pump();
+    }
+
+    private static void Type(Window window, string text)
+    {
+        foreach (var c in text)
+        {
+            window.KeyTextInput(c.ToString());
+            Pump();
+        }
+    }
+
+    private const RawInputModifiers CtrlAlt = RawInputModifiers.Control | RawInputModifiers.Alt;
+
+    [AvaloniaFact]
+    public async Task CtrlAltDown_ThenTyping_EditsBothLines()
+    {
+        var (window, editor, view) = await Open("select 1\nselect 2\nselect 3", caret: 6);
+
+        Press(window, PhysicalKey.ArrowDown, CtrlAlt);
+        Assert.Equal(2, view.Cursors?.Count);
+        Type(window, " x");
+        Assert.Equal("select x 1\nselect x 2\nselect 3", editor.Text);
+        Assert.Equal(19, editor.CaretOffset);   // the primary is the cursor added last
+
+        Press(window, PhysicalKey.Backspace);
+        Assert.Equal("select  1\nselect  2\nselect 3", editor.Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task CtrlF3_ThreeTimes_ThenTyping_RenamesTheThreeOccurrences()
+    {
+        var (window, editor, view) = await Open("select o.id, o.total from orders o where o.id > 0", caret: 7);
+
+        Press(window, PhysicalKey.F3, RawInputModifiers.Control);   // the word "o"
+        Press(window, PhysicalKey.F3, RawInputModifiers.Control);
+        Press(window, PhysicalKey.F3, RawInputModifiers.Control);
+        Assert.Equal(3, view.Cursors?.Count);
+        Assert.Equal("3 selections", view.FindControl<TextBlock>("CursorBadgeText")!.Text);
+        Assert.True(view.FindControl<StackPanel>("CursorBadge")!.IsVisible);
+
+        Type(window, "ord");
+        Assert.Equal("select ord.id, ord.total from orders ord where o.id > 0", editor.Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task CtrlShiftL_SelectsEveryOccurrence_AndIsInTheEditorMenu()
+    {
+        var (window, editor, view) = await Open("select a.x from t a join u b on a.y = b.y", caret: 7);
+        Press(window, PhysicalKey.L, RawInputModifiers.Control | RawInputModifiers.Shift);
+        Assert.Equal(3, view.Cursors?.Count);
+        Type(window, "t1");
+        Assert.Equal("select t1.x from t t1 join u b on t1.y = b.y", editor.Text);
+        Assert.NotNull(view.FindControl<MenuItem>("MenuSelectOccurrences"));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Esc_GoesBackToTheLastCursor()
+    {
+        var (window, editor, view) = await Open("a\nb\nc");
+        Press(window, PhysicalKey.ArrowDown, CtrlAlt);
+        Press(window, PhysicalKey.ArrowDown, CtrlAlt);
+        Assert.Equal(3, view.Cursors?.Count);
+
+        Press(window, PhysicalKey.Escape);
+        Assert.Null(view.Cursors);
+        Assert.False(view.FindControl<StackPanel>("CursorBadge")!.IsVisible);
+        Type(window, "x");
+        Assert.Equal("a\nb\nxc", editor.Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task CtrlZ_UndoesTheEditAtEveryCursor_AndBringsTheCursorsBack()
+    {
+        var (window, editor, view) = await Open("ab\nab");
+        Press(window, PhysicalKey.ArrowDown, CtrlAlt);
+        Type(window, "xyz");
+        Assert.Equal("xyzab\nxyzab", editor.Text);
+
+        Press(window, PhysicalKey.Z, RawInputModifiers.Control);   // the word typed is one step
+        Assert.Equal("ab\nab", editor.Text);
+        Assert.Equal(2, view.Cursors?.Count);
+        Type(window, "-");
+        Assert.Equal("-ab\n-ab", editor.Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task ArrowsMoveEveryCursor_ShiftExtendsEach_AndAClickGoesBackToOne()
+    {
+        var (window, editor, view) = await Open("abc\nabc");
+        Press(window, PhysicalKey.ArrowDown, CtrlAlt);
+        Press(window, PhysicalKey.End, RawInputModifiers.Shift);
+        Assert.Equal([new TextSelection(0, 3), new TextSelection(4, 7)], view.Cursors!.Items.ToArray());
+        Type(window, "z");
+        Assert.Equal("z\nz", editor.Text);
+
+        editor.CaretOffset = 0;   // what a click does
+        Pump();
+        Assert.Null(view.Cursors);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task AltClick_AddsACursor_AndRemovesIt()
+    {
+        var (_, editor, view) = await Open("select a, b", caret: 7);
+        view.ToggleCursorAt(10);
+        Assert.Equal([7, 10], view.Cursors!.Items.Select(s => s.Caret).ToArray());
+        view.ToggleCursorAt(10);
+        Assert.Null(view.Cursors);
+        Assert.Equal(7, editor.CaretOffset);
+    }
+
+    private static Avalonia.Point PointOf(Window window, TextEditor editor, int line, int column)
+    {
+        var view = editor.TextArea.TextView;
+        var p = view.GetVisualPosition(new AvaloniaEdit.TextViewPosition(line, column), AvaloniaEdit.Rendering.VisualYPosition.LineMiddle) - view.ScrollOffset;
+        return view.TranslatePoint(p, window)!.Value;
+    }
+
+    [AvaloniaFact]
+    public async Task AltClickWithTheMouse_AddsACursor_AndAltDrag_MakesOnePerLine()
+    {
+        var (window, editor, view) = await Open("select a\nselect b\nselect c", caret: 0);
+        var at = PointOf(window, editor, 2, 8);
+        window.MouseDown(at, MouseButton.Left, RawInputModifiers.Alt);
+        window.MouseUp(at, MouseButton.Left, RawInputModifiers.Alt);
+        Pump();
+        Assert.Equal([0, 16], view.Cursors!.Items.Select(s => s.Caret).ToArray());
+
+        var from = PointOf(window, editor, 1, 8);
+        var to = PointOf(window, editor, 3, 8);
+        window.MouseDown(from, MouseButton.Left, RawInputModifiers.Alt);
+        window.MouseMove(to, RawInputModifiers.Alt | RawInputModifiers.LeftMouseButton);
+        window.MouseUp(to, MouseButton.Left, RawInputModifiers.Alt);
+        Pump();
+        Assert.Equal(3, view.Cursors?.Count);
+        Type(window, "_");
+        Assert.Equal("select _a\nselect _b\nselect _c", editor.Text);
+
+        var plain = PointOf(window, editor, 1, 1);
+        window.MouseDown(plain, MouseButton.Left);
+        window.MouseUp(plain, MouseButton.Left);
+        Pump();
+        Assert.Null(view.Cursors);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task ShiftAltI_PutsACursorAtTheEndOfEverySelectedLine()
+    {
+        var (window, editor, view) = await Open("a\nbb\nccc");
+        editor.SelectAll();
+        Pump();
+        Press(window, PhysicalKey.I, RawInputModifiers.Shift | RawInputModifiers.Alt);
+        Assert.Equal(3, view.Cursors?.Count);
+        Type(window, ",");
+        Assert.Equal("a,\nbb,\nccc,", editor.Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task AutoPairs_WorkAtEveryCursor()
+    {
+        var (window, editor, _) = await Open("a \nb ", caret: 2);
+        Press(window, PhysicalKey.ArrowDown, CtrlAlt);
+        Type(window, "(x)");
+        Assert.Equal("a (x)\nb (x)", editor.Text);   // the typed ")" stepped over the added one
+        Press(window, PhysicalKey.Backspace);
+        Press(window, PhysicalKey.Backspace);
+        Press(window, PhysicalKey.Backspace);
+        Assert.Equal("a \nb ", editor.Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task CopyThenPaste_GivesEachCursorItsOwnText()
+    {
+        var (window, editor, view) = await Open("id\nname\n\n");
+        editor.SelectAll();
+        Pump();
+        Press(window, PhysicalKey.I, RawInputModifiers.Shift | RawInputModifiers.Alt);   // carets at the end of the 3 lines
+        await window.Clipboard!.SetTextAsync("1\n2\n3");
+        Press(window, PhysicalKey.V, RawInputModifiers.Control);
+        for (var i = 0; i < 10 && editor.Text == "id\nname\n\n"; i++)
+        {
+            await Task.Delay(10);
+            Pump();
+        }
+        Assert.Equal("id1\nname2\n3\n", editor.Text);
+
+        Press(window, PhysicalKey.Home, RawInputModifiers.Shift);
+        Press(window, PhysicalKey.C, RawInputModifiers.Control);
+        Pump();
+        Assert.Equal("id1\nname2\n3", await window.Clipboard!.TryGetTextAsync());
+        Assert.Equal(3, view.Cursors?.Count);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task CompletionDoesNotOpen_WhileThereAreSeveralCursors()
+    {
+        var (window, _, view) = await Open("select 1\nselect 2", caret: 8);
+        Press(window, PhysicalKey.ArrowDown, CtrlAlt);
+        Press(window, PhysicalKey.Space, RawInputModifiers.Control);
+        Type(window, " fr");
+        Assert.Null(view.OpenCompletion);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task AColumnSelection_TypesOnEveryLine()
+    {
+        var (window, editor, view) = await Open("abc\nabc\nabc");
+        editor.TextArea.Caret.Position = new AvaloniaEdit.TextViewPosition(3, 2);
+        editor.TextArea.Selection = new RectangleSelection(editor.TextArea,
+            new AvaloniaEdit.TextViewPosition(1, 2), new AvaloniaEdit.TextViewPosition(3, 2));
+        Pump();
+        Type(window, "-");
+        Assert.Equal("a-bc\na-bc\na-bc", editor.Text);
+        Assert.Equal(3, view.Cursors?.Count);
+        Press(window, PhysicalKey.Backspace);
+        Assert.Equal("abc\nabc\nabc", editor.Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void TheOtherCarets_BlinkWithTheEditorsCaret()
+    {
+        // Read from AvaloniaEdit's caret layer: an upgrade that renames its fields falls back to an own timer, and fails here.
+        Assert.True(new MultiCaretRenderer(new TextEditor().TextArea).FollowsEditorBlink);
+    }
+
+    [Theory]
+    [InlineData(Key.L, KeyModifiers.Control | KeyModifiers.Shift, ScriptKeyAction.SelectAllOccurrences)]
+    [InlineData(Key.Up, KeyModifiers.Control | KeyModifiers.Alt, ScriptKeyAction.AddCursorAbove)]
+    [InlineData(Key.Down, KeyModifiers.Control | KeyModifiers.Alt, ScriptKeyAction.AddCursorBelow)]
+    [InlineData(Key.I, KeyModifiers.Shift | KeyModifiers.Alt, ScriptKeyAction.CursorsAtLineEnds)]
+    public void TheCursorKeys_Resolve(Key key, KeyModifiers modifiers, ScriptKeyAction action)
+    {
+        Assert.Equal(action, ScriptTabKeys.Resolve(key, modifiers));
+        Assert.True(ScriptTabKeys.IsEditorCommand(action));
+        Assert.True(ScriptTabKeys.KeepsCursors(action));
+    }
+
+    [Theory]
+    [InlineData("Ctrl+Shift+L")]
+    [InlineData("Ctrl+Alt+Up")]
+    [InlineData("Shift+Alt+I")]
+    [InlineData("Alt+click")]
+    [InlineData("Ctrl+Shift+F3")]
+    public void TheCursorKeys_AreInTheThreeHelpLists(string keys)
+    {
+        Assert.Contains(ScriptTabKeys.Shortcuts, s => s.Keys.Contains(keys, StringComparison.Ordinal));
+        Assert.Contains(ShortcutCatalog.Sections.Single(s => s.Title == "Script").Items, s => s.Keys.Contains(keys, StringComparison.Ordinal));
+        Assert.Contains($"`{keys}`", File.ReadAllText(Path.Combine(RepoRoot(), "docs", "shortcuts.md")));
+    }
+
+    private static string RepoRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName, "DbExplorer.sln"))) return dir.FullName;
+        throw new InvalidOperationException("repository root not found");
+    }
+}

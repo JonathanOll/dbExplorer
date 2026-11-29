@@ -50,6 +50,7 @@ public partial class ScriptTabView : UserControl
         _marks.RunRequested += OnRunCueRequested;
         _marks.MarkClicked += OnRunMarkClicked;
         SearchPanel.Install(Editor);   // Ctrl+F, F3 / Shift+F3, case and whole-word options
+        InitMultiCursor();   // first: with several cursors, typed text is theirs, not the completion's nor the pairing's
         InitCompletion();
         InitErrorSquiggle();
         InitEditing();
@@ -484,7 +485,7 @@ public partial class ScriptTabView : UserControl
         }
         else
         {
-            if (Editor.TextArea.IsFocused && HandleEditingKey(e)) return;
+            if (Editor.TextArea.IsFocused && (HandleCursorKey(e) || HandleEditingKey(e))) return;
             resolved = ScriptTabKeys.Resolve(e.Key, e.KeyModifiers);
             if (ScriptTabKeys.IsEditorCommand(resolved))
             {
@@ -528,11 +529,13 @@ public partial class ScriptTabView : UserControl
                 return;
             case ScriptKeyAction.ToggleComment:
                 if (!Editor.IsKeyboardFocusWithin) return;
+                CollapseCursors();
                 CommentSelectedLines();
                 e.Handled = true;
                 return;
             case ScriptKeyAction.CommentLines:
             case ScriptKeyAction.UncommentLines:
+                CollapseCursors();
                 CommentSelectedLines(resolved == ScriptKeyAction.CommentLines);
                 return;
             case ScriptKeyAction.FormatSql:

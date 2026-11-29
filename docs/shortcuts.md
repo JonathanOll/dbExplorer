@@ -46,7 +46,14 @@ Every shortcut of the app. The same list is in the app (`F1`, and Settings > Sho
 | `Alt+Up` / `Alt+Down` | script tab | Move the selected lines up / down one line |
 | `Shift+Alt+Down` / `Shift+Alt+Up` | script tab | Duplicate the selected lines below / above |
 | `Ctrl+D` | script tab | Delete the selected lines |
-| `Ctrl+F3` / `Ctrl+Shift+F3` | script tab | Select the word at the cursor, then the next / previous place the selected text appears (ignores case, wraps around) |
+| `Ctrl+F3` | script tab | Select the word at the cursor, then add the next place the selected text appears as one more cursor (ignores case, wraps around; a whole word is matched as a word, outside strings and comments) |
+| `Ctrl+Shift+F3` | script tab | With several cursors: drop the last one added. With one: select the previous place the selected text appears |
+| `Ctrl+Shift+L` | script tab | A cursor on every place the selected text (or the word at the cursor) appears |
+| `Alt+click` | script editor | Add a cursor, or remove the one clicked |
+| `Ctrl+Alt+Up` / `Ctrl+Alt+Down` | script tab | Add a cursor on the line above / below (same column) |
+| `Shift+Alt+I` | script tab | A cursor at the end of every selected line |
+| `Alt+drag` | script editor | Column selection: one cursor (or selection) per line |
+| `Esc` / click | script tab, several cursors | Back to one cursor. While there are several, typing, `Backspace`, `Delete`, `Ctrl+Backspace` / `Ctrl+Delete`, `Enter`, `Tab` / `Shift+Tab`, the arrows, `Home` / `End` (with `Shift` and `Ctrl`), `Ctrl+C` / `Ctrl+X` / `Ctrl+V` act at every cursor (a paste with one line per cursor gives each its line); `Ctrl+Z` undoes the edit and brings the cursors back |
 | `Tab` / `Shift+Tab` | script tab, lines selected | Indent / outdent the selected lines |
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0`, `Ctrl+wheel` | script editor | Larger / smaller / default editor font (10 to 24 px; the same setting as Settings > Editor > Font size). `Ctrl++` and the numpad `+` / `-` work too |
 | right-click | script editor | Editor menu: run, run all, explain plan, format, comment, cut / copy / paste, select all |

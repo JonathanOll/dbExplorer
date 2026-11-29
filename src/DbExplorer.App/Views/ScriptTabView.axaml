@@ -551,9 +551,18 @@
                 <Separator />
                 <MenuItem x:Name="MenuSelectAll" Header="Select all" InputGesture="Ctrl+A" Click="OnMenuSelectAll"
                           ToolTip.ShowOnDisabled="True" ToolTip.Tip="The script is empty" />
+                <MenuItem x:Name="MenuSelectOccurrences" Header="Select all occurrences" InputGesture="Ctrl+Shift+L" Click="OnMenuSelectAllOccurrences"
+                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="The script is empty" />
               </ContextMenu>
             </ae:TextEditor.ContextMenu>
           </ae:TextEditor>
+          <!-- Only while there are several cursors (set by the view); never takes a click -->
+          <StackPanel x:Name="CursorBadge" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                      Margin="0,0,20,12" IsHitTestVisible="False" IsVisible="False">
+            <TextBlock x:Name="CursorBadgeText" Classes="faint small" VerticalAlignment="Center" />
+            <Border Classes="kbd"><TextBlock Text="Esc" /></Border>
+            <TextBlock Classes="faint small" Text="one cursor" VerticalAlignment="Center" />
+          </StackPanel>
           <!-- Only while the editor is empty; never takes a click -->
           <StackPanel x:Name="EditorHint" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                       Margin="0,0,20,12" IsHitTestVisible="False"

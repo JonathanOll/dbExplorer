@@ -82,7 +82,7 @@ public partial class ScriptTabView
     /// <summary>Opens the list at the caret; nothing happens when there is nothing to offer here.</summary>
     internal void ShowCompletion()
     {
-        if (_vm is not { } vm) return;
+        if (_vm is not { } vm || _multi is not null) return;   // one list for one cursor: none while there are several
         _completion?.Close();
 
         var caret = Editor.CaretOffset;

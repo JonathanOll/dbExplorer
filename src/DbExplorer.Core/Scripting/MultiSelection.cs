@@ -43,6 +43,9 @@ public sealed class MultiSelection
     /// <summary>True when one of the selections holds text (the status then says "selections", not "cursors").</summary>
     public bool HasText => Items.Any(s => !s.IsEmpty);
 
+    /// <summary>What the editor shows while there are several: "3 cursors", or "3 selections" once one holds text.</summary>
+    public string Summary => $"{Count} {(HasText ? "selections" : "cursors")}";
+
     public static MultiSelection Single(TextSelection selection) => new([selection], 0);
 
     /// <summary>Sorts and merges the selections; the primary is the merged selection that took <paramref name="primary"/>.</summary>

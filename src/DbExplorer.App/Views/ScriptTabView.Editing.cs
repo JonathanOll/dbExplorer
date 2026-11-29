@@ -32,6 +32,7 @@ public partial class ScriptTabView
     /// <summary>Runs a command of <see cref="ScriptTabKeys.IsEditorCommand"/>; false when it does not apply here.</summary>
     private bool RunEditorCommand(ScriptKeyAction action)
     {
+        if (!ScriptTabKeys.KeepsCursors(action)) CollapseCursors();
         var text = Editor.Document.Text;
         var (anchor, caret) = AnchorAndCaret();
         switch (action)
@@ -44,11 +45,11 @@ public partial class ScriptTabView
             case ScriptKeyAction.DeleteLines: Apply(LineEdits.Delete(text, anchor, caret)); return true;
             case ScriptKeyAction.SelectNextOccurrence:
             case ScriptKeyAction.SelectPreviousOccurrence:
-                if (LineEdits.NextOccurrence(text, anchor, caret, action == ScriptKeyAction.SelectNextOccurrence) is var (start, end))
-                {
-                    Editor.Select(start, end - start);
-                    Editor.TextArea.Caret.BringCaretToView();
-                }
+            case ScriptKeyAction.SelectAllOccurrences:
+            case ScriptKeyAction.AddCursorAbove:
+            case ScriptKeyAction.AddCursorBelow:
+            case ScriptKeyAction.CursorsAtLineEnds:
+                RunCursorCommand(action);
                 return true;
             case ScriptKeyAction.ZoomIn: EditorZoom.Apply(SettingsService.Instance, 1); return true;
             case ScriptKeyAction.ZoomOut: EditorZoom.Apply(SettingsService.Instance, -1); return true;
@@ -107,9 +108,14 @@ public partial class ScriptTabView
         MenuCut.IsEnabled = selected && !Editor.IsReadOnly;
         MenuCopy.IsEnabled = selected;
         MenuSelectAll.IsEnabled = Editor.Document.TextLength > 0;
+        MenuSelectOccurrences.IsEnabled = Editor.Document.TextLength > 0;
     }
 
-    private void OnMenuToggleComment(object? sender, RoutedEventArgs e) => CommentSelectedLines();
+    private void OnMenuToggleComment(object? sender, RoutedEventArgs e)
+    {
+        CollapseCursors();
+        CommentSelectedLines();
+    }
 
     private void OnMenuBlockComment(object? sender, RoutedEventArgs e) => RunEditorCommand(ScriptKeyAction.ToggleBlockComment);
 

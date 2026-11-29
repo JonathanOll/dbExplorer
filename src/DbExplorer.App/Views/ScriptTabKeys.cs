@@ -61,11 +61,23 @@ public enum ScriptKeyAction
     /// <summary>Ctrl+D: deletes the selected lines (AvaloniaEdit's own key, kept and made one undo step).</summary>
     DeleteLines,
 
-    /// <summary>Ctrl+F3: selects the word at the caret, then the next place the selected text appears.</summary>
+    /// <summary>Ctrl+F3: selects the word at the caret, then adds the next place the selected text appears as one more cursor.</summary>
     SelectNextOccurrence,
 
-    /// <summary>Ctrl+Shift+F3: the previous place the selected text appears.</summary>
+    /// <summary>Ctrl+Shift+F3: with several cursors, drops the last one added; with one, the previous place the selected text appears.</summary>
     SelectPreviousOccurrence,
+
+    /// <summary>Ctrl+Shift+L: a cursor on every place the selected text (or the word at the caret) appears.</summary>
+    SelectAllOccurrences,
+
+    /// <summary>Ctrl+Alt+Up: one more cursor on the line above.</summary>
+    AddCursorAbove,
+
+    /// <summary>Ctrl+Alt+Down: one more cursor on the line below.</summary>
+    AddCursorBelow,
+
+    /// <summary>Shift+Alt+I: a cursor at the end of every selected line.</summary>
+    CursorsAtLineEnds,
 
     /// <summary>Ctrl+= (or Ctrl++ / numpad +): a larger editor font.</summary>
     ZoomIn,
@@ -111,6 +123,11 @@ public static class ScriptTabKeys
         (Key.D, KeyModifiers.Control) => ScriptKeyAction.DeleteLines,
         (Key.F3, KeyModifiers.Control) => ScriptKeyAction.SelectNextOccurrence,
         (Key.F3, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.SelectPreviousOccurrence,
+        (Key.L, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.SelectAllOccurrences,
+        // Not character keys: AltGr (Ctrl+Alt) layouts cannot type anything with them.
+        (Key.Up, KeyModifiers.Control | KeyModifiers.Alt) => ScriptKeyAction.AddCursorAbove,
+        (Key.Down, KeyModifiers.Control | KeyModifiers.Alt) => ScriptKeyAction.AddCursorBelow,
+        (Key.I, KeyModifiers.Shift | KeyModifiers.Alt) => ScriptKeyAction.CursorsAtLineEnds,
         // Ctrl+= is the "+" key without Shift; Ctrl+Shift+= (Ctrl++) and the numpad keys too.
         (Key.OemPlus or Key.Add, KeyModifiers.Control) or (Key.OemPlus, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.ZoomIn,
         (Key.OemMinus or Key.Subtract, KeyModifiers.Control) => ScriptKeyAction.ZoomOut,
@@ -122,7 +139,15 @@ public static class ScriptTabKeys
     public static bool IsEditorCommand(ScriptKeyAction action) => action is ScriptKeyAction.ToggleBlockComment
         or ScriptKeyAction.DuplicateLinesDown or ScriptKeyAction.DuplicateLinesUp or ScriptKeyAction.MoveLinesUp
         or ScriptKeyAction.MoveLinesDown or ScriptKeyAction.DeleteLines or ScriptKeyAction.SelectNextOccurrence
-        or ScriptKeyAction.SelectPreviousOccurrence or ScriptKeyAction.ZoomIn or ScriptKeyAction.ZoomOut or ScriptKeyAction.ZoomReset;
+        or ScriptKeyAction.SelectPreviousOccurrence or ScriptKeyAction.ZoomIn or ScriptKeyAction.ZoomOut or ScriptKeyAction.ZoomReset
+        or ScriptKeyAction.SelectAllOccurrences or ScriptKeyAction.AddCursorAbove or ScriptKeyAction.AddCursorBelow
+        or ScriptKeyAction.CursorsAtLineEnds;
+
+    /// <summary>The editor commands that keep several cursors (they make or change them, or only zoom); the others first go back to one.</summary>
+    public static bool KeepsCursors(ScriptKeyAction action) => action is ScriptKeyAction.SelectNextOccurrence
+        or ScriptKeyAction.SelectPreviousOccurrence or ScriptKeyAction.SelectAllOccurrences or ScriptKeyAction.AddCursorAbove
+        or ScriptKeyAction.AddCursorBelow or ScriptKeyAction.CursorsAtLineEnds or ScriptKeyAction.ZoomIn or ScriptKeyAction.ZoomOut
+        or ScriptKeyAction.ZoomReset;
 
     /// <summary>
     /// The second key of a Ctrl+K chord, with Ctrl still held or already released. None means the chord has no such key: the
@@ -179,7 +204,14 @@ public static class ScriptTabKeys
         new("Move the lines up / down", "Alt+Up / Down"),
         new("Duplicate the lines below / above", "Shift+Alt+Down / Up"),
         new("Delete the lines", "Ctrl+D"),
-        new("Select the word, then its next / previous occurrence", "Ctrl+F3 / Ctrl+Shift+F3"),
+        new("Select the word, then add its next occurrence as a cursor", "Ctrl+F3"),
+        new("Drop the last cursor added (one cursor: previous occurrence)", "Ctrl+Shift+F3"),
+        new("A cursor on every occurrence of the word or selection", "Ctrl+Shift+L"),
+        new("Add a cursor / remove it", "Alt+click"),
+        new("Add a cursor on the line above / below", "Ctrl+Alt+Up / Down"),
+        new("A cursor at the end of every selected line", "Shift+Alt+I"),
+        new("A cursor on every line (column selection)", "Alt+drag"),
+        new("Back to one cursor", "Esc"),
         new("Indent / outdent the selected lines", "Tab / Shift+Tab"),
         new("Larger / smaller editor font", "Ctrl+= / Ctrl+-"),
         new("Default editor font size (Ctrl+wheel zooms too)", "Ctrl+0"),
