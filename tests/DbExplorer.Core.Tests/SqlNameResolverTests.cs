@@ -225,4 +225,34 @@ public class SqlNameResolverTests
     {
         Assert.Equal(SqlSymbolKind.Table, At("INSERT INTO ord|ers (id, total) VALUES (1, 2)", Pg)!.Kind);
     }
+
+    [Fact]
+    public void NoSchema_OnlyFunctionsAndTheScriptsOwnNames()
+    {
+        Assert.Null(At("SELECT * FROM ord|ers", null));
+        Assert.Equal(SqlSymbolKind.Function, At("SELECT coal|esce(a, 0) FROM orders", null)!.Kind);
+        Assert.Equal(SqlSymbolKind.Cte, At("WITH r AS (SELECT 1) SELECT * FROM |r", null)!.Kind);
+    }
+
+    [Fact]
+    public void OffsetOutOfTheText_IsNull()
+    {
+        Assert.Null(SqlNameResolver.ResolveAt("SELECT 1", -3, Pg, DbKind.Postgres));
+        Assert.Null(SqlNameResolver.ResolveAt("SELECT 1", 99, Pg, DbKind.Postgres));
+        Assert.Null(SqlNameResolver.ResolveAt("", 0, Pg, DbKind.Postgres));
+    }
+
+    [Fact]
+    public void Column_InWhereAndJoinCondition()
+    {
+        Assert.Equal("customer_id", At("SELECT * FROM orders o JOIN customers c ON c.id = o.custo|mer_id", Pg)!.Column!.Name);
+        Assert.Same(Orders, At("SELECT * FROM orders WHERE tot|al > 10", Pg)!.Table);
+    }
+
+    [Fact]
+    public void UpdateAndDelete_Targets_AreTables()
+    {
+        Assert.Same(Orders, At("UPDATE ord|ers SET total = 0", Pg)!.Table);
+        Assert.Same(Orders, At("DELETE FROM ord|ers WHERE id = 1", Pg)!.Table);
+    }
 }
