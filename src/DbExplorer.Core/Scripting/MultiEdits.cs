@@ -159,8 +159,41 @@ public static class MultiEdits
         return (ApplyChanges(text, selections, changes), copied);
     }
 
+    /// <summary>
+    /// Completion at several cursors: the identifier typed before every caret when they are all bare carets with the same one
+    /// ("" when nothing is typed yet); null otherwise (the list would not fit every cursor).
+    /// </summary>
+    public static string? SharedPrefix(string text, MultiSelection selections)
+    {
+        string? prefix = null;
+        foreach (var s in selections.Items)
+        {
+            if (!s.IsEmpty) return null;
+            var start = s.Caret;
+            while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] is '_' or '$')) start--;
+            var word = text[start..s.Caret];
+            if (prefix is null) prefix = word;
+            else if (!string.Equals(prefix, word, StringComparison.Ordinal)) return null;
+        }
+        return prefix;
+    }
+
+    /// <summary>
+    /// A completion accepted at the primary caret, applied at every caret: the primary replaced <paramref name="replaced"/>
+    /// starting <paramref name="before"/> characters before its caret; each caret replaces the same text at the same place
+    /// when it is there (else inserts at the caret) and ends <paramref name="caretInInserted"/> characters into the new text.
+    /// </summary>
+    public static MultiEditResult Complete(string text, MultiSelection selections, int before, string replaced, string inserted, int caretInInserted) =>
+        Apply(text, selections, s =>
+        {
+            var start = s.Caret - before;
+            if (start >= 0 && start + replaced.Length <= text.Length && string.CompareOrdinal(text, start, replaced, 0, replaced.Length) == 0)
+                return new Piece(start, start + replaced.Length, inserted, caretInInserted, caretInInserted);
+            return new Piece(s.Caret, s.Caret, inserted, caretInInserted, caretInInserted);
+        });
+
     // The line starts of the lines a selection touches (not the line it only reaches at its very start).
-    private static IEnumerable<int> LinesOf(string text, TextSelection s)
+    internal static IEnumerable<int> LinesOf(string text, TextSelection s)
     {
         var (start, end) = LineEdits.Block(text, s.Anchor, s.Caret);
         for (var line = start; ; line = TextLines.NextLineStart(text, TextLines.LineEnd(text, line)))
@@ -198,7 +231,7 @@ public static class MultiEdits
     }
 
     // Edits that are not one per selection (whole lines): the selections follow the text through the changes.
-    private static MultiEditResult ApplyChanges(string text, MultiSelection selections, IReadOnlyList<TextReplacement> changes)
+    internal static MultiEditResult ApplyChanges(string text, MultiSelection selections, IReadOnlyList<TextReplacement> changes)
     {
         var sb = new StringBuilder(text.Length + 16);
         var previous = 0;

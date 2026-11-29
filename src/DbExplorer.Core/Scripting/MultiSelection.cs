@@ -118,14 +118,14 @@ public sealed class MultiSelection
         Items.Select(s => new TextSelection(Math.Clamp(s.Anchor, 0, length), Math.Clamp(s.Caret, 0, length))).ToList(), PrimaryIndex);
 
     /// <summary>
-    /// Ctrl+Alt+Up / Down: a caret on the line above the first selection (or below the last one), at the same column or the
-    /// end of a shorter line. Null when there is no such line.
+    /// Ctrl+Alt+Up / Down: a caret on the line above the first selection (or below the last one), at the same visual column
+    /// (tabs expanded to <paramref name="tabSize"/>) or the end of a shorter line. Null when there is no such line.
     /// </summary>
-    public MultiSelection? AddLine(string text, bool above)
+    public MultiSelection? AddLine(string text, bool above, int tabSize = 1)
     {
         var from = above ? Items[0] : Items[^1];
         var line = TextLines.LineStart(text, from.Caret);
-        var column = from.Caret - line;
+        var column = TextLines.VisualColumn(text, from.Caret, tabSize);
         int target;
         if (above)
         {
@@ -138,7 +138,7 @@ public sealed class MultiSelection
             if (end >= text.Length) return null;
             target = TextLines.NextLineStart(text, end);
         }
-        return Add(TextSelection.At(Math.Min(target + column, TextLines.LineEnd(text, target))));
+        return Add(TextSelection.At(TextLines.OffsetAtColumn(text, target, column, tabSize)));
     }
 
     /// <summary>
@@ -236,6 +236,31 @@ public static class TextLines
         var i = lineStart - 1;
         if (text[i] == '\n' && i > 0 && text[i - 1] == '\r') i--;
         return i;
+    }
+
+    /// <summary>The column of an offset on its line as the editor shows it: a tab goes to the next multiple of <paramref name="tabSize"/>.</summary>
+    public static int VisualColumn(string text, int offset, int tabSize)
+    {
+        tabSize = Math.Max(1, tabSize);
+        offset = Math.Clamp(offset, 0, text.Length);
+        var column = 0;
+        for (var i = LineStart(text, offset); i < offset; i++) column += text[i] == '	' ? tabSize - column % tabSize : 1;
+        return column;
+    }
+
+    /// <summary>The offset on the line starting at <paramref name="lineStart"/> nearest to a visual column (inside a tab: the nearer edge), or its end.</summary>
+    public static int OffsetAtColumn(string text, int lineStart, int column, int tabSize)
+    {
+        tabSize = Math.Max(1, tabSize);
+        var end = LineEnd(text, lineStart);
+        var at = 0;
+        for (var i = lineStart; i < end; i++)
+        {
+            var width = text[i] == '	' ? tabSize - at % tabSize : 1;
+            if (at + width > column) return (column - at) * 2 >= width ? i + 1 : i;
+            at += width;
+        }
+        return end;
     }
 
     /// <summary>The line break of the text: CRLF when it has one, LF otherwise.</summary>
