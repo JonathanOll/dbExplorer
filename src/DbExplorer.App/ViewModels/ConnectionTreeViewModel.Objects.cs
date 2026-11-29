@@ -109,6 +109,10 @@ public partial class ConnectionTreeViewModel
     public Task OpenRoutineDefinitionAsync(Session session, RoutineInfo routine) =>
         OpenDefinitionAsync(session, routine.Ref, ct => session.LoadRoutineDefinitionAsync(routine, ct));
 
+    /// <summary>As above for a view known by name (go to definition in a script).</summary>
+    public Task OpenViewDefinitionAsync(Session session, TableRef view) =>
+        OpenDefinitionAsync(session, view, ct => session.LoadViewDefinitionAsync(view, ct));
+
     private async Task OpenDefinitionAsync(Session session, TableRef name, Func<CancellationToken, Task<string>> read)
     {
         if (DefinitionOpener is null) return;

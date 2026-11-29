@@ -582,6 +582,8 @@
                           ToolTip.Tip="Edit the values this tab remembers for the script's parameters">
                   <MenuItem.Icon><PathIcon Data="{StaticResource IconParameter}" /></MenuItem.Icon>
                 </MenuItem>
+                <MenuItem x:Name="MenuGoToDefinition" Header="Go to definition" InputGesture="F12" Click="OnMenuGoToDefinition"
+                          ToolTip.ShowOnDisabled="True" />
                 <Separator />
                 <MenuItem Header="Format SQL" InputGesture="Ctrl+Shift+F" Command="{Binding FormatSqlCommand}">
                   <MenuItem.Icon><PathIcon Data="{StaticResource IconFormat}" /></MenuItem.Icon>

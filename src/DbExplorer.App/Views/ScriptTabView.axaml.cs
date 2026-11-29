@@ -54,6 +54,7 @@ public partial class ScriptTabView : UserControl
         InitCompletion();
         InitSignatureHelp();
         InitErrorSquiggle();
+        InitHover();
         InitEditing();
         // After the completion: a character that ends the word closes the list first, then it is paired.
         _pairing = new EditorPairing(Editor.TextArea, () => _vm?.Connection.Kind, () => SettingsService.Instance.Current.Editor.AutoCloseBrackets);
@@ -560,6 +561,11 @@ public partial class ScriptTabView : UserControl
                 ShowCompletion();
                 e.Handled = true;
                 return;
+            case ScriptKeyAction.GoToDefinition:
+                if (!Editor.IsKeyboardFocusWithin) return;
+                var caret = Editor.CaretOffset;
+                action = () => vm.GoToDefinitionAsync(caret);
+                break;
             default:
                 if (ScriptTabKeys.ResultTabIndex(e.Key, e.KeyModifiers) is { } index && SelectResultTab(index)) e.Handled = true;
                 return;

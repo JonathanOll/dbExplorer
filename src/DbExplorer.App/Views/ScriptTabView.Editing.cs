@@ -113,6 +113,7 @@ public partial class ScriptTabView
         MenuCopy.IsEnabled = selected || several;
         MenuSelectAll.IsEnabled = Editor.Document.TextLength > 0;
         MenuSelectOccurrences.IsEnabled = Editor.Document.TextLength > 0;
+        UpdateGoToDefinitionItem();
     }
 
     private void OnMenuToggleComment(object? sender, RoutedEventArgs e) => CommentLines(null);

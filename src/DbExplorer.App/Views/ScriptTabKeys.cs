@@ -87,6 +87,9 @@ public enum ScriptKeyAction
 
     /// <summary>Ctrl+0: the default editor font size.</summary>
     ZoomReset,
+
+    /// <summary>F12: goes to what the name at the caret stands for (its table, definition or declaration).</summary>
+    GoToDefinition,
 }
 
 /// <summary>One line of the shortcuts flyout.</summary>
@@ -132,6 +135,7 @@ public static class ScriptTabKeys
         (Key.OemPlus or Key.Add, KeyModifiers.Control) or (Key.OemPlus, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.ZoomIn,
         (Key.OemMinus or Key.Subtract, KeyModifiers.Control) => ScriptKeyAction.ZoomOut,
         (Key.D0 or Key.NumPad0, KeyModifiers.Control) => ScriptKeyAction.ZoomReset,
+        (Key.F12, KeyModifiers.None) => ScriptKeyAction.GoToDefinition,
         _ => ScriptKeyAction.None,
     };
 
@@ -217,6 +221,7 @@ public static class ScriptTabKeys
         new("Default editor font size (Ctrl+wheel zooms too)", "Ctrl+0"),
         new("More editor commands", "Right-click"),
         new("Complete tables, columns and keywords (also while typing)", "Ctrl+Space"),
+        new("Go to the table, definition or declaration of a name", "F12 / Ctrl+click"),
         new("Open result tab 1 to 9", "Ctrl+1 to 9"),
         new("Move between the editor and the results", "F6"),
         new("Results: copy / with column names", "Ctrl+C / Ctrl+Shift+C"),

@@ -39,6 +39,8 @@ public interface IScriptFiles
 /// <param name="RefreshSchema">Reloads the schema of an open connection (no-op when it is not open). The autocomplete uses it when a
 /// session has no schema yet and after a statement changed the schema; without it the schema is never reloaded from here.</param>
 /// <param name="Usage">Counts the tables of the statements that ran; the autocomplete ranks frequent tables first.</param>
+/// <param name="Navigation">Where go to definition opens tables, columns and definitions; without it only the script's own
+/// aliases and CTEs can be gone to.</param>
 public sealed record ScriptTabHooks(
     Func<CancellationToken, Task<Session?>> ResolveSession,
     IScriptFiles? Files = null,
@@ -55,7 +57,8 @@ public sealed record ScriptTabHooks(
     ProductionGuard? Guard = null,
     ClaudeAssistant? Claude = null,
     Func<Guid, CancellationToken, Task>? RefreshSchema = null,
-    TableUsage? Usage = null);
+    TableUsage? Usage = null,
+    ScriptNavigation? Navigation = null);
 
 /// <summary>
 /// A SQL script editor on one connection. Runs the statement under the caret / the selection (Ctrl+Enter) or the

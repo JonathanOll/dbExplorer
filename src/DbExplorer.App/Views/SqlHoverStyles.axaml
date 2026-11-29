@@ -1,0 +1,71 @@
+<!-- The look of the editor's hover card (SqlHoverCard), on top of the completion detail card it shares (SqlCompletionStyles).
+     Added to the application styles the first time a card shows (ScriptTabView.Hover.cs): nothing of it costs startup time.
+     Colours: Dbx* tokens only. -->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Style Selector="Border.cmpDocCard.hoverCard">
+    <Setter Property="MaxWidth" Value="460" />
+    <Setter Property="MinWidth" Value="200" />
+  </Style>
+
+  <Style Selector="Border.hoverCard PathIcon.hoverIcon">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+    <Setter Property="Margin" Value="0,0,8,0" />
+    <Setter Property="Foreground" Value="{DynamicResource DbxIcon}" />
+  </Style>
+  <Style Selector="Border.hoverCard PathIcon.hoverIcon.table"><Setter Property="Foreground" Value="{DynamicResource DbxIconTable}" /></Style>
+  <Style Selector="Border.hoverCard PathIcon.hoverIcon.view"><Setter Property="Foreground" Value="{DynamicResource DbxIconView}" /></Style>
+  <Style Selector="Border.hoverCard PathIcon.hoverIcon.key"><Setter Property="Foreground" Value="{DynamicResource DbxIconKey}" /></Style>
+  <Style Selector="Border.hoverCard PathIcon.hoverIcon.error"><Setter Property="Foreground" Value="{DynamicResource DbxError}" /></Style>
+
+  <Style Selector="DockPanel.hoverTitle > TextBlock.hoverKind">
+    <Setter Property="Margin" Value="12,0,0,0" />
+    <Setter Property="FontSize" Value="{DynamicResource DbxSmallFontSize}" />
+    <Setter Property="Foreground" Value="{DynamicResource DbxTextFaint}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="DockPanel.hoverTitle > TextBlock.cmpDocTitle">
+    <Setter Property="FontFamily" Value="{DynamicResource DbxEditorFont}" />
+    <Setter Property="FontSize" Value="{DynamicResource DbxMonoFontSize}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource DbxText}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="DockPanel.hoverError > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource DbxErrorText}" />
+    <Setter Property="FontSize" Value="{DynamicResource DbxSmallFontSize}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="LineHeight" Value="17" />
+  </Style>
+  <Style Selector="Border.hoverRule">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource DbxBorderSubtle}" />
+  </Style>
+
+  <Style Selector="Grid.hoverColumns > TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource DbxEditorFont}" />
+    <Setter Property="FontSize" Value="{DynamicResource DbxMonoFontSize}" />
+    <Setter Property="Margin" Value="0,1,14,1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Grid.hoverColumns > PathIcon.hoverIcon">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="Margin" Value="0,0,6,0" />
+  </Style>
+  <Style Selector="Grid.hoverColumns > TextBlock.hoverName"><Setter Property="Foreground" Value="{DynamicResource DbxText}" /></Style>
+  <Style Selector="Grid.hoverColumns > TextBlock.hoverType"><Setter Property="Foreground" Value="{DynamicResource DbxSyntaxType}" /></Style>
+  <Style Selector="Grid.hoverColumns > TextBlock.hoverRef">
+    <Setter Property="Foreground" Value="{DynamicResource DbxLink}" />
+    <Setter Property="Margin" Value="0,1,0,1" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+
+  <Style Selector="StackPanel.cmpDoc > TextBlock.hoverHint">
+    <Setter Property="FontSize" Value="{DynamicResource DbxSmallFontSize}" />
+    <Setter Property="Foreground" Value="{DynamicResource DbxTextFaint}" />
+  </Style>
+</Styles>

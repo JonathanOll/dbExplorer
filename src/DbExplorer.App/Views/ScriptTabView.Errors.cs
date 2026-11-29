@@ -8,20 +8,17 @@ using DbExplorer.App.ViewModels;
 
 namespace DbExplorer.App.Views;
 
-// Error positions in the editor: the wavy underline under the token a failed statement points at, its tooltip, and the
-// "Go to error" action of the error card.
+// Error positions in the editor: the wavy underline under the token a failed statement points at, and the "Go to error"
+// action of the error card. Its message shows in the hover card (ScriptTabView.Hover.cs), with what the name there is.
 public partial class ScriptTabView
 {
     private readonly ErrorSquiggleRenderer _squiggle = new();
     private ScriptTabViewModel? _squiggleVm;
-    private bool _squiggleTipOpen;
 
     private void InitErrorSquiggle()
     {
         var textView = Editor.TextArea.TextView;
         textView.BackgroundRenderers.Add(_squiggle);
-        textView.PointerMoved += OnSquigglePointerMoved;
-        textView.PointerExited += (_, _) => CloseSquiggleTip();
         ActualThemeVariantChanged += (_, _) => ApplySquiggleBrush();
         DataContextChanged += (_, _) => FollowSquiggle(DataContext as ScriptTabViewModel);
         AttachedToVisualTree += (_, _) =>
@@ -61,28 +58,6 @@ public partial class ScriptTabView
         if (_squiggleVm is not { ResultsMatchText: true } vm || Editor.Text != vm.Text) return;
         if (vm.Results.LastOrDefault(r => r.HasErrorPosition) is not { ErrorStart: { } start, ErrorEnd: { } end, Error: { } message }) return;
         _squiggle.Set(Editor.TextArea.TextView, start, end - start, message);
-    }
-
-    private void OnSquigglePointerMoved(object? sender, PointerEventArgs e)
-    {
-        var textView = Editor.TextArea.TextView;
-        if (_squiggle.Message is { } message && _squiggle.HitTest(textView, e.GetPosition(textView)))
-        {
-            if (_squiggleTipOpen) return;
-            ToolTip.SetTip(textView, message);
-            ToolTip.SetIsOpen(textView, true);
-            _squiggleTipOpen = true;
-        }
-        else CloseSquiggleTip();
-    }
-
-    private void CloseSquiggleTip()
-    {
-        if (!_squiggleTipOpen) return;
-        _squiggleTipOpen = false;
-        var textView = Editor.TextArea.TextView;
-        ToolTip.SetIsOpen(textView, false);
-        ToolTip.SetTip(textView, null);
     }
 
     private void OnGoToErrorClick(object? sender, RoutedEventArgs e)
