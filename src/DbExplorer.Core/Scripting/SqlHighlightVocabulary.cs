@@ -30,6 +30,8 @@ internal static class SqlHighlightVocabulary
         "ilike", "immutable", "inherits", "invoker", "language", "lateral", "limit", "listen", "loop", "materialized", "notify",
         "nothing", "offset", "owned", "perform", "plpgsql", "policy", "raise", "notice", "refresh", "returning", "security", "sequence",
         "setof", "show", "similar", "stable", "strict", "tablespace", "true", "type", "vacuum", "verbose", "volatile", "stored",
+        // PL/pgSQL, for function and DO bodies
+        "alias", "assert", "call", "constant", "diagnostics", "get", "inout", "out", "query", "sqlstate", "variadic",
     ];
 
     private static readonly string[] SqlServerKeywords =

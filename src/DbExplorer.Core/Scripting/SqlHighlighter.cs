@@ -40,10 +40,29 @@ public enum SqlLineMode : byte
 /// <param name="Depth">Nesting depth of the open block comment.</param>
 /// <param name="Escapes">The open string reads backslash escapes.</param>
 /// <param name="Tag">The delimiter of the open dollar quote (<c>$$</c>, <c>$body$</c>).</param>
-public readonly record struct SqlLineState(SqlLineMode Mode, char Quote = '\0', int Depth = 0, bool Escapes = false, string? Tag = null)
+/// <param name="Body">
+/// The delimiter of the PostgreSQL function or DO body the line is inside (lexed as SQL); the other fields then describe
+/// the state inside that body.
+/// </param>
+/// <param name="Context">What the statement said so far that decides whether a dollar quote is code (AS, DO, LANGUAGE).</param>
+public readonly record struct SqlLineState(SqlLineMode Mode, char Quote = '\0', int Depth = 0, bool Escapes = false, string? Tag = null,
+    string? Body = null, SqlBodyContext Context = default)
 {
     public static SqlLineState Start => default;
 }
+
+/// <summary>Where a PostgreSQL statement stands for its dollar-quoted body: the word before, the language named.</summary>
+/// <param name="AfterAs">The last word was AS or DO: a dollar quote now is a body.</param>
+/// <param name="AfterLanguage">The last word was LANGUAGE: the next one names it.</param>
+/// <param name="ForeignLanguage">LANGUAGE named something else than sql or plpgsql (plpython3u...): bodies stay strings.</param>
+/// <param name="SqlLanguage">LANGUAGE sql or plpgsql was named.</param>
+public readonly record struct SqlBodyContext(bool AfterAs = false, bool AfterLanguage = false, bool ForeignLanguage = false, bool SqlLanguage = false);
+
+/// <summary>
+/// The language named after a body that closes on a later line (<c>$$ LANGUAGE plpython3u</c>), or null when none is:
+/// lets the caller look ahead in the document. <paramref name="bodyStart"/> is the offset in the line after the opening tag.
+/// </summary>
+public delegate string? SqlBodyLanguage(int bodyStart, string tag);
 
 /// <summary>
 /// Line-by-line SQL syntax colouring for one engine. Follows the same lexing rules as <see cref="SqlLexer"/> (comments, quotes,
@@ -71,9 +90,28 @@ public sealed class SqlHighlighter
 
     /// <summary>Colours one line (without its line break) and returns the state the next line starts in.</summary>
     /// <param name="spans">Receives the spans in order; null only computes the state.</param>
-    public SqlLineState Highlight(ReadOnlySpan<char> line, SqlLineState state, List<SqlSyntaxSpan>? spans)
+    /// <param name="languageAfter">Looks past the line for the LANGUAGE of a body that opens here; null: unknown (lexed as SQL).</param>
+    public SqlLineState Highlight(ReadOnlySpan<char> line, SqlLineState state, List<SqlSyntaxSpan>? spans, SqlBodyLanguage? languageAfter = null)
     {
-        var i = 0;
+        var ctx = state.Context;
+        if (state.Body is not { } body) return Run(line, 0, state, spans, ref ctx, languageAfter) with { Context = ctx };
+
+        // Inside a function body: SQL up to its closing tag, wherever that is (even inside a quote of the body).
+        var close = line.IndexOf(body.AsSpan(), StringComparison.Ordinal);
+        var inner = state with { Body = null, Context = default };
+        var none = default(SqlBodyContext);
+        if (close < 0) return Run(line, 0, inner, spans, ref none, null, inBody: true) with { Body = body, Context = ctx };
+        Run(line[..close], 0, inner, spans, ref none, null, inBody: true);
+        Add(spans, close, close + body.Length, SqlSyntax.Operator);
+        ctx = default;
+        return Run(line, close + body.Length, default, spans, ref ctx, languageAfter) with { Context = ctx };
+    }
+
+    // Lexes from i. Inside a body (inBody) a dollar quote is a string: only the outer statement opens a body.
+    private SqlLineState Run(ReadOnlySpan<char> line, int i, SqlLineState state, List<SqlSyntaxSpan>? spans, ref SqlBodyContext ctx,
+        SqlBodyLanguage? languageAfter, bool inBody = false)
+    {
+        var outer = _kind == DbKind.Postgres && !inBody;
         if (state.Mode != SqlLineMode.Code)
         {
             var (end, next) = Continue(line, 0, state);
@@ -106,10 +144,15 @@ public sealed class SqlHighlighter
                 continue;
             }
 
+            var before = ctx;
+            ctx = ctx with { AfterAs = false, AfterLanguage = false };
+            if (c == ';') ctx = default;
+
             // Strings and quoted identifiers.
             if (c == '\'')
             {
                 if (!String(line, ref i, start, _o.BackslashEscapesInSingleQuotes, spans, out var open)) return open;
+                if (before.AfterLanguage) ctx = Language(ctx, line[(start + 1)..Math.Max(start + 1, i - 1)]);   // LANGUAGE 'plpgsql'
                 continue;
             }
             if (c == '"')
@@ -138,6 +181,19 @@ public sealed class SqlHighlighter
             {
                 if (_o.DollarQuotes && DollarTag(line, i) is { } tag)
                 {
+                    if (outer && before.AfterAs && IsCodeBody(before, languageAfter?.Invoke(i + tag.Length, tag)))
+                    {
+                        // The tags are quiet, the body between them is SQL.
+                        Add(spans, start, i + tag.Length, SqlSyntax.Operator);
+                        var from = i + tag.Length;
+                        var close = line[from..].IndexOf(tag.AsSpan(), StringComparison.Ordinal);
+                        var none = default(SqlBodyContext);
+                        if (close < 0) return Run(line, from, default, spans, ref none, null, inBody: true) with { Body = tag };
+                        Run(line[..(from + close)], from, default, spans, ref none, null, inBody: true);
+                        i = from + close + tag.Length;
+                        Add(spans, from + close, i, SqlSyntax.Operator);
+                        continue;
+                    }
                     var (end, next) = Continue(line, i + tag.Length, new SqlLineState(SqlLineMode.DollarQuote, Tag: tag));
                     Add(spans, start, end, SqlSyntax.String);
                     if (next.Mode != SqlLineMode.Code) return next;
@@ -202,6 +258,14 @@ public sealed class SqlHighlighter
                     continue;
                 }
                 if (Classify(line, start, i) is { } kind) Add(spans, start, i, kind);
+                if (outer)
+                {
+                    var word = line[start..i];
+                    if (before.AfterLanguage) ctx = Language(ctx, word);
+                    else if (word.Equals("as", StringComparison.OrdinalIgnoreCase) || word.Equals("do", StringComparison.OrdinalIgnoreCase))
+                        ctx = ctx with { AfterAs = true };
+                    else if (word.Equals("language", StringComparison.OrdinalIgnoreCase)) ctx = ctx with { AfterLanguage = true };
+                }
                 continue;
             }
 
@@ -223,6 +287,16 @@ public sealed class SqlHighlighter
         }
         return default;
     }
+
+    private static SqlBodyContext Language(SqlBodyContext ctx, ReadOnlySpan<char> name) =>
+        IsSqlLanguage(name) ? ctx with { SqlLanguage = true, ForeignLanguage = false } : ctx with { ForeignLanguage = true, SqlLanguage = false };
+
+    private static bool IsSqlLanguage(ReadOnlySpan<char> name) =>
+        name.Equals("sql", StringComparison.OrdinalIgnoreCase) || name.Equals("plpgsql", StringComparison.OrdinalIgnoreCase);
+
+    // A body named sql / plpgsql before it is code; one named otherwise before or after it is a string; unknown: code.
+    private static bool IsCodeBody(SqlBodyContext ctx, string? languageAfter) =>
+        ctx.SqlLanguage || !ctx.ForeignLanguage && (languageAfter is null || IsSqlLanguage(languageAfter));
 
     // A string from its prefix at start and its opening quote at i; false when it stays open at the end of the line.
     private bool String(ReadOnlySpan<char> line, ref int i, int start, bool escapes, List<SqlSyntaxSpan>? spans, out SqlLineState open)

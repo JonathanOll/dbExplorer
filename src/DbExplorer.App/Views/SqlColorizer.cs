@@ -103,7 +103,29 @@ internal sealed class SqlColorizer : DocumentColorizingTransformer, ILineTracker
     private SqlLineState Lex(DocumentLine line, SqlLineState start, List<SqlSyntaxSpan>? spans)
     {
         LinesLexed++;
-        return _highlighter.Highlight(_document!.GetText(line.Offset, line.Length), start, spans);
+        var document = _document!;
+        // A PostgreSQL body may say its language only after its closing tag ("$$ LANGUAGE plpython3u"): look there.
+        SqlBodyLanguage? after = _highlighter.Kind == DbKind.Postgres
+            ? (bodyStart, tag) => LanguageAfter(document, line.Offset + bodyStart, tag)
+            : null;
+        return _highlighter.Highlight(document.GetText(line.Offset, line.Length), start, spans, after);
+    }
+
+    /// <summary>The word after "LANGUAGE" right after the closing <paramref name="tag"/>, or null.</summary>
+    internal static string? LanguageAfter(TextDocument document, int from, string tag)
+    {
+        var close = document.IndexOf(tag, from, document.TextLength - from, StringComparison.Ordinal);
+        if (close < 0) return null;
+        var i = close + tag.Length;
+        string? Word()
+        {
+            while (i < document.TextLength && char.IsWhiteSpace(document.GetCharAt(i))) i++;
+            if (i < document.TextLength && document.GetCharAt(i) == '\'') i++;   // LANGUAGE 'plpgsql'
+            var start = i;
+            while (i < document.TextLength && (char.IsLetterOrDigit(document.GetCharAt(i)) || document.GetCharAt(i) == '_')) i++;
+            return i > start ? document.GetText(start, i - start) : null;
+        }
+        return string.Equals(Word(), "language", StringComparison.OrdinalIgnoreCase) ? Word() : null;
     }
 
     // The end state of line n is known again; when it differs from the stale one, the lines after it change colour.

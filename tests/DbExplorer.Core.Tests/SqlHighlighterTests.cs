@@ -49,15 +49,72 @@ public class SqlHighlighterTests
     }
 
     [Fact]
-    public void Postgres_DollarBody_IsAString_AcrossLines()
+    public void Postgres_FunctionBody_IsSql_AcrossLines()
     {
-        var text = "CREATE FUNCTION f() RETURNS int AS $body$\nBEGIN RETURN 1; END\n$body$ LANGUAGE plpgsql;";
-        var spans = Spans(DbKind.Postgres, text);
-        Assert.Contains("String:$body$", spans);
-        Assert.Contains("String:BEGIN RETURN 1; END", spans);
-        Assert.Contains("String:$body$", spans.SkipWhile(s => s != "String:BEGIN RETURN 1; END"));
-        Assert.Contains("Keyword:LANGUAGE", spans);
-        Assert.DoesNotContain("Keyword:BEGIN", spans);
+        var text = "CREATE FUNCTION f() RETURNS int AS $body$\nDECLARE n int := 0;\nBEGIN\n  IF n > 1 THEN RAISE NOTICE 'a;$$'; END IF; -- c\n  RETURN QUERY SELECT count(*) FROM t;\nEND\n$body$ LANGUAGE plpgsql;";
+        Assert.Equal(
+        [
+            "Keyword:CREATE", "Keyword:FUNCTION", "Keyword:RETURNS", "Type:int", "Keyword:AS", "Operator:$body$",
+            "Keyword:DECLARE", "Type:int", "Operator::=", "Number:0",
+            "Keyword:BEGIN",
+            "Keyword:IF", "Operator:>", "Number:1", "Keyword:THEN", "Keyword:RAISE", "Keyword:NOTICE", "String:'a;$$'", "Keyword:END",
+            "Keyword:IF", "Comment:-- c",
+            "Keyword:RETURN", "Keyword:QUERY", "Keyword:SELECT", "Function:count", "Operator:*", "Keyword:FROM",
+            "Keyword:END",
+            "Operator:$body$", "Keyword:LANGUAGE", "Keyword:plpgsql",
+        ], Spans(DbKind.Postgres, text));
+    }
+
+    [Fact]
+    public void Postgres_DoBody_OnOneLine_IsSql_AndAsOnThePreviousLineCounts()
+    {
+        Assert.Equal(["Keyword:DO", "Operator:$$", "Keyword:BEGIN", "Keyword:PERFORM", "Number:1", "Keyword:END", "Operator:$$"],
+            Spans(DbKind.Postgres, "DO $$ BEGIN PERFORM 1; END $$;"));
+        Assert.Equal(["Keyword:AS", "Operator:$$", "Keyword:SELECT", "Number:1", "Operator:$$"], Spans(DbKind.Postgres, "AS\n$$ SELECT 1 $$"));
+    }
+
+    [Fact]
+    public void Postgres_BodyEndsAtItsTag_EvenInsideAQuoteOfTheBody()
+    {
+        Assert.Equal(["Keyword:AS", "Operator:$$", "String:'a", "Operator:$$", "Keyword:LANGUAGE"], Spans(DbKind.Postgres, "AS $$ 'a$$ LANGUAGE sql"));
+    }
+
+    [Fact]
+    public void Postgres_DollarQuote_AsALiteral_OrInAnotherLanguage_StaysAString()
+    {
+        Assert.Equal(["Keyword:SELECT", "String:$$text$$", "Keyword:AS"], Spans(DbKind.Postgres, "SELECT $$text$$ AS x"));
+        var python = Spans(DbKind.Postgres, "CREATE FUNCTION f() RETURNS int LANGUAGE plpython3u AS $$\nreturn 1\n$$;");
+        Assert.Contains("String:return 1", python);
+        // A dollar quote inside a body is a string of that body.
+        Assert.Contains("String:$q$x$q$", Spans(DbKind.Postgres, "DO $$ BEGIN EXECUTE $q$x$q$; END $$"));
+        Assert.Contains("Keyword:LANGUAGE", Spans(DbKind.Postgres, "SELECT ';' ; CREATE FUNCTION g() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$"));
+    }
+
+    [Fact]
+    public void Postgres_LanguageNamedAfterTheBody_ComesFromTheCaller()
+    {
+        var h = SqlHighlighter.For(DbKind.Postgres);
+        var spans = new List<SqlSyntaxSpan>();
+        string? seenTag = null;
+        var state = h.Highlight("CREATE FUNCTION f() RETURNS int AS $f$", SqlLineState.Start, spans, (_, tag) => { seenTag = tag; return "plpython3u"; });
+        Assert.Equal("$f$", seenTag);
+        Assert.Equal(new SqlLineState(SqlLineMode.DollarQuote, Tag: "$f$"), state);
+
+        state = h.Highlight("CREATE FUNCTION f() RETURNS int AS $f$", SqlLineState.Start, spans, (_, _) => "plpgsql");
+        Assert.Equal("$f$", state.Body);
+        Assert.Equal(SqlLineMode.Code, state.Mode);
+    }
+
+    [Fact]
+    public void Postgres_BodyState_CarriesTheInnerState()
+    {
+        var h = SqlHighlighter.For(DbKind.Postgres);
+        var state = h.Highlight("AS $$ SELECT 'open", SqlLineState.Start, null);
+        Assert.Equal(new SqlLineState(SqlLineMode.String, '\'', Body: "$$"), state);
+        state = h.Highlight("still' /* c", state, null);
+        Assert.Equal(new SqlLineState(SqlLineMode.BlockComment, Depth: 1, Body: "$$"), state);
+        state = h.Highlight("*/ $$ LANGUAGE", state, null);
+        Assert.Equal(new SqlLineState(SqlLineMode.Code, Context: new SqlBodyContext(AfterLanguage: true)), state);
     }
 
     [Fact]
@@ -163,7 +220,7 @@ public class SqlHighlighterTests
         Assert.Equal(SqlLineMode.BlockComment, h.Highlight("/* a /* b */", SqlLineState.Start, null).Mode);
         Assert.Equal(new SqlLineState(SqlLineMode.BlockComment, Depth: 2), h.Highlight("/* a /* b", SqlLineState.Start, null));
         Assert.Equal(new SqlLineState(SqlLineMode.String, '\'', Escapes: true), h.Highlight("SELECT E'abc", SqlLineState.Start, null));
-        Assert.Equal(new SqlLineState(SqlLineMode.DollarQuote, Tag: "$f$"), h.Highlight("AS $f$ BEGIN", SqlLineState.Start, null));
+        Assert.Equal(new SqlLineState(SqlLineMode.DollarQuote, Tag: "$f$"), h.Highlight("SELECT $f$ BEGIN", SqlLineState.Start, null));
         Assert.Equal(new SqlLineState(SqlLineMode.QuotedIdentifier, '"'), h.Highlight("SELECT \"a", SqlLineState.Start, null));
         Assert.Equal(SqlLineState.Start, h.Highlight("SELECT 1 -- /* not a comment start", SqlLineState.Start, null));
     }

@@ -52,6 +52,17 @@ public class SqlColorizerTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
+    public void PostgresBody_FollowsTheLanguageNamedAfterIt()
+    {
+        var doc = new TextDocument("CREATE FUNCTION f() RETURNS int AS $$\nreturn 1\n$$ LANGUAGE plpython3u;\nCREATE FUNCTION g() RETURNS int AS $$\nSELECT 1\n$$ LANGUAGE 'sql';");
+        var c = new SqlColorizer { Kind = DbKind.Postgres };
+        c.Attach(doc);
+        Assert.Equal(new SqlLineState(SqlLineMode.DollarQuote, Tag: "$$"), c.StateAt(2));   // a Python body is a string
+        Assert.Equal("$$", c.StateAt(5).Body);                                               // a SQL body is code
+        Assert.Null(SqlColorizer.LanguageAfter(doc, 0, "$nope$"));
+    }
+
+    [Fact]
     public void KindChange_RelexesWithTheOtherRules()
     {
         var doc = new TextDocument("SELECT $$ a\nb $$");
