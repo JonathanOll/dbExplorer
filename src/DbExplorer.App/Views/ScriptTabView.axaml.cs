@@ -223,6 +223,10 @@ public partial class ScriptTabView : UserControl
         {
             OnWriteCheckChanged(_vm);
         }
+        else if (e.PropertyName == nameof(ScriptTabViewModel.HasParameterPrompt))
+        {
+            OnParameterPromptChanged(_vm);
+        }
     }
 
     private void OnResultsChanged(object? sender, NotifyCollectionChangedEventArgs e) => RefreshMarks();
@@ -521,6 +525,12 @@ public partial class ScriptTabView : UserControl
                 if (vm.HasWriteCheck)
                 {
                     vm.CancelWriteCheck();   // the no-WHERE band: Esc keeps the safe choice
+                    e.Handled = true;
+                    return;
+                }
+                if (vm.HasParameterPrompt)
+                {
+                    vm.CancelParameters();   // the parameters band: Esc runs nothing
                     e.Handled = true;
                     return;
                 }

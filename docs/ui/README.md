@@ -218,6 +218,10 @@ current-cell frame: 2 px accent, inside the cell).
   results' empty state, never twice). Before a run, an UPDATE / DELETE without WHERE opens a `banner warn` band over the
   editor: "Don't run" is the accent button and has the focus (`Enter` / `Esc`), then "Run anyway" and the ghost "Run, don't
   ask again here" (per tab). A read-only connection and an estimated plan are never asked. Scenes: `script-empty`, `script-write-check`.
+  After it, a run with query parameters opens a `banner info` band (icon `IconParameter`): one row per parameter, its name
+  in mono, a mono value box (focused, text selected), a type dropdown and a NULL check box; a wrong value gets a `fielderror`
+  under its row. "Run" is the accent button (`Enter`), "Cancel" `Esc`; the editor menu's "Parameters…" opens it with
+  "Save". Scene: `script-parameters`.
   Several cursors (`Ctrl+F3` adds the next occurrence, `Ctrl+Shift+L` all of them, `Alt+click`, `Ctrl+Alt+Up/Down`,
   `Shift+Alt+I`, `Alt+drag`; `Esc` or a click goes back to one): AvaloniaEdit keeps the primary caret and selection,
   `MultiCaretRenderer` paints the others with the same selection brush and caret (blinking with it); the edits come from

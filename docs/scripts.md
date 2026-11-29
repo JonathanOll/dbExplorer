@@ -1,7 +1,7 @@
 # Scripts
 
-Scripts are plain `.sql` files. This page covers keeping them (the library), finding what you ran (the history), laying
-them out (the formatter) and searching them. Running them, one connection per tab and restoring tabs are in
+Scripts are plain `.sql` files. This page covers keeping them (the library), finding what you ran (the history), query
+parameters, laying them out (the formatter) and searching them. Running them, one connection per tab and restoring tabs are in
 [Features](features.md#script-runner).
 
 ## Script library
@@ -58,6 +58,35 @@ Group runs (one statement on every database) are not recorded.
 - Typing the closing character over one the editor added steps over it; `Backspace` in a still empty pair added by the
   editor removes both. Characters you typed yourself are never skipped or removed.
 - **Tools > Settings > Editor > Close brackets and quotes** switches the auto-close off. Surrounding a selection stays.
+
+## Query parameters
+
+![The parameters band over the editor, light](ui/after/script-parameters-light.png)
+
+A statement can keep its values apart: write a parameter where a value goes and the run asks for it. The values are sent
+as real command parameters, never pasted into the SQL (no quoting to get right, no injection). What counts as a parameter
+depends on the database; strings, comments, quoted identifiers and PostgreSQL dollar-quoted bodies are never looked into.
+
+| Database | Parameters | Not parameters |
+| --- | --- | --- |
+| SQL Server | `@name` | variables `DECLARE`d in the script, `@@ROWCOUNT` and other `@@` functions, the argument names of an `EXEC p @arg = ...`, anything in a `CREATE` / `ALTER` of a procedure, function or trigger |
+| PostgreSQL | `:name` (psql style) and `$1`, `$2`... | `::type` casts, `:=`, array slices `a[1:n]`, the `$n` of a function body or of a `PREPARE` |
+| MySQL / MariaDB | `?` and `:name` (sent as `?`) | `@name` and `@@name`: user and system variables |
+| SQLite | `?`, `?NNN`, `:name`, `@name`, `$name` | |
+
+- **The band**: before the run, a band over the editor lists each parameter once (by name; an anonymous `?` is named after
+  its position: `?1`, `?2`), with a value box, a type and a **NULL** check box. `Enter` runs, `Esc` runs nothing. The
+  no-WHERE question comes first, and the read-only guard still refuses writes on a read-only connection.
+- **Types**: **Auto** reads the text (an integer, a decimal with a dot, `true` / `false`, an ISO date `yyyy-mm-dd [hh:mm[:ss]]`,
+  else text; `007` stays text, and SQLite keeps dates as text), or force **Text**, **Integer**, **Decimal**, **Boolean**,
+  **Date/time**. A value that does not fit its type is flagged under its row and nothing runs. On PostgreSQL a text value
+  is sent untyped, like a quoted literal, so `id = :id` with `42` works on an integer column.
+- **Remembered per tab**: the band is pre-filled with the values given last in the tab. Right-click > **Parameters…** edits
+  them without running (Save keeps them). They are kept while the tab is open, not saved with the tab.
+- **Completion**: typing `@` (SQL Server, SQLite) or `:` (PostgreSQL, MySQL, SQLite) offers the parameters already written in
+  the script (on SQL Server the declared variables too).
+- Limits: a group run (one statement on several databases) does not ask and sends the text as written. On SQLite a `?` is
+  numbered inside its own statement, so `?1` of two statements shares one value.
 
 ## SQL formatting
 

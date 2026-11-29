@@ -348,6 +348,7 @@ internal static partial class Scenes
         ("script-completion-columns", s => CompletionScene(s, "SELECT o.|\nFROM orders o", down: 1)),
         ("script-empty", ScriptEmpty),
         ("script-write-check", ScriptWriteCheck),
+        ("script-parameters", ScriptParametersScene),
         ("script-multicursor", ScriptMultiCursor),
         ("script-signature", ScriptSignature),
         ("plan-sqlite", PlanSqlite),
@@ -671,6 +672,32 @@ internal static partial class Scenes
         d.Window.Show();
         Pump();
         _ = script.RunScriptAsync();   // waits for the answer: the scene shows the question
+        await Settle();
+        await Task.Delay(100);
+        Pump();
+        return null;
+    }
+
+    // The band that asks for the parameters of a run, pre-filled with the values of the previous run of the tab
+    private static async Task<Window?> ScriptParametersScene(Demo d)
+    {
+        await Open(d);
+        var script = d.Main.NewScript()!;
+        script.Text = "SELECT id, status, total\nFROM orders\nWHERE status = :status\n  AND total >= :min_total\n  AND (:customer IS NULL OR customer_id = :customer)\nORDER BY total DESC";
+        d.Window.Show();
+        Pump();
+        var first = script.RunScriptAsync();
+        await Settle();
+        string[] values = ["open", "100"];
+        for (var i = 0; i < script.ParameterInputs.Count; i++)
+        {
+            if (i < values.Length) script.ParameterInputs[i].Text = values[i];
+            else script.ParameterInputs[i].IsNull = true;
+        }
+        script.ParameterInputs[1].SelectedType = DbExplorer.App.ViewModels.ParameterInputViewModel.Types[3];   // Decimal
+        script.AcceptParameters();
+        await first;
+        _ = script.RunScriptAsync();   // waits for the values: the scene shows the band
         await Settle();
         await Task.Delay(100);
         Pump();

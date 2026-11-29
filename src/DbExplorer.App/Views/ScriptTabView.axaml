@@ -501,6 +501,50 @@
       </Grid>
     </Border>
 
+    <!-- Before a run: the values of the statements' parameters, pre-filled with this tab's last ones. Enter runs, Esc cancels. -->
+    <Border x:Name="ParameterBand" DockPanel.Dock="Top" Classes="banner info" IsVisible="{Binding HasParameterPrompt}"
+            KeyDown="OnParameterBandKeyDown">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <PathIcon Classes="bi" Data="{StaticResource IconParameter}" Margin="0,1,10,0" VerticalAlignment="Top" />
+        <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+          <TextBlock Text="{Binding ParameterPromptText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="ParameterRows" ItemsSource="{Binding ParameterInputs}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ParameterInputViewModel">
+                  <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*" RowDefinitions="Auto,Auto" Margin="0,0,0,4">
+                    <SelectableTextBlock Text="{Binding Name}" MinWidth="96" Margin="0,0,10,0" VerticalAlignment="Center"
+                                         FontFamily="{DynamicResource DbxMonoFont}" FontSize="{DynamicResource DbxMonoFontSize}" />
+                    <TextBox Grid.Column="1" Classes="paramValue" Width="260" Text="{Binding Text}" IsEnabled="{Binding IsValueEnabled}"
+                             Classes.error="{Binding HasError}" Watermark="value"
+                             FontFamily="{DynamicResource DbxMonoFont}" FontSize="{DynamicResource DbxMonoFontSize}"
+                             AutomationProperties.Name="{Binding ValueName}"
+                             ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding TypeHint}" />
+                    <ComboBox Grid.Column="2" Width="112" Margin="6,0,0,0" ItemsSource="{x:Static vm:ParameterInputViewModel.Types}"
+                              SelectedItem="{Binding SelectedType}" IsEnabled="{Binding IsValueEnabled}"
+                              AutomationProperties.Name="{Binding TypeName}"
+                              ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding TypeHint}" />
+                    <CheckBox Grid.Column="3" Margin="10,0,0,0" Content="NULL" IsChecked="{Binding IsNull}" VerticalAlignment="Center"
+                              AutomationProperties.Name="{Binding NullName}" ToolTip.Tip="Send NULL instead of a value" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Classes="fielderror" Text="{Binding Error}"
+                               IsVisible="{Binding HasError}" Margin="0,2,0,0" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <TextBlock Classes="dim small" TextWrapping="Wrap"
+                     Text="Sent as parameters, never pasted into the SQL. Enter runs, Esc cancels." />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="12,0,0,0" VerticalAlignment="Top">
+          <Button Padding="10,0" Content="Cancel" Command="{Binding CancelParametersCommand}"
+                  ToolTip.Tip="Run nothing, and go back to the editor (Esc)" />
+          <Button x:Name="ParameterAccept" Classes="accent" Padding="12,0" Content="{Binding ParameterPromptAction}"
+                  Command="{Binding AcceptParametersCommand}" ToolTip.Tip="{Binding ParameterPromptActionTip}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
     <!-- The question to Claude and its answer, beside the editor and the results -->
     <ContentControl DockPanel.Dock="Right" Width="400" Content="{Binding ClaudePanel}"
                     IsVisible="{Binding ClaudePanel, Converter={x:Static ObjectConverters.IsNotNull}}" />
@@ -533,6 +577,10 @@
                 <MenuItem x:Name="MenuPlan" Header="Explain plan" InputGesture="Ctrl+L" Command="{Binding ShowEstimatedPlanCommand}"
                           IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding RunDisabledReason}">
                   <MenuItem.Icon><PathIcon Data="{StaticResource IconSchema}" /></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Parameters…" Command="{Binding EditParametersCommand}"
+                          ToolTip.Tip="Edit the values this tab remembers for the script's parameters">
+                  <MenuItem.Icon><PathIcon Data="{StaticResource IconParameter}" /></MenuItem.Icon>
                 </MenuItem>
                 <Separator />
                 <MenuItem Header="Format SQL" InputGesture="Ctrl+Shift+F" Command="{Binding FormatSqlCommand}">

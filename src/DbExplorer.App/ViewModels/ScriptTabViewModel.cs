@@ -581,6 +581,7 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
         try { _runCts?.Cancel(); }
         catch (ObjectDisposedException) { /* the run just finished */ }
         CancelWriteCheck();   // a run waiting for its no-WHERE answer does not start
+        CancelParameters();   // nor one waiting for its parameters
         CancelGroup();
     }
 
@@ -626,7 +627,7 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
 
     private async Task RunAsync(IReadOnlyList<ScriptStatement> statements, PlanMode planRequest = PlanMode.None)
     {
-        if (_confirmingWrite || HasWriteCheck) return;
+        if (_confirmingWrite || HasWriteCheck || HasParameterPrompt) return;
         if (IsRunning)
         {
             _status.Info("A script is already running. Stop it first.");
@@ -649,6 +650,8 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
         }
         // The no-WHERE check before the production one: a statement the user did not mean is dropped before that question.
         if (!await ConfirmUnboundedWritesAsync(statements, planRequest)) return;
+        var (parametersCancelled, parameterValues) = await AskParametersAsync(statements, Connection.Kind);
+        if (parametersCancelled) return;
         if (!await ConfirmProductionRunAsync(statements, planRequest)) return;
 
         IsRunning = true;   // set before the first await: the caller sees it at once
@@ -699,7 +702,8 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
             _estimatedRun = planMode == PlanMode.Estimated;
             // An estimated plan runs nothing, so there is nothing to count or time.
             var statistics = StatisticsEnabled && DriverFactory.For(kind).SupportsStatistics && !_estimatedRun;
-            var options = new ScriptOptions(maxRows, session.Config.ReadOnly, kind, statistics, planMode, CaptureMessages: true);
+            var options = new ScriptOptions(maxRows, session.Config.ReadOnly, kind, statistics, planMode, CaptureMessages: true,
+                Parameters: parameterValues);
             var plans = new List<(QueryPlan Plan, PlanStatement Statement)>();
 
             // Everything that touches the database runs on the thread pool: some providers (SQLite) execute

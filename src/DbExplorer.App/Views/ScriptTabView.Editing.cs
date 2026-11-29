@@ -3,6 +3,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AvaloniaEdit.Editing;
 using DbExplorer.App.Settings;
 using DbExplorer.App.ViewModels;
@@ -137,5 +138,41 @@ public partial class ScriptTabView
     {
         if (vm.HasWriteCheck) Dispatcher.UIThread.Post(() => WriteCheckSafe.Focus(), DispatcherPriority.Loaded);
         else Editor.TextArea.Focus();
+    }
+
+    // ---- the parameters band ----
+
+    // The band opens with the first value box focused and its text selected (a remembered value is replaced by typing).
+    private void OnParameterPromptChanged(ScriptTabViewModel vm)
+    {
+        if (vm.HasParameterPrompt) Dispatcher.UIThread.Post(FocusFirstParameter, DispatcherPriority.Loaded);
+        else Editor.TextArea.Focus();
+    }
+
+    private void FocusFirstParameter()
+    {
+        if (ParameterRows.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(b => b.Classes.Contains("paramValue")) is { } box)
+        {
+            box.Focus();
+            box.SelectAll();
+        }
+        else ParameterAccept.Focus();
+    }
+
+    // Enter accepts from anywhere in the band but a button (it presses itself) or an open dropdown; Esc cancels.
+    private void OnParameterBandKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_vm is not { HasParameterPrompt: true } vm) return;
+        var dropDown = e.Source is ComboBox { IsDropDownOpen: true };
+        if (e.Key == Key.Escape && !dropDown)
+        {
+            vm.CancelParameters();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && !dropDown && e.Source is not Button)
+        {
+            vm.AcceptParameters();
+            e.Handled = true;
+        }
     }
 }
