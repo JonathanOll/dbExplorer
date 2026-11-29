@@ -150,9 +150,58 @@ public class SqlCompletionViewTests : IDisposable
     {
         var item = new SqlCompletionData(new CompletionItem("id", "id", CompletionKind.Column, "INTEGER · PK", 0, 0) { Description = "t.id\nINTEGER · not null" });
 
-        var pane = Assert.IsType<StackPanel>(Assert.IsType<Border>(item.Description).Child);
+        var pane = Assert.IsType<StackPanel>(Assert.IsType<Border>(item.DetailPane).Child);
         Assert.Equal(2, pane.Children.Count);
-        Assert.Null(new SqlCompletionData(new CompletionItem("x", "x", CompletionKind.Keyword, null, 0, 0)).Description);
+        Assert.Null(item.Description);   // AvaloniaEdit's row-following tooltip stays unused: the view shows the pane
+        Assert.Null(new SqlCompletionData(new CompletionItem("x", "x", CompletionKind.Keyword, null, 0, 0)).DetailPane);
+    }
+
+    [AvaloniaFact]
+    public async Task TheDetailPane_ShowsBesideTheList_TopAligned()
+    {
+        var (window, view, editor, _) = await Open("SELECT x. FROM t x");
+        editor.CaretOffset = "SELECT x.".Length;
+
+        CtrlSpace(window);
+
+        var detail = view.OpenDetail;
+        Assert.NotNull(detail);
+        var list = view.OpenCompletion!.CompletionList;
+        var listTop = view.PointToClient(TopLevel.GetTopLevel(list)!.PointToScreen(list.TranslatePoint(new Point(), TopLevel.GetTopLevel(list)!)!.Value));
+        Assert.Equal(listTop.Y, detail!.PlacementRect!.Value.Y, 0.5);                             // top-aligned with the list
+        Assert.Equal(listTop.X + list.Bounds.Width + 6, detail.PlacementRect!.Value.X, 0.5);      // right of it
+        Press(window, Key.Escape, PhysicalKey.Escape);
+        Assert.Null(view.OpenDetail);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Typing_KeepsTheCompletionRanking_FuzzyMatchesSurvive()
+    {
+        var (window, view, _, _) = await Open("SELECT * FROM ");
+        CtrlSpace(window);
+
+        Type(window, "bg");   // not a prefix nor a substring of "big": AvaloniaEdit's filter would drop it
+
+        Assert.NotNull(view.OpenCompletion);
+        Assert.Equal("big", Offered(view)[0]);
+        Assert.Same(Shown(view)[0], view.OpenCompletion!.CompletionList.SelectedItem);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Typing_KeepsTheItemTheUserMovedTo()
+    {
+        var (window, view, _, _) = await Open("SELECT * FROM t WHERE ");
+        CtrlSpace(window);
+        Assert.Equal(["id", "name"], Offered(view).Take(2));
+        Press(window, Key.Down, PhysicalKey.ArrowDown);
+
+        Type(window, "a");   // AND, AS... now lead; "name" only contains the letter
+
+        Assert.NotEqual("name", Offered(view)[0]);
+        Assert.Equal("name", ((SqlCompletionData)view.OpenCompletion!.CompletionList.SelectedItem).Item.Label);
+        window.Close();
     }
 
     [AvaloniaFact]

@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
 using DbExplorer.App.Views;
@@ -37,8 +36,7 @@ internal static partial class Scenes
         list.SelectedItem = list.CompletionData[Math.Min(down, list.CompletionData.Count - 1)];
         await Settle();
         if (TopLevel.GetTopLevel(list) is { } listHost) Overlays.Add(listHost);
-        var pane = completion.GetLogicalDescendants().OfType<ContentControl>().FirstOrDefault(c => c.Classes.Contains("ToolTip"));
-        if (pane is not null && TopLevel.GetTopLevel(pane) is { } paneHost && !Overlays.Contains(paneHost)) Overlays.Add(paneHost);
+        if (view.OpenDetail?.Child is { } pane && TopLevel.GetTopLevel(pane) is { } paneHost && !Overlays.Contains(paneHost)) Overlays.Add(paneHost);
         return null;
     }
 }

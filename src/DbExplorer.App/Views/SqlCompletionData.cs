@@ -11,14 +11,10 @@ namespace DbExplorer.App.Views;
 
 /// <summary>
 /// One line of the completion list: a monochrome icon by kind, the label in the code font, a dim detail on the right; the
-/// item's <see cref="CompletionItem.Description"/> fills the detail pane next to the list. A snippet is inserted with its tab stops.
+/// item's <see cref="CompletionItem.Description"/> fills the detail pane next to the list (<see cref="DetailPane"/>). A snippet is inserted with its tab stops.
 /// </summary>
 internal sealed class SqlCompletionData(CompletionItem item) : ICompletionData
 {
-    // A shape Icons.axaml has no equivalent of (Material "code"), parsed on first use.
-    private static readonly Lazy<Geometry> KeywordIcon = new(() => StreamGeometry.Parse(
-        "M9.4 16.6L4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0l4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"));
-
     private Control? _content;
     private Control? _description;
 
@@ -31,7 +27,11 @@ internal sealed class SqlCompletionData(CompletionItem item) : ICompletionData
 
     public object Content => _content ??= BuildContent();
 
-    public object? Description => item.Description is null ? null : _description ??= BuildDescription(item);
+    /// <summary>Null: AvaloniaEdit's own description tooltip follows the selected row; the view shows <see cref="DetailPane"/> in its own popup, top-aligned with the list.</summary>
+    public object? Description => null;
+
+    /// <summary>The detail pane card of this item; null when it has no description.</summary>
+    public Control? DetailPane => item.Description is null ? null : _description ??= BuildDescription(item);
 
     public double Priority => 0;
 
@@ -109,7 +109,7 @@ internal sealed class SqlCompletionData(CompletionItem item) : ICompletionData
             CompletionKind.Join => IconGeometry("IconDiagram"),
             CompletionKind.Expansion => IconGeometry("IconColumn"),
             CompletionKind.Snippet => IconGeometry("IconScript"),
-            _ => KeywordIcon.Value,
+            _ => IconGeometry("IconKeyword"),
         } };
         icon.Classes.Add("cmpIcon");
         icon.Classes.Add(item.Kind.ToString().ToLowerInvariant());
@@ -150,7 +150,6 @@ internal sealed class SqlCompletionData(CompletionItem item) : ICompletionData
             if (code) body.Classes.Add("code");
             panel.Children.Add(body);
         }
-        // Its own card: the popup's ContentControl.ToolTip is styled by AvaloniaEdit's theme, which sits nearer than the app styles.
         var card = new Border { Child = panel };
         card.Classes.Add("cmpDocCard");
         return card;

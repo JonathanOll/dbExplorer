@@ -72,15 +72,15 @@
     <Setter Property="MaxWidth" Value="200" />
   </Style>
 
-  <!-- The detail pane: AvaloniaEdit shows the selected item's Description beside the list; the description brings its own card. -->
+  <!-- The detail pane: a popup of the script view, right of the list and top-aligned with it (ScriptTabView.Completion.cs). -->
   <Style Selector="Border.cmpDocCard">
-    <Setter Property="MaxWidth" Value="380" />
+    <Setter Property="MaxWidth" Value="360" />
     <Setter Property="Background" Value="{DynamicResource DbxSurface}" />
     <Setter Property="BorderBrush" Value="{DynamicResource DbxBorder}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="{DynamicResource DbxCardRadius}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DbxRadiusMd}" />
     <Setter Property="Padding" Value="12,10" />
-    <Setter Property="Margin" Value="4,0,0,0" />
+    <Setter Property="VerticalAlignment" Value="Top" />
   </Style>
   <Style Selector="StackPanel.cmpDoc"><Setter Property="Spacing" Value="6" /></Style>
   <Style Selector="StackPanel.cmpDoc > TextBlock.cmpDocTitle">

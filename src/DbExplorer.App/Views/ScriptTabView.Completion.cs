@@ -1,5 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Threading;
@@ -94,23 +96,128 @@ public partial class ScriptTabView
         // the user never typed: accepting would delete it. Subscribed before the window, to read the range as it was.
         void CloseOnForeignChange(object? sender, DocumentChangeEventArgs e)
         {
-            if (window is not null && (e.Offset < window.StartOffset || e.Offset + e.RemovalLength > window.EndOffset)) window.Close();
+            if (window is null) return;
+            if (e.Offset < window.StartOffset || e.Offset + e.RemovalLength > window.EndOffset) window.Close();
+            // What the user moved to, read before AvaloniaEdit moves the selection to the first item starting with the new text.
+            else if (window.CompletionList is { SelectedItem: SqlCompletionData chosen, CompletionData: { Count: > 0 } data })
+                _movedTo = ReferenceEquals(chosen, data[0]) ? null : chosen.Item;
+        }
+        // Typing or deleting inside the word asks SqlCompletion again (after AvaloniaEdit moved its range): the list keeps its ranking.
+        void RefreshOnChange(object? sender, DocumentChangeEventArgs e)
+        {
+            if (window is not null) Dispatcher.UIThread.Post(() => RefreshCompletion(window), DispatcherPriority.Background);
         }
         document.Changing += CloseOnForeignChange;
+        document.Changed += RefreshOnChange;
         window = new CompletionWindow(Editor.TextArea);
-        var start = items[0].ReplaceStart;
-        // The list narrows on what follows an opening quote; the quote itself is part of the replaced text.
-        // An expansion filters on the whole "*" or "o.*" it replaces.
-        if (start < caret && items[0].Kind != CompletionKind.Expansion && Editor.Document.GetCharAt(start) is '"' or '[' or '`') start++;
-        window.StartOffset = start;
+        // AvaloniaEdit's own filter would re-rank and drop the fuzzy and word-start matches; it only moves the selection now.
+        window.CompletionList.IsFiltering = false;
+        window.StartOffset = StartOf(items, caret);
         foreach (var item in items) window.CompletionList.CompletionData.Add(new SqlCompletionData(item));
+        window.CompletionList.SelectionChanged += (_, _) => ShowDetail(window);
         window.Closed += (_, _) =>
         {
             document.Changing -= CloseOnForeignChange;
+            document.Changed -= RefreshOnChange;
+            HideDetail();
             if (ReferenceEquals(_completion, window)) _completion = null;
         };
         _completion = window;
         window.Show();
         window.CompletionList.SelectedItem = window.CompletionList.CompletionData[0];   // the best match: Enter takes it
+    }
+
+    // Where the list's range starts: after an opening quote (the list narrows on what follows it; the quote is replaced too),
+    // but on the whole "*" or "o.*" of an expansion.
+    private int StartOf(IReadOnlyList<CompletionItem> items, int caret)
+    {
+        var start = items[0].ReplaceStart;
+        if (start < caret && items[0].Kind != CompletionKind.Expansion && Editor.Document.GetCharAt(start) is '"' or '[' or '`') start++;
+        return start;
+    }
+
+    private CompletionItem? _movedTo;
+
+    /// <summary>
+    /// Replaces the items of the open list by a fresh <see cref="SqlCompletion"/> answer for the text typed so far. The selection
+    /// stays on the item the user moved to when it is still offered, else it goes to the best match. Nothing left: the list closes.
+    /// </summary>
+    private void RefreshCompletion(CompletionWindow window)
+    {
+        if (!ReferenceEquals(_completion, window) || _vm is not { } vm) return;
+        var caret = Editor.CaretOffset;
+        if (caret < window.StartOffset) return;   // AvaloniaEdit closes it
+        var items = SqlCompletion.Complete(Editor.Text, caret, vm.CompletionSchema, vm.Connection.Kind, snippets: true);
+        if (items.Count == 0 || StartOf(items, caret) != window.StartOffset)
+        {
+            window.Close();
+            return;
+        }
+
+        var list = window.CompletionList;
+        var data = list.CompletionData;
+        var kept = _movedTo;
+        _movedTo = null;
+        data.Clear();
+        SqlCompletionData? select = null;
+        foreach (var item in items)
+        {
+            var d = new SqlCompletionData(item);
+            if (kept is not null && select is null && item.Kind == kept.Kind && item.Text == kept.Text) select = d;
+            data.Add(d);
+        }
+        list.SelectedItem = select ?? data[0];
+        list.ScrollIntoView(list.SelectedItem);
+    }
+
+    // ---- detail pane: a popup of this view, right of the list and top-aligned with it ----
+
+    private Popup? _detail;
+
+    /// <summary>The detail pane while it shows the selected item's description; null otherwise.</summary>
+    internal Popup? OpenDetail => _detail is { IsOpen: true } ? _detail : null;
+
+    private void ShowDetail(CompletionWindow window)
+    {
+        if (window.CompletionList.SelectedItem is not SqlCompletionData { DetailPane: { } pane })
+        {
+            HideDetail();
+            return;
+        }
+        if (_detail is null)
+        {
+            _detail = new Popup
+            {
+                Placement = PlacementMode.AnchorAndGravity,
+                PlacementAnchor = PopupAnchor.TopLeft,
+                PlacementGravity = PopupGravity.BottomRight,
+                PlacementTarget = this,
+                IsLightDismissEnabled = false,
+                Focusable = false,
+            };
+            LogicalChildren.Add(_detail);
+        }
+        _detail.Child = pane;
+        // The list is a popup of its own: placed after it is laid out, from its screen position (a placement target in another
+        // top level is not resolved by the positioner).
+        Dispatcher.UIThread.Post(() => PlaceDetail(window), DispatcherPriority.Background);
+    }
+
+    private void PlaceDetail(CompletionWindow window)
+    {
+        if (_detail is null || !ReferenceEquals(_completion, window) || _detail.Child is null) return;
+        var list = window.CompletionList;
+        if (TopLevel.GetTopLevel(list) is not { } host || list.Bounds.Width <= 0) return;
+        var origin = this.PointToClient(host.PointToScreen(list.TranslatePoint(new Point(), host) ?? new Point()));
+        _detail.PlacementRect = new Rect(origin.X + list.Bounds.Width + 6, origin.Y, 1, 1);
+        _detail.IsOpen = false;   // a popup takes a new placement when it opens
+        _detail.IsOpen = true;
+    }
+
+    private void HideDetail()
+    {
+        if (_detail is null) return;
+        _detail.IsOpen = false;
+        _detail.Child = null;
     }
 }
