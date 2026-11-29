@@ -291,7 +291,8 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
         {
             if ((_session ?? _hooks.FindSession?.Invoke(Connection.Id)) is not { } session) return null;
             SchemaLoader.EnsureLoaded(session);   // a session without a schema gets one in the background, for the next keystroke
-            return new TableListSchema(session.Schema, _hooks.Usage?.For(session.Config.Id));
+            SchemaLoader.EnsureRoutines(session);   // so do its routines (read again after a schema reload)
+            return new TableListSchema(session.Schema, _hooks.Usage?.For(session.Config.Id), session.Routines);
         }
     }
 

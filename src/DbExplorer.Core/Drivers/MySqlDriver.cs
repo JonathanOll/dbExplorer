@@ -84,20 +84,24 @@ public sealed partial class MySqlDriver(ISecretProtector? secrets = null) : IDbD
         return builder;
     }
 
+    // MariaDB reports system-versioned tables with their own type; sequences are not tables.
+    internal const string TablesQuery =
+        "SELECT TABLE_NAME, TABLE_TYPE, TABLE_COMMENT FROM information_schema.TABLES " +
+        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE IN ('BASE TABLE', 'VIEW', 'SYSTEM VERSIONED') ORDER BY TABLE_NAME";
+
+    internal const string ColumnsQuery =
+        "SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, DATA_TYPE, IS_NULLABLE, ORDINAL_POSITION, COLUMN_COMMENT " +
+        "FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION";
+
     /// <summary>Loads the whole schema of the connected database in four bulk queries (no per-table queries).</summary>
     public async Task<IReadOnlyList<TableInfo>> LoadSchemaAsync(DbConnection c, CancellationToken ct)
     {
-        // MariaDB reports system-versioned tables with their own type; sequences are not tables.
-        var relations = await DriverQueries.ReadAsync(c,
-            "SELECT TABLE_NAME, TABLE_TYPE FROM information_schema.TABLES " +
-            "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE IN ('BASE TABLE', 'VIEW', 'SYSTEM VERSIONED') ORDER BY TABLE_NAME",
-            r => (Name: Text(r, 0)!, IsView: Text(r, 1) == "VIEW"), ct);
+        var relations = await DriverQueries.ReadAsync(c, TablesQuery,
+            r => (Name: Text(r, 0)!, IsView: Text(r, 1) == "VIEW", Comment: Text(r, 2)), ct);
 
-        var columns = await DriverQueries.ReadAsync(c,
-            "SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, DATA_TYPE, IS_NULLABLE, ORDINAL_POSITION " +
-            "FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION",
+        var columns = await DriverQueries.ReadAsync(c, ColumnsQuery,
             r => (Table: Text(r, 0)!, Name: Text(r, 1)!, Type: Text(r, 2)!, Base: Text(r, 3)!,
-                Nullable: Text(r, 4) == "YES", Ordinal: Convert.ToInt32(r.GetValue(5)) - 1), ct);
+                Nullable: Text(r, 4) == "YES", Ordinal: Convert.ToInt32(r.GetValue(5)) - 1, Comment: Text(r, 6)), ct);
 
         // The referenced database is reported only when it is another one (cross-database foreign key).
         var fkRows = await DriverQueries.ReadAsync(c,
@@ -119,7 +123,8 @@ public sealed partial class MySqlDriver(ISecretProtector? secrets = null) : IDbD
         var primary = indexRows.Where(i => i.Name == "PRIMARY" && i.Column is not null)
             .Select(i => (i.Table, i.Column!)).ToHashSet();
         var columnsByTable = columns.ToLookup(x => x.Table, x => new ColumnInfo(
-            x.Name, x.Type, MapClrType(x.Base, x.Type), x.Nullable, primary.Contains((x.Table, x.Name)), x.Ordinal), StringComparer.Ordinal);
+            x.Name, x.Type, MapClrType(x.Base, x.Type), x.Nullable, primary.Contains((x.Table, x.Name)), x.Ordinal,
+            NoComment(x.Comment)), StringComparer.Ordinal);
 
         var foreignKeysByTable = fkRows
             .GroupBy(x => (x.Table, x.Name))
@@ -137,9 +142,13 @@ public sealed partial class MySqlDriver(ISecretProtector? secrets = null) : IDbD
         return relations
             .Select(rel => new TableInfo(
                 new TableRef(null, rel.Name), rel.IsView, columnsByTable[rel.Name].ToList(),
-                foreignKeysByTable[rel.Name].ToList(), indexesByTable[rel.Name].ToList()))
+                foreignKeysByTable[rel.Name].ToList(), indexesByTable[rel.Name].ToList(),
+                rel.IsView ? null : NoComment(rel.Comment)))
             .ToList();
     }
+
+    // The server reports "no comment" as an empty text (and every view's TABLE_COMMENT as 'VIEW').
+    private static string? NoComment(string? comment) => string.IsNullOrEmpty(comment) ? null : comment;
 
     // Some servers and collations hand information_schema text back as bytes.
     private static string? Text(DbDataReader r, int i) => r.IsDBNull(i)

@@ -15,12 +15,17 @@ public sealed partial class PostgresDriver
 
     public bool HasRoutines => true;
 
+    // The declared arguments (with their defaults) and the result feed the signatures of the completion; a procedure has no result.
+    internal const string RoutinesQuery =
+        "SELECT n.nspname, p.proname, p.prokind = 'p', pg_get_function_identity_arguments(p.oid), p.oid::bigint, " +
+        "pg_get_function_arguments(p.oid), CASE WHEN p.prokind = 'p' THEN NULL ELSE pg_get_function_result(p.oid) END " +
+        $"FROM {UserRoutines} ORDER BY 1, 2, 4";
+
     public async Task<IReadOnlyList<RoutineInfo>> LoadRoutinesAsync(DbConnection c, CancellationToken ct) =>
-        await DriverQueries.ReadAsync(c,
-            "SELECT n.nspname, p.proname, p.prokind = 'p', pg_get_function_identity_arguments(p.oid), p.oid::bigint " +
-            $"FROM {UserRoutines} ORDER BY 1, 2, 4",
+        await DriverQueries.ReadAsync(c, RoutinesQuery,
             r => new RoutineInfo(new TableRef(r.GetString(0), r.GetString(1)),
-                r.GetBoolean(2) ? RoutineKind.Procedure : RoutineKind.Function, r.GetString(3), r.GetInt64(4)), ct);
+                r.GetBoolean(2) ? RoutineKind.Procedure : RoutineKind.Function, r.GetString(3), r.GetInt64(4),
+                r.IsDBNull(5) ? null : r.GetString(5), r.IsDBNull(6) ? null : r.GetString(6)), ct);
 
     public async Task<string> LoadViewDefinitionAsync(DbConnection c, TableRef view, CancellationToken ct)
     {

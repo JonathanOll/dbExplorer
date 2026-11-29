@@ -81,42 +81,51 @@ public sealed partial class PostgresDriver(ISecretProtector? secrets = null) : I
         return builder;
     }
 
+    // relkind: r table, p partitioned table, f foreign table, v view, m materialized view. The comment (COMMENT ON) comes
+    // from one join on pg_description: objsubid 0 is the relation itself, a column's attnum is that column.
+    internal const string RelationsQuery = $"""
+        SELECT n.nspname, c.relname, c.relkind IN ('v', 'm'), d.description
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        LEFT JOIN pg_description d ON d.objoid = c.oid AND d.classoid = 'pg_catalog.pg_class'::regclass AND d.objsubid = 0
+        WHERE c.relkind IN ('r', 'p', 'f', 'v', 'm') AND {UserSchemaFilter}
+        ORDER BY n.nspname, c.relname
+        """;
+
+    internal const string ColumnsQuery = $"""
+        SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod),
+               COALESCE(bt.typname, t.typname), NOT a.attnotnull,
+               EXISTS (SELECT 1 FROM pg_index i
+                       CROSS JOIN LATERAL generate_series(0, i.indnkeyatts - 1) AS k(pos)
+                       WHERE i.indrelid = c.oid AND i.indisprimary AND i.indkey[k.pos] = a.attnum),
+               row_number() OVER (PARTITION BY a.attrelid ORDER BY a.attnum) - 1,
+               d.description
+        FROM pg_attribute a
+        JOIN pg_class c ON c.oid = a.attrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        JOIN pg_type t ON t.oid = a.atttypid
+        LEFT JOIN pg_type bt ON bt.oid = t.typbasetype AND t.typtype = 'd'
+        LEFT JOIN pg_description d ON d.objoid = c.oid AND d.classoid = 'pg_catalog.pg_class'::regclass AND d.objsubid = a.attnum
+        WHERE c.relkind IN ('r', 'p', 'f', 'v', 'm') AND a.attnum > 0 AND NOT a.attisdropped
+          AND {UserSchemaFilter}
+        ORDER BY n.nspname, c.relname, a.attnum
+        """;
+
     /// <summary>Loads the whole schema of the connected database in four bulk queries (no per-table queries).</summary>
     public async Task<IReadOnlyList<TableInfo>> LoadSchemaAsync(DbConnection c, CancellationToken ct)
     {
         if (c.State != System.Data.ConnectionState.Open) await c.OpenAsync(ct);
 
-        // relkind: r table, p partitioned table, f foreign table, v view, m materialized view.
-        var relations = await QueryAsync(c, $"""
-            SELECT n.nspname, c.relname, c.relkind IN ('v', 'm')
-            FROM pg_class c
-            JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE c.relkind IN ('r', 'p', 'f', 'v', 'm') AND {UserSchemaFilter}
-            ORDER BY n.nspname, c.relname
-            """,
-            r => (Ref: new TableRef(r.GetString(0), r.GetString(1)), IsView: r.GetBoolean(2)), ct);
+        var relations = await QueryAsync(c, RelationsQuery,
+            r => (Ref: new TableRef(r.GetString(0), r.GetString(1)), IsView: r.GetBoolean(2), Comment: r.IsDBNull(3) ? null : r.GetString(3)), ct);
 
-        var columns = await QueryAsync(c, $"""
-            SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod),
-                   COALESCE(bt.typname, t.typname), NOT a.attnotnull,
-                   EXISTS (SELECT 1 FROM pg_index i
-                           CROSS JOIN LATERAL generate_series(0, i.indnkeyatts - 1) AS k(pos)
-                           WHERE i.indrelid = c.oid AND i.indisprimary AND i.indkey[k.pos] = a.attnum),
-                   row_number() OVER (PARTITION BY a.attrelid ORDER BY a.attnum) - 1
-            FROM pg_attribute a
-            JOIN pg_class c ON c.oid = a.attrelid
-            JOIN pg_namespace n ON n.oid = c.relnamespace
-            JOIN pg_type t ON t.oid = a.atttypid
-            LEFT JOIN pg_type bt ON bt.oid = t.typbasetype AND t.typtype = 'd'
-            WHERE c.relkind IN ('r', 'p', 'f', 'v', 'm') AND a.attnum > 0 AND NOT a.attisdropped
-              AND {UserSchemaFilter}
-            ORDER BY n.nspname, c.relname, a.attnum
-            """,
+        var columns = await QueryAsync(c, ColumnsQuery,
             r => (
                 Table: new TableRef(r.GetString(0), r.GetString(1)),
                 Column: new ColumnInfo(
                     r.GetString(2), r.GetString(3), MapClrType(r.GetString(4)),
-                    Nullable: r.GetBoolean(5), IsPrimaryKey: r.GetBoolean(6), (int)r.GetInt64(7))), ct);
+                    Nullable: r.GetBoolean(5), IsPrimaryKey: r.GetBoolean(6), (int)r.GetInt64(7),
+                    r.IsDBNull(8) ? null : r.GetString(8))), ct);
 
         // One row per (constraint, column pair); ordinality keeps multi-column keys in declaration order.
         // conparentid = 0 keeps only user-declared constraints: PG 11+ clones a FK into extra pg_constraint rows
@@ -185,7 +194,8 @@ public sealed partial class PostgresDriver(ISecretProtector? secrets = null) : I
                 rel.IsView,
                 columnsByTable[rel.Ref].ToList(),
                 foreignKeysByTable[rel.Ref].ToList(),
-                indexesByTable[rel.Ref].ToList()))
+                indexesByTable[rel.Ref].ToList(),
+                rel.Comment))
             .ToList();
     }
 

@@ -12,6 +12,7 @@ public static partial class SqlCompletion
         sb.Append(table.Ref).Append('.').Append(c.Name).Append('\n');
         if (c.DataType.Length > 0) sb.Append(c.DataType).Append(" · ");
         sb.Append(c.Nullable ? "nullable" : "not null");
+        if (c.Comment is { Length: > 0 } comment) sb.Append('\n').Append(comment);
         if (c.IsPrimaryKey) sb.Append("\nprimary key");
         foreach (var fk in table.ForeignKeys)
         {
@@ -33,6 +34,7 @@ public static partial class SqlCompletion
         var sb = new StringBuilder();
         sb.Append(t.Ref).Append('\n');
         sb.Append(what ?? (t.IsView ? "view" : "table")).Append(" · ").Append(t.Columns.Count == 1 ? "1 column" : $"{t.Columns.Count} columns");
+        if (t.Comment is { Length: > 0 } comment) sb.Append('\n').Append(comment);
         if (t.Columns.Count > 0)
         {
             sb.Append('\n').Append(string.Join(", ", t.Columns.Take(8).Select(c => c.Name)));

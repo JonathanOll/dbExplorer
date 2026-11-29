@@ -26,19 +26,26 @@ public sealed record CompletionItem(
     public string? Description { get; init; }
 }
 
-/// <summary>The tables and views the completion may offer: what is already loaded, never fetched while typing.</summary>
+/// <summary>The tables, views and routines the completion may offer: what is already loaded, never fetched while typing.</summary>
 public interface ICompletionSchema
 {
     IReadOnlyList<TableInfo> Tables { get; }
+
+    /// <summary>The user's procedures and functions once loaded; empty before (and on engines without routines).</summary>
+    IReadOnlyList<RoutineInfo> Routines => [];
 
     /// <summary>How often the table was used lately on this connection (query history): frequent tables lead the list.</summary>
     int UsageOf(TableRef table) => 0;
 }
 
 /// <param name="usage">Recent use count per table name (case-insensitive keys), from <see cref="TableUsage"/>.</param>
-public sealed class TableListSchema(IReadOnlyList<TableInfo> tables, IReadOnlyDictionary<string, int>? usage = null) : ICompletionSchema
+public sealed class TableListSchema(
+    IReadOnlyList<TableInfo> tables, IReadOnlyDictionary<string, int>? usage = null, IReadOnlyList<RoutineInfo>? routines = null)
+    : ICompletionSchema
 {
     public IReadOnlyList<TableInfo> Tables { get; } = tables;
+
+    public IReadOnlyList<RoutineInfo> Routines { get; } = routines ?? [];
 
     public int UsageOf(TableRef table) => usage?.GetValueOrDefault(table.Name) ?? 0;
 }
@@ -47,7 +54,8 @@ public sealed class TableListSchema(IReadOnlyList<TableInfo> tables, IReadOnlyDi
 /// SQL autocomplete as a pure function of the script text, the caret, the loaded schema and the dialect. Only the statement
 /// under the caret is analysed (the splitting rules of Ctrl+Enter). Nothing is offered inside a string literal or a comment.
 /// Knows the columns of CTEs and derived tables that have an explicit select list, proposes joins and ON conditions from the
-/// foreign keys, expands a <c>*</c>. Limits: no user functions, a sub-query sees the tables of the whole statement.
+/// foreign keys, expands a <c>*</c>, offers the user's functions in expressions and procedures after EXEC / CALL.
+/// Limit: a sub-query sees the tables of the whole statement.
 /// </summary>
 public static partial class SqlCompletion
 {
@@ -171,6 +179,7 @@ public static partial class SqlCompletion
         }
 
         var tables = schema?.Tables ?? [];
+        var routines = schema?.Routines ?? [];
         var src = new Sources(tables, kind, DerivedSources(stmtTokens, all, tables, kind));
         var uses = TableUses(stmtTokens, all);
         // Everything above counts from the start of the statement; the items speak of the whole script.
@@ -201,7 +210,15 @@ public static partial class SqlCompletion
         {
             var qualifiers = Qualifiers(ctx, before);
             if (qualifiers.Count == 0) return [];
+            // EXEC sales.|: the procedures of that schema.
+            var head = ctx.Count - 2 * qualifiers.Count - 1;
+            if (qualifiers.Count == 1 && head >= 0 && IsProcedureCall(ctx[head], Word, kind))
+            {
+                AddProcedures(cands, routines, kind, quoted, qualifiers[0]);
+                return Rank(cands, prefix, scriptStart, length, max, objectsFirst: false);
+            }
             Qualified(cands, qualifiers, clause == Clause.Object, src, uses, quoted);
+            if (qualifiers.Count == 1 && clause != Clause.Object) AddFunctions(cands, routines, kind, quoted, 0, qualifiers[0]);
             return Rank(cands, prefix, scriptStart, length, max, objectsFirst: false);
         }
 
@@ -213,6 +230,12 @@ public static partial class SqlCompletion
         }
 
         var previous = ctx[^1];
+        if (IsProcedureCall(previous, Word, kind))
+        {
+            AddProcedures(cands, routines, kind, quoted, null);
+            foreach (var k in SqlCompletionVocabulary.Keywords(kind)) cands.Add(Keyword(k, 2));
+            return Rank(cands, prefix, scriptStart, length, max, objectsFirst: true);
+        }
         var expectsName = (previous.Kind == SqlTokenKind.Word && ObjectWords.Contains(Word(previous)))
                           || (IsChar(previous, ',') && clause == Clause.Object);
         if (clause == Clause.Object && expectsName)
@@ -229,11 +252,13 @@ public static partial class SqlCompletion
         {
             if (IsWord(previous, "ON")) OnConditions(cands, src, uses, previous.Start);
             AddColumns(cands, src, uses, quoted);
+            AddFunctions(cands, routines, kind, quoted, 2, null);
             foreach (var f in SqlCompletionVocabulary.Functions(kind)) cands.Add(Function(f, 2, kind));
             if (snippets) AddSnippets(cands, kind, SnippetPlace.Expression, 4);
         }
         else if (clause == Clause.Other)
         {
+            AddFunctions(cands, routines, kind, quoted, 1, null);
             foreach (var f in SqlCompletionVocabulary.Functions(kind)) cands.Add(Function(f, 1, kind));
             if (snippets) AddSnippets(cands, kind, SnippetPlace.Expression, 4);
         }
@@ -253,7 +278,7 @@ public static partial class SqlCompletion
 
     // ---- the statement under the caret ----
 
-    private static (int Start, int End) StatementRange(string text, int caret, DbKind kind)
+    internal static (int Start, int End) StatementRange(string text, int caret, DbKind kind)
     {
         ScriptStatement? current = null;
         foreach (var s in ScriptSplitter.SplitAtBlankLines(text, kind))

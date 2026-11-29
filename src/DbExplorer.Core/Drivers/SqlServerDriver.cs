@@ -113,24 +113,37 @@ public sealed partial class SqlServerDriver : IDbDriver
         return builder;
     }
 
+    // Comments are the MS_Description extended property (what SSMS writes): class 1 is an object or a column, minor_id 0 the
+    // object itself, else the column_id. The value is a sql_variant: cast to text.
+    internal const string ObjectsQuery =
+        $"SELECT s.name, o.name, o.is_view, CAST(ep.value AS nvarchar(4000)) FROM {UserObjects} o " +
+        "JOIN sys.schemas s ON s.schema_id = o.schema_id " +
+        "LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = o.object_id AND ep.minor_id = 0 " +
+        "AND ep.name = 'MS_Description' " +
+        "ORDER BY s.name, o.name";
+
+    internal const string ColumnsQuery =
+        "SELECT s.name, o.name, c.name, t.name, COALESCE(bt.name, t.name), c.max_length, c.precision, c.scale, c.is_nullable, " +
+        "CAST(ep.value AS nvarchar(4000)) " +
+        $"FROM {UserObjects} o " +
+        "JOIN sys.schemas s ON s.schema_id = o.schema_id " +
+        "JOIN sys.columns c ON c.object_id = o.object_id " +
+        "JOIN sys.types t ON t.user_type_id = c.user_type_id " +
+        // For alias types (e.g. sysname) t.system_type_id points at the underlying system type.
+        "LEFT JOIN sys.types bt ON bt.user_type_id = t.system_type_id " +
+        "LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = o.object_id AND ep.minor_id = c.column_id " +
+        "AND ep.name = 'MS_Description' " +
+        "ORDER BY s.name, o.name, c.column_id";
+
     public async Task<IReadOnlyList<TableInfo>> LoadSchemaAsync(DbConnection c, CancellationToken ct)
     {
         if (c.State != System.Data.ConnectionState.Open) await c.OpenAsync(ct);
 
-        var objects = await QueryAsync(c,
-            $"SELECT s.name, o.name, o.is_view FROM {UserObjects} o " +
-            "JOIN sys.schemas s ON s.schema_id = o.schema_id ORDER BY s.name, o.name",
-            r => (Ref: new TableRef(r.GetString(0), r.GetString(1)), IsView: r.GetBoolean(2)), ct);
+        var objects = await QueryAsync(c, ObjectsQuery,
+            r => (Ref: new TableRef(r.GetString(0), r.GetString(1)), IsView: r.GetBoolean(2),
+                Comment: r.IsDBNull(3) ? null : r.GetString(3)), ct);
 
-        var columnRows = await QueryAsync(c,
-            $"SELECT s.name, o.name, c.name, t.name, COALESCE(bt.name, t.name), c.max_length, c.precision, c.scale, c.is_nullable " +
-            $"FROM {UserObjects} o " +
-            "JOIN sys.schemas s ON s.schema_id = o.schema_id " +
-            "JOIN sys.columns c ON c.object_id = o.object_id " +
-            "JOIN sys.types t ON t.user_type_id = c.user_type_id " +
-            // For alias types (e.g. sysname) t.system_type_id points at the underlying system type.
-            "LEFT JOIN sys.types bt ON bt.user_type_id = t.system_type_id " +
-            "ORDER BY s.name, o.name, c.column_id",
+        var columnRows = await QueryAsync(c, ColumnsQuery,
             r => (Table: new TableRef(r.GetString(0), r.GetString(1)),
                 Name: r.GetString(2),
                 TypeName: r.GetString(3),
@@ -138,7 +151,8 @@ public sealed partial class SqlServerDriver : IDbDriver
                 MaxLength: (int)r.GetInt16(5),
                 Precision: (int)r.GetByte(6),
                 Scale: (int)r.GetByte(7),
-                Nullable: r.GetBoolean(8)), ct);
+                Nullable: r.GetBoolean(8),
+                Comment: r.IsDBNull(9) ? null : r.GetString(9)), ct);
 
         var indexRows = await QueryAsync(c,
             "SELECT s.name, o.name, i.index_id, i.name, i.is_unique, i.is_primary_key, c.name " +
@@ -188,7 +202,8 @@ public sealed partial class SqlServerDriver : IDbDriver
                 MapClrType(x.BaseTypeName),
                 x.Nullable,
                 primaryKeyColumns.TryGetValue(g.Key, out var pk) && pk.Contains(x.Name),
-                ordinal)).ToList());
+                ordinal,
+                x.Comment)).ToList());
 
         // The primary-key index is already reported on the columns, so only secondary indexes are listed.
         var indexesByTable = indexRows
@@ -217,7 +232,8 @@ public sealed partial class SqlServerDriver : IDbDriver
             o.IsView,
             columnsByTable.GetValueOrDefault(o.Ref) ?? Array.Empty<ColumnInfo>(),
             foreignKeysByTable.GetValueOrDefault(o.Ref) ?? Array.Empty<ForeignKeyInfo>(),
-            indexesByTable.GetValueOrDefault(o.Ref) ?? Array.Empty<IndexInfo>())).ToList();
+            indexesByTable.GetValueOrDefault(o.Ref) ?? Array.Empty<IndexInfo>(),
+            o.Comment)).ToList();
     }
 
     /// <summary>

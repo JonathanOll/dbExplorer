@@ -7,12 +7,29 @@ public sealed partial class MySqlDriver
 {
     public bool HasRoutines => true;
 
-    public async Task<IReadOnlyList<RoutineInfo>> LoadRoutinesAsync(DbConnection c, CancellationToken ct) =>
-        await DriverQueries.ReadAsync(c,
-            "SELECT ROUTINE_NAME, ROUTINE_TYPE FROM information_schema.ROUTINES " +
-            "WHERE ROUTINE_SCHEMA = DATABASE() AND ROUTINE_TYPE IN ('PROCEDURE', 'FUNCTION') ORDER BY ROUTINE_NAME, ROUTINE_TYPE",
-            r => new RoutineInfo(new TableRef(null, Text(r, 0)!),
-                Text(r, 1) == "PROCEDURE" ? RoutineKind.Procedure : RoutineKind.Function), ct);
+    internal const string RoutinesQuery =
+        "SELECT ROUTINE_NAME, ROUTINE_TYPE, DTD_IDENTIFIER FROM information_schema.ROUTINES " +
+        "WHERE ROUTINE_SCHEMA = DATABASE() AND ROUTINE_TYPE IN ('PROCEDURE', 'FUNCTION') ORDER BY ROUTINE_NAME, ROUTINE_TYPE";
+
+    // Every parameter in one query; ORDINAL_POSITION 0 is a function's return value (already read from ROUTINES).
+    internal const string RoutineParametersQuery =
+        "SELECT SPECIFIC_NAME, ROUTINE_TYPE, PARAMETER_MODE, PARAMETER_NAME, DTD_IDENTIFIER FROM information_schema.PARAMETERS " +
+        "WHERE SPECIFIC_SCHEMA = DATABASE() AND ORDINAL_POSITION > 0 ORDER BY SPECIFIC_NAME, ROUTINE_TYPE, ORDINAL_POSITION";
+
+    public async Task<IReadOnlyList<RoutineInfo>> LoadRoutinesAsync(DbConnection c, CancellationToken ct)
+    {
+        var routines = await DriverQueries.ReadAsync(c, RoutinesQuery,
+            r => (Name: Text(r, 0)!, Procedure: Text(r, 1) == "PROCEDURE", Returns: Text(r, 2)), ct);
+        var parameters = await DriverQueries.ReadAsync(c, RoutineParametersQuery,
+            r => (Routine: Text(r, 0)!, Procedure: Text(r, 1) == "PROCEDURE", Mode: Text(r, 2), Name: Text(r, 3), Type: Text(r, 4)), ct);
+        var byRoutine = parameters.ToLookup(p => (p.Routine, p.Procedure));
+        return routines.Select(x => new RoutineInfo(new TableRef(null, x.Name),
+            x.Procedure ? RoutineKind.Procedure : RoutineKind.Function,
+            // A function's parameters are all IN: the mode is shown for procedures only.
+            Parameters: string.Join(", ", byRoutine[(x.Name, x.Procedure)].Select(p =>
+                (x.Procedure && p.Mode is { } mode ? mode + " " : "") + p.Name + " " + p.Type)),
+            ReturnType: x.Procedure ? null : x.Returns)).ToList();
+    }
 
     public Task<string> LoadViewDefinitionAsync(DbConnection c, TableRef view, CancellationToken ct) =>
         ShowCreateAsync(c, "VIEW", view, "Create View", ct);
