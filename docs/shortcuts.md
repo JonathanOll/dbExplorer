@@ -41,6 +41,16 @@ Every shortcut of the app. The same list is in the app (`F1`, and Settings > Sho
 | `Ctrl+Shift+F` | script tab | Format the selection, or the whole script when nothing is selected (see [SQL formatting](scripts.md#sql-formatting)) |
 | `Ctrl+K, Ctrl+D` | script tab | Same as `Ctrl+Shift+F` |
 | `Ctrl+K, Ctrl+C` / `Ctrl+K, Ctrl+U` | script tab | Comment / uncomment the selected lines (after `Ctrl+K`, a key that completes no chord is ignored) |
+| `Ctrl+/` | script tab | Comment or uncomment the selected lines (`-- `) |
+| `Shift+Alt+A` | script tab | Put `/* */` around the selection (or the current line), or take it off |
+| `Alt+Up` / `Alt+Down` | script tab | Move the selected lines up / down one line |
+| `Shift+Alt+Down` / `Shift+Alt+Up` | script tab | Duplicate the selected lines below / above |
+| `Ctrl+D` | script tab | Delete the selected lines |
+| `Ctrl+F3` / `Ctrl+Shift+F3` | script tab | Select the word at the cursor, then the next / previous place the selected text appears (ignores case, wraps around) |
+| `Tab` / `Shift+Tab` | script tab, lines selected | Indent / outdent the selected lines |
+| `Ctrl+=` / `Ctrl+-` / `Ctrl+0`, `Ctrl+wheel` | script editor | Larger / smaller / default editor font (10 to 24 px; the same setting as Settings > Editor > Font size). `Ctrl++` and the numpad `+` / `-` work too |
+| right-click | script editor | Editor menu: run, run all, explain plan, format, comment, cut / copy / paste, select all |
+| `Esc` / `Enter` | script tab, "no WHERE" band | Do not run the UPDATE / DELETE without WHERE (the focused, safe choice) |
 | `Ctrl+Shift+Enter` | script tab on a connection in a group | Run the statement under the cursor / the selection on **every database of the group** (read-only, see [Linked database groups](groups.md)); in a script tab that is not in a group the status bar only says so (no ordinary run) |
 | `Ctrl+Shift+F5` | script tab on a connection in a group | Run the whole script on every database of the group (read-only) |
 | `Ctrl+S` | script tab / table tab | Save the script (the first time: name and library folder) / review the SQL and apply staged edits |

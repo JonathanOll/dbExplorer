@@ -24,6 +24,9 @@
       <Setter Property="Background" Value="{DynamicResource DbxAccentSoft}" />
       <Setter Property="BorderBrush" Value="{DynamicResource DbxAccent}" />
     </Style>
+    <!-- Avalonia prints the "/" key as "OemQuestion" and Enter as "Return": the menu says what the key cap says -->
+    <Style Selector="MenuItem#MenuLineComment /template/ TextBlock#PART_InputGestureText"><Setter Property="Text" Value="Ctrl+/" /></Style>
+    <Style Selector="MenuItem#MenuRun /template/ TextBlock#PART_InputGestureText"><Setter Property="Text" Value="Ctrl+Enter" /></Style>
     <Style Selector="ToggleButton.tooltoggle:checked /template/ PathIcon#Ico"><Setter Property="Foreground" Value="{DynamicResource DbxAccent}" /></Style>
     <!-- the error card of a failed statement: a raised card edged in red, the failing lines in a code well -->
     <Style Selector="Border.errorcard">
@@ -478,6 +481,26 @@
       </Grid>
     </Border>
 
+    <!-- Before a run: an UPDATE / DELETE without WHERE. "Don't run" is the primary and focused choice (Enter, Esc). -->
+    <Border x:Name="WriteCheckBand" DockPanel.Dock="Top" Classes="banner warn" IsVisible="{Binding HasWriteCheck}">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <PathIcon Classes="bi" Data="{StaticResource IconWarning}" Margin="0,1,10,0" VerticalAlignment="Top" />
+        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+          <TextBlock Text="{Binding WriteCheckText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock Classes="dim" Text="{Binding WriteCheckDetail}" TextTrimming="CharacterEllipsis"
+                     FontFamily="{DynamicResource DbxMonoFont}" FontSize="{DynamicResource DbxMonoFontSize}" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="12,0,0,0" VerticalAlignment="Center">
+          <Button Classes="ghost" Padding="10,0" Content="Run, don't ask again here" Command="{Binding RunWriteAndStopAskingCommand}"
+                  ToolTip.Tip="Run now, and stop asking about statements without WHERE in this tab" />
+          <Button Padding="10,0" Content="Run anyway" Command="{Binding RunWriteAnywayCommand}"
+                  ToolTip.Tip="Run the statements as they are: every row of the table is changed" />
+          <Button x:Name="WriteCheckSafe" Classes="accent" Padding="12,0" Content="Don't run" Command="{Binding CancelWriteCheckCommand}"
+                  ToolTip.Tip="Run nothing, and go back to the editor (Esc)" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
     <!-- The question to Claude and its answer, beside the editor and the results -->
     <ContentControl DockPanel.Dock="Right" Width="400" Content="{Binding ClaudePanel}"
                     IsVisible="{Binding ClaudePanel, Converter={x:Static ObjectConverters.IsNotNull}}" />
@@ -488,7 +511,7 @@
         <RowDefinition Height="6" />
         <RowDefinition Height="6*" MinHeight="120" />
       </Grid.RowDefinitions>
-      <!-- No key hint over the editor: the results' empty state already lists the run keys -->
+      <!-- The run keys are in the results' empty state; the editor's own hint, while it is empty, says what else there is -->
       <Border Grid.Row="0" Background="{DynamicResource DbxContentBg}">
         <Grid>
           <ae:TextEditor x:Name="Editor" ShowLineNumbers="True" WordWrap="False"
@@ -496,7 +519,51 @@
                          Background="{DynamicResource DbxContentBg}" Foreground="{DynamicResource DbxText}"
                          Padding="6,8,12,8"
                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-                         AutomationProperties.Name="SQL editor" />
+                         AutomationProperties.Name="SQL editor">
+            <ae:TextEditor.ContextMenu>
+              <ContextMenu x:Name="EditorMenu" Opening="OnEditorMenuOpening" Closed="OnEditorMenuClosed">
+                <MenuItem x:Name="MenuRun" Header="Run statement" InputGesture="Ctrl+Enter" Command="{Binding RunStatementCommand}"
+                          IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding RunDisabledReason}">
+                  <MenuItem.Icon><PathIcon Data="{StaticResource IconPlay}" Foreground="{DynamicResource DbxRun}" /></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Run all" InputGesture="F5" Command="{Binding RunScriptCommand}"
+                          IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding RunDisabledReason}">
+                  <MenuItem.Icon><PathIcon Data="{StaticResource IconPlayAll}" /></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem x:Name="MenuPlan" Header="Explain plan" InputGesture="Ctrl+L" Command="{Binding ShowEstimatedPlanCommand}"
+                          IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding RunDisabledReason}">
+                  <MenuItem.Icon><PathIcon Data="{StaticResource IconSchema}" /></MenuItem.Icon>
+                </MenuItem>
+                <Separator />
+                <MenuItem Header="Format SQL" InputGesture="Ctrl+Shift+F" Command="{Binding FormatSqlCommand}">
+                  <MenuItem.Icon><PathIcon Data="{StaticResource IconFormat}" /></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem x:Name="MenuLineComment" Header="Toggle line comment" InputGesture="Ctrl+OemQuestion" Click="OnMenuToggleComment" />
+                <MenuItem Header="Toggle block comment" InputGesture="Shift+Alt+A" Click="OnMenuBlockComment" />
+                <Separator />
+                <MenuItem x:Name="MenuCut" Header="Cut" InputGesture="Ctrl+X" Click="OnMenuCut"
+                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Select some text first" />
+                <MenuItem x:Name="MenuCopy" Header="Copy" InputGesture="Ctrl+C" Click="OnMenuCopy"
+                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Select some text first">
+                  <MenuItem.Icon><PathIcon Data="{StaticResource IconCopy}" /></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Paste" InputGesture="Ctrl+V" Click="OnMenuPaste" />
+                <Separator />
+                <MenuItem x:Name="MenuSelectAll" Header="Select all" InputGesture="Ctrl+A" Click="OnMenuSelectAll"
+                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="The script is empty" />
+              </ContextMenu>
+            </ae:TextEditor.ContextMenu>
+          </ae:TextEditor>
+          <!-- Only while the editor is empty; never takes a click -->
+          <StackPanel x:Name="EditorHint" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                      Margin="0,0,20,12" IsHitTestVisible="False"
+                      IsVisible="{Binding Text, Converter={x:Static StringConverters.IsNullOrEmpty}}">
+            <Border Classes="kbd"><TextBlock Text="Ctrl+Space" /></Border>
+            <TextBlock Classes="faint small" Text="complete tables and columns" VerticalAlignment="Center" />
+            <TextBlock Classes="faint small" Text="·" Margin="4,0" VerticalAlignment="Center" />
+            <Border Classes="kbd"><TextBlock Text="Right-click" /></Border>
+            <TextBlock Classes="faint small" Text="more commands" VerticalAlignment="Center" />
+          </StackPanel>
         </Grid>
       </Border>
 

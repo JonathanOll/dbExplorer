@@ -52,6 +52,7 @@ public partial class ScriptTabView : UserControl
         SearchPanel.Install(Editor);   // Ctrl+F, F3 / Shift+F3, case and whole-word options
         InitCompletion();
         InitErrorSquiggle();
+        InitEditing();
         // After the completion: a character that ends the word closes the list first, then it is paired.
         _pairing = new EditorPairing(Editor.TextArea, () => _vm?.Connection.Kind, () => SettingsService.Instance.Current.Editor.AutoCloseBrackets);
         Editor.TextArea.TextEntering += _pairing.OnTextEntering;
@@ -128,6 +129,7 @@ public partial class ScriptTabView : UserControl
         _marks.AccentBrush = Token("DbxAccent");
         _marks.HoverBrush = Token("DbxAccentSoft");
         _marks.CueBandBrush = Token("DbxEditorCurrentLine");
+        ApplyHighlightTheme(Token);
         Editor.TextArea.TextView.Redraw();
     }
 
@@ -146,6 +148,7 @@ public partial class ScriptTabView : UserControl
         _chordPending = false;
         if (_vm is not null) _colorizer.Kind = _vm.Connection.Kind;
         _marks.Clear();
+        _highlights?.Clear();
         if (_vm is null) return;
 
         _vm.PropertyChanged += OnViewModelChanged;
@@ -213,6 +216,10 @@ public partial class ScriptTabView : UserControl
         else if (e.PropertyName == nameof(ScriptTabViewModel.RunStartedAt))
         {
             UpdateElapsedTimer();
+        }
+        else if (e.PropertyName == nameof(ScriptTabViewModel.HasWriteCheck))
+        {
+            OnWriteCheckChanged(_vm);
         }
     }
 
@@ -479,6 +486,11 @@ public partial class ScriptTabView : UserControl
         {
             if (Editor.TextArea.IsFocused && HandleEditingKey(e)) return;
             resolved = ScriptTabKeys.Resolve(e.Key, e.KeyModifiers);
+            if (ScriptTabKeys.IsEditorCommand(resolved))
+            {
+                if (Editor.TextArea.IsFocused && RunEditorCommand(resolved)) e.Handled = true;
+                return;
+            }
         }
 
         Func<Task>? action = null;
@@ -504,6 +516,12 @@ public partial class ScriptTabView : UserControl
                 e.Handled = true;
                 return;
             case ScriptKeyAction.CancelIfBusy:
+                if (vm.HasWriteCheck)
+                {
+                    vm.CancelWriteCheck();   // the no-WHERE band: Esc keeps the safe choice
+                    e.Handled = true;
+                    return;
+                }
                 if (!vm.IsBusy) return;   // Esc keeps its other jobs (find panel, completion) when nothing runs
                 vm.Cancel();
                 e.Handled = true;

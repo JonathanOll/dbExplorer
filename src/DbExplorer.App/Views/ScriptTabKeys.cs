@@ -42,6 +42,39 @@ public enum ScriptKeyAction
 
     /// <summary>Ctrl+K, Ctrl+U: uncomments the selected lines.</summary>
     UncommentLines,
+
+    /// <summary>Shift+Alt+A: puts <c>/* */</c> around the selection (or the line), or takes it off.</summary>
+    ToggleBlockComment,
+
+    /// <summary>Shift+Alt+Down: copies the selected lines below.</summary>
+    DuplicateLinesDown,
+
+    /// <summary>Shift+Alt+Up: copies the selected lines above.</summary>
+    DuplicateLinesUp,
+
+    /// <summary>Alt+Up: moves the selected lines up one line.</summary>
+    MoveLinesUp,
+
+    /// <summary>Alt+Down: moves the selected lines down one line.</summary>
+    MoveLinesDown,
+
+    /// <summary>Ctrl+D: deletes the selected lines (AvaloniaEdit's own key, kept and made one undo step).</summary>
+    DeleteLines,
+
+    /// <summary>Ctrl+F3: selects the word at the caret, then the next place the selected text appears.</summary>
+    SelectNextOccurrence,
+
+    /// <summary>Ctrl+Shift+F3: the previous place the selected text appears.</summary>
+    SelectPreviousOccurrence,
+
+    /// <summary>Ctrl+= (or Ctrl++ / numpad +): a larger editor font.</summary>
+    ZoomIn,
+
+    /// <summary>Ctrl+- (or numpad -): a smaller editor font.</summary>
+    ZoomOut,
+
+    /// <summary>Ctrl+0: the default editor font size.</summary>
+    ZoomReset,
 }
 
 /// <summary>One line of the shortcuts flyout.</summary>
@@ -70,8 +103,26 @@ public static class ScriptTabKeys
         (Key.M, KeyModifiers.Control) => ScriptKeyAction.ToggleActualPlan,
         (Key.F, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.FormatSql,
         (Key.K, KeyModifiers.Control) => ScriptKeyAction.StartChord,
+        (Key.A, KeyModifiers.Shift | KeyModifiers.Alt) => ScriptKeyAction.ToggleBlockComment,
+        (Key.Down, KeyModifiers.Shift | KeyModifiers.Alt) => ScriptKeyAction.DuplicateLinesDown,
+        (Key.Up, KeyModifiers.Shift | KeyModifiers.Alt) => ScriptKeyAction.DuplicateLinesUp,
+        (Key.Up, KeyModifiers.Alt) => ScriptKeyAction.MoveLinesUp,
+        (Key.Down, KeyModifiers.Alt) => ScriptKeyAction.MoveLinesDown,
+        (Key.D, KeyModifiers.Control) => ScriptKeyAction.DeleteLines,
+        (Key.F3, KeyModifiers.Control) => ScriptKeyAction.SelectNextOccurrence,
+        (Key.F3, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.SelectPreviousOccurrence,
+        // Ctrl+= is the "+" key without Shift; Ctrl+Shift+= (Ctrl++) and the numpad keys too.
+        (Key.OemPlus or Key.Add, KeyModifiers.Control) or (Key.OemPlus, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.ZoomIn,
+        (Key.OemMinus or Key.Subtract, KeyModifiers.Control) => ScriptKeyAction.ZoomOut,
+        (Key.D0 or Key.NumPad0, KeyModifiers.Control) => ScriptKeyAction.ZoomReset,
         _ => ScriptKeyAction.None,
     };
+
+    /// <summary>The actions that only mean something while the editor has the focus (they edit the text or its font).</summary>
+    public static bool IsEditorCommand(ScriptKeyAction action) => action is ScriptKeyAction.ToggleBlockComment
+        or ScriptKeyAction.DuplicateLinesDown or ScriptKeyAction.DuplicateLinesUp or ScriptKeyAction.MoveLinesUp
+        or ScriptKeyAction.MoveLinesDown or ScriptKeyAction.DeleteLines or ScriptKeyAction.SelectNextOccurrence
+        or ScriptKeyAction.SelectPreviousOccurrence or ScriptKeyAction.ZoomIn or ScriptKeyAction.ZoomOut or ScriptKeyAction.ZoomReset;
 
     /// <summary>
     /// The second key of a Ctrl+K chord, with Ctrl still held or already released. None means the chord has no such key: the
@@ -124,6 +175,15 @@ public static class ScriptTabKeys
         new("Format the selection, or the whole script", "Ctrl+K, Ctrl+D"),
         new("Comment the selected lines", "Ctrl+K, Ctrl+C"),
         new("Uncomment the selected lines", "Ctrl+K, Ctrl+U"),
+        new("Block comment /* */ on or off", "Shift+Alt+A"),
+        new("Move the lines up / down", "Alt+Up / Down"),
+        new("Duplicate the lines below / above", "Shift+Alt+Down / Up"),
+        new("Delete the lines", "Ctrl+D"),
+        new("Select the word, then its next / previous occurrence", "Ctrl+F3 / Ctrl+Shift+F3"),
+        new("Indent / outdent the selected lines", "Tab / Shift+Tab"),
+        new("Larger / smaller editor font", "Ctrl+= / Ctrl+-"),
+        new("Default editor font size (Ctrl+wheel zooms too)", "Ctrl+0"),
+        new("More editor commands", "Right-click"),
         new("Complete tables, columns and keywords (also while typing)", "Ctrl+Space"),
         new("Open result tab 1 to 9", "Ctrl+1 to 9"),
         new("Move between the editor and the results", "F6"),
