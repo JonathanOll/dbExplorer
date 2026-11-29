@@ -15,21 +15,25 @@ namespace DbExplorer.App.Views;
 /// Several cursors in the script editor. AvaloniaEdit has one caret: it keeps showing the primary cursor and its selection,
 /// <see cref="MultiCaretRenderer"/> paints the others, and while there are several the keys that edit or move are applied
 /// here to all of them through the Core model (<see cref="MultiSelection"/>, <see cref="MultiEdits"/>, <see cref="MultiCaretMoves"/>),
-/// each as one undo step. Anything else that moves the caret or changes the text (a click, a search, Ctrl+A, the view-model)
-/// goes back to one cursor.
+/// each as one undo step: typing, deleting, Enter, Tab, the arrows, Home / End, the clipboard (keys and right-click menu), the
+/// line commands (move, duplicate, delete, comments) and an accepted completion. Undo and redo bring the cursors back
+/// (<see cref="MultiCursorHistory"/>). Anything else that moves the caret or changes the text (a click, a search, Ctrl+A,
+/// PageUp / PageDown, Ctrl+Home / End, the view-model) goes back to one cursor: there is no sensible place for the others.
 /// </summary>
 public partial class ScriptTabView
 {
-    private const int MaxUndoMarks = 100;
-
     private MultiCaretRenderer? _multiRenderer;
     private MultiSelection? _multi;
     private bool _applyingMulti;
     private bool _lastMultiWasTyping;
     // The closers auto-pairing added at the cursors: only those are stepped over, or removed with their opener.
     private readonly List<TextAnchor> _multiClosers = [];
-    // For Ctrl+Z: the cursors before each multi-cursor edit, with the document version right after it.
-    private readonly List<(ITextSourceVersion After, MultiSelection Before)> _multiUndo = [];
+    // For undo and redo: the cursors around each multi-cursor edit; the version right after the last one (typing continues it).
+    private readonly MultiCursorHistory _history = new();
+    private ITextSourceVersion? _lastMultiVersion;
+    private bool _steppingHistory;
+    // Up / Down: the visual column each cursor wants, kept across shorter lines until another key or edit.
+    private IReadOnlyList<int>? _verticalColumns;
     // Alt is held on a click: the cursors before it, and where the press was (a drag makes a column selection instead).
     private (Point At, MultiSelection Before)? _altPress;
 
@@ -84,6 +88,7 @@ public partial class ScriptTabView
         var area = Editor.TextArea;
         cursors = cursors.Clamp(Editor.Document.TextLength);
         var primary = cursors.Primary;
+        _verticalColumns = null;
         _applyingMulti = true;
         try
         {
@@ -137,7 +142,9 @@ public partial class ScriptTabView
 
     private void OnMultiDocumentChanging(object? sender, DocumentChangeEventArgs e)
     {
-        if (!_applyingMulti) DropCursors();
+        if (_applyingMulti) return;
+        DropCursors();
+        if (!_steppingHistory) _history.Edited();
     }
 
     private void UpdateCursorBadge()
@@ -162,7 +169,8 @@ public partial class ScriptTabView
         var document = Editor.Document;
         if (edit.Changes.Count > 0)
         {
-            var continued = typing && _lastMultiWasTyping && _multiUndo.Count > 0 && IsCurrent(_multiUndo[^1].After);
+            var continued = typing && _lastMultiWasTyping && _lastMultiVersion is { } last && IsCurrent(last);
+            var textBefore = document.Text;
             _applyingMulti = true;
             try
             {
@@ -183,12 +191,10 @@ public partial class ScriptTabView
             {
                 _applyingMulti = false;
             }
-            if (continued) _multiUndo[^1] = (document.Version, _multiUndo[^1].Before);
-            else
-            {
-                _multiUndo.Add((document.Version, before));
-                if (_multiUndo.Count > MaxUndoMarks) _multiUndo.RemoveAt(0);
-            }
+            var shown = edit.Selections.Clamp(document.TextLength);
+            if (continued) _history.Extend(edit.Text, shown);
+            else _history.Record(textBefore, before, edit.Text, shown);
+            _lastMultiVersion = document.Version;
             foreach (var at in edit.Closers)
             {
                 var anchor = document.CreateAnchor(Math.Min(at, document.TextLength));
@@ -204,14 +210,27 @@ public partial class ScriptTabView
     private bool IsCurrent(ITextSourceVersion version) =>
         Editor.Document.Version is { } now && version.BelongsToSameDocumentAs(now) && version.CompareAge(now) == 0;
 
-    // Ctrl+Z right after a multi-cursor edit: the text and the cursors come back. False: the editor undoes on its own.
-    private bool UndoCursorEdit()
+    /// <summary>
+    /// Ctrl+Z (undo) or Ctrl+Y / Ctrl+Shift+Z (redo), made here so the cursors of a multi-cursor edit come back with its text.
+    /// A step of a one-cursor edit leaves the caret where the editor puts it. False when there is nothing to undo or redo.
+    /// </summary>
+    private bool StepHistory(bool undo)
     {
-        if (_multiUndo.Count == 0 || !IsCurrent(_multiUndo[^1].After) || !Editor.CanUndo) return false;
-        var before = _multiUndo[^1].Before;
-        _multiUndo.RemoveAt(_multiUndo.Count - 1);
-        Editor.Undo();
-        ShowCursors(before);
+        if (Editor.IsReadOnly || !(undo ? Editor.CanUndo : Editor.CanRedo)) return false;
+        var from = Editor.Document.Text;
+        _steppingHistory = true;
+        try
+        {
+            if (undo) Editor.Undo();
+            else Editor.Redo();
+        }
+        finally
+        {
+            _steppingHistory = false;
+        }
+        _lastMultiWasTyping = false;
+        var to = Editor.Document.Text;
+        if ((undo ? _history.Undone(from, to) : _history.Redone(from, to)) is { } cursors) ShowCursors(cursors);
         return true;
     }
 
@@ -222,18 +241,28 @@ public partial class ScriptTabView
         var cursors = CurrentCursors();
         if (cursors.Count < 2) return;
         var content = Editor.Document.Text;
-        if (text is "\n" or "\r" or "\r\n") ApplyCursorEdit(cursors, MultiEdits.NewLine(content, cursors));
-        else ApplyCursorEdit(cursors, MultiEdits.Type(content, cursors, text, Pairing()), typing: text.All(c => char.IsLetterOrDigit(c) || c == '_'));
         e.Handled = true;
+        if (text is "\n" or "\r" or "\r\n")
+        {
+            ApplyCursorEdit(cursors, MultiEdits.NewLine(content, cursors));
+            return;
+        }
+        ApplyCursorEdit(cursors, MultiEdits.Type(content, cursors, text, Pairing()), typing: text.All(c => char.IsLetterOrDigit(c) || c == '_'));
+        OpenCompletionAfterTyping(text);   // the editor raises TextEntered only for the text it typed itself
     }
 
     /// <summary>The keys that act at every cursor while there are several; true when the key was used.</summary>
     private bool HandleCursorKey(KeyEventArgs e)
     {
         var (key, modifiers) = (e.Key, e.KeyModifiers);
-        if (key == Key.Z && modifiers == KeyModifiers.Control && !Editor.IsReadOnly) return e.Handled = UndoCursorEdit();
+        if (key == Key.Z && modifiers == KeyModifiers.Control) return e.Handled = StepHistory(undo: true);
+        if ((key == Key.Y && modifiers == KeyModifiers.Control) || (key == Key.Z && modifiers == (KeyModifiers.Control | KeyModifiers.Shift)))
+            return e.Handled = StepHistory(undo: false);
         if (_multi is null && Editor.TextArea.Selection is not RectangleSelection) return false;
         if (ScriptTabKeys.IsModifier(key)) return false;
+        // The open completion list keeps its own keys: they move in it, accept (at every cursor) or close it.
+        if (_completion is not null && key is Key.Up or Key.Down or Key.PageUp or Key.PageDown or Key.Enter or Key.Tab or Key.Escape) return false;
+        var columns = _verticalColumns;
         var cursors = CurrentCursors();
         if (cursors.Count < 2) return false;
         var text = Editor.Document.Text;
@@ -248,12 +277,18 @@ public partial class ScriptTabView
             Key.Right when plain => CaretMove.Right,
             Key.Left when word => CaretMove.WordLeft,
             Key.Right when word => CaretMove.WordRight,
-            Key.Up when plain => CaretMove.Up,
-            Key.Down when plain => CaretMove.Down,
             Key.Home when plain => CaretMove.Home,
             Key.End when plain => CaretMove.End,
             _ => null,
         };
+        if (key is Key.Up or Key.Down && plain)
+        {
+            _lastMultiWasTyping = false;
+            var (moved, wanted) = MultiCaretMoves.MoveVertical(text, cursors, key == Key.Down, shift, Editor.Options.IndentationSize, columns);
+            ShowCursors(moved);
+            _verticalColumns = wanted;
+            return e.Handled = true;
+        }
         if (move is { } m)
         {
             _lastMultiWasTyping = false;
@@ -288,17 +323,85 @@ public partial class ScriptTabView
                 SetClipboard(MultiEdits.Copy(text, cursors));
                 return e.Handled = true;
             case Key.X when modifiers == KeyModifiers.Control && editable:
-            {
-                var (result, copied) = MultiEdits.Cut(text, cursors);
-                SetClipboard(copied);
-                ApplyCursorEdit(cursors, result);
+                CutAtCursors(cursors);
                 return e.Handled = true;
-            }
             case Key.V when modifiers == KeyModifiers.Control && editable:
                 PasteAtCursors(cursors);
                 return e.Handled = true;
         }
         return false;
+    }
+
+    // The cursors while there are several (a column selection counts); null with one.
+    private MultiSelection? SeveralCursors() =>
+        _multi is null && Editor.TextArea.Selection is not RectangleSelection ? null : CurrentCursors() is { Count: > 1 } c ? c : null;
+
+    private void CutAtCursors(MultiSelection cursors)
+    {
+        var (result, copied) = MultiEdits.Cut(Editor.Document.Text, cursors);
+        SetClipboard(copied);
+        ApplyCursorEdit(cursors, result);
+    }
+
+    // ---- the line commands and the comments, at every cursor ----
+
+    /// <summary>
+    /// A line command of <see cref="ScriptTabKeys.IsEditorCommand"/> at every cursor (lines several cursors share are taken
+    /// once, lines that follow each other move or go together), one undo step. False: not a line command, or one cursor.
+    /// </summary>
+    private bool RunCursorLineCommand(ScriptKeyAction action)
+    {
+        if (action is not (ScriptKeyAction.ToggleBlockComment or ScriptKeyAction.DuplicateLinesDown or ScriptKeyAction.DuplicateLinesUp
+            or ScriptKeyAction.MoveLinesUp or ScriptKeyAction.MoveLinesDown or ScriptKeyAction.DeleteLines)) return false;
+        if (SeveralCursors() is not { } cursors) return false;
+        if (Editor.IsReadOnly) return true;
+        var text = Editor.Document.Text;
+        _lastMultiWasTyping = false;
+        var edit = action switch
+        {
+            ScriptKeyAction.ToggleBlockComment => MultiLineEdits.ToggleBlockComment(text, cursors),
+            ScriptKeyAction.DuplicateLinesDown => MultiLineEdits.Duplicate(text, cursors, down: true),
+            ScriptKeyAction.DuplicateLinesUp => MultiLineEdits.Duplicate(text, cursors, down: false),
+            ScriptKeyAction.MoveLinesUp => MultiLineEdits.Move(text, cursors, up: true),
+            ScriptKeyAction.MoveLinesDown => MultiLineEdits.Move(text, cursors, up: false),
+            _ => MultiLineEdits.Delete(text, cursors),
+        };
+        if (edit is not null) ApplyCursorEdit(cursors, edit);
+        return true;
+    }
+
+    /// <summary>Ctrl+/ (null), Ctrl+K Ctrl+C (true), Ctrl+K Ctrl+U (false): the lines of every cursor, or the selected lines with one.</summary>
+    private void CommentLines(bool? comment)
+    {
+        if (SeveralCursors() is not { } cursors)
+        {
+            CommentSelectedLines(comment);
+            return;
+        }
+        if (Editor.IsReadOnly) return;
+        _lastMultiWasTyping = false;
+        if (MultiLineEdits.ToggleLineComment(Editor.Document.Text, cursors, comment) is { } edit) ApplyCursorEdit(cursors, edit);
+    }
+
+    // ---- completion at every cursor ----
+
+    // Only when every cursor has typed the same word: the list is the primary's, and it fits the others too.
+    private bool CompletionFitsCursors() => _multi is not { } cursors || MultiEdits.SharedPrefix(Editor.Document.Text, cursors) is not null;
+
+    /// <summary>
+    /// An item accepted while there are several cursors: what it replaced at the primary (<paramref name="start"/> to
+    /// <paramref name="end"/>) is replaced at every cursor, as one undo step. A snippet goes in with its placeholders. False with one cursor.
+    /// </summary>
+    private bool AcceptCompletionAtCursors(CompletionItem item, int start, int end)
+    {
+        if (_multi is not { } cursors || Editor.IsReadOnly) return false;
+        var text = Editor.Document.Text;
+        var caret = cursors.Primary.Caret;
+        if (start > caret || end < start || end > text.Length) return false;
+        var inserted = item.Kind == CompletionKind.Snippet ? SqlSnippets.Preview(item.Text) : item.Text;
+        _lastMultiWasTyping = false;
+        ApplyCursorEdit(cursors, MultiEdits.Complete(text, cursors, caret - start, text[start..end], inserted, inserted.Length));
+        return true;
     }
 
     private async void SetClipboard(string text)
@@ -344,8 +447,8 @@ public partial class ScriptTabView
             ScriptKeyAction.SelectNextOccurrence => cursors.AddNextOccurrence(text, kind),
             ScriptKeyAction.SelectPreviousOccurrence => cursors.Count > 1 ? cursors.Remove(cursors.PrimaryIndex) : PreviousOccurrence(text, cursors.Primary),
             ScriptKeyAction.SelectAllOccurrences => cursors.AllOccurrences(text, kind),
-            ScriptKeyAction.AddCursorAbove => cursors.AddLine(text, above: true),
-            ScriptKeyAction.AddCursorBelow => cursors.AddLine(text, above: false),
+            ScriptKeyAction.AddCursorAbove => cursors.AddLine(text, above: true, Editor.Options.IndentationSize),
+            ScriptKeyAction.AddCursorBelow => cursors.AddLine(text, above: false, Editor.Options.IndentationSize),
             ScriptKeyAction.CursorsAtLineEnds => cursors.AtLineEnds(text),
             _ => null,
         };

@@ -59,8 +59,13 @@ public partial class ScriptTabView
 
     private void OnTextEntered(object? sender, TextInputEventArgs e)
     {
-        if (_completion is not null || _vm is not { IsBusy: false } || Editor.SelectionLength > 0) return;
-        if (e.Text is not { Length: 1 } text) return;
+        if (e.Text is { } text) OpenCompletionAfterTyping(text);
+    }
+
+    // The as-you-type opening, after the editor (or the cursors) typed the text.
+    private void OpenCompletionAfterTyping(string text)
+    {
+        if (_completion is not null || _vm is not { IsBusy: false } || Editor.SelectionLength > 0 || text.Length != 1) return;
 
         var caret = Editor.CaretOffset;
         var document = Editor.Document;
@@ -84,7 +89,8 @@ public partial class ScriptTabView
     /// <summary>Opens the list at the caret; nothing happens when there is nothing to offer here.</summary>
     internal void ShowCompletion(bool onlyParameters = false)
     {
-        if (_vm is not { } vm || _multi is not null) return;   // one list for one cursor: none while there are several
+        // Several cursors: only when they all typed the same word (the accepted item then goes in at each of them).
+        if (_vm is not { } vm || !CompletionFitsCursors()) return;
         _completion?.Close();
 
         var caret = Editor.CaretOffset;
@@ -99,7 +105,8 @@ public partial class ScriptTabView
         void CloseOnForeignChange(object? sender, DocumentChangeEventArgs e)
         {
             if (window is null) return;
-            if (e.Offset < window.StartOffset || e.Offset + e.RemovalLength > window.EndOffset) window.Close();
+            // An edit at every cursor changes the text at the other cursors too: only the primary's range matters.
+            if (!_applyingMulti && (e.Offset < window.StartOffset || e.Offset + e.RemovalLength > window.EndOffset)) window.Close();
             // What the user moved to, read before AvaloniaEdit moves the selection to the first item starting with the new text.
             else if (window.CompletionList is { SelectedItem: SqlCompletionData chosen, CompletionData: { Count: > 0 } data })
                 _movedTo = ReferenceEquals(chosen, data[0]) ? null : chosen.Item;
@@ -115,7 +122,7 @@ public partial class ScriptTabView
         // AvaloniaEdit's own filter would re-rank and drop the fuzzy and word-start matches; it only moves the selection now.
         window.CompletionList.IsFiltering = false;
         window.StartOffset = StartOf(items, caret);
-        foreach (var item in items) window.CompletionList.CompletionData.Add(new SqlCompletionData(item));
+        foreach (var item in items) window.CompletionList.CompletionData.Add(new SqlCompletionData(item) { AcceptAt = AcceptCompletionAtCursors });
         window.CompletionList.SelectionChanged += (_, _) => ShowDetail(window);
         window.Closed += (_, _) =>
         {
@@ -164,7 +171,7 @@ public partial class ScriptTabView
         SqlCompletionData? select = null;
         foreach (var item in items)
         {
-            var d = new SqlCompletionData(item);
+            var d = new SqlCompletionData(item) { AcceptAt = AcceptCompletionAtCursors };
             if (kept is not null && select is null && item.Kind == kept.Kind && item.Text == kept.Text) select = d;
             data.Add(d);
         }

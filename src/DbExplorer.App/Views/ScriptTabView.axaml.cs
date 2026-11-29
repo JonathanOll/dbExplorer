@@ -540,14 +540,12 @@ public partial class ScriptTabView : UserControl
                 return;
             case ScriptKeyAction.ToggleComment:
                 if (!Editor.IsKeyboardFocusWithin) return;
-                CollapseCursors();
-                CommentSelectedLines();
+                CommentLines(null);
                 e.Handled = true;
                 return;
             case ScriptKeyAction.CommentLines:
             case ScriptKeyAction.UncommentLines:
-                CollapseCursors();
-                CommentSelectedLines(resolved == ScriptKeyAction.CommentLines);
+                CommentLines(resolved == ScriptKeyAction.CommentLines);
                 return;
             case ScriptKeyAction.FormatSql:
                 vm.FormatSqlCommand.Execute(null);

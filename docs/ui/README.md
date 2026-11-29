@@ -225,9 +225,9 @@ current-cell frame: 2 px accent, inside the cell).
   Several cursors (`Ctrl+F3` adds the next occurrence, `Ctrl+Shift+L` all of them, `Alt+click`, `Ctrl+Alt+Up/Down`,
   `Shift+Alt+I`, `Alt+drag`; `Esc` or a click goes back to one): AvaloniaEdit keeps the primary caret and selection,
   `MultiCaretRenderer` paints the others with the same selection brush and caret (blinking with it); the edits come from
-  Core `MultiEdits` (one undo step each, `Ctrl+Z` brings the cursors back). While there are several, a faint "3 cursors" /
-  "3 selections" with an `Esc` key cap sits at the editor's bottom right (where the empty-editor hint goes) and the completion
-  list stays closed. Scene: `script-multicursor`.
+  Core `MultiEdits` / `MultiLineEdits` (one undo step each; undo and redo bring the cursors back through `MultiCursorHistory`).
+  While there are several, a faint "3 cursors" / "3 selections" with an `Esc` key cap sits at the editor's bottom right (where
+  the empty-editor hint goes); the completion list opens only when every cursor typed the same word. Scene: `script-multicursor`.
 - **Claude panel** (`ClaudePanelView`, 400 px right of the editor and results, 380 in the Upgrade dialog; only while the
   integration is on): title and access level, close; the request box (Generate), or what will be sent with its exact text
   (first question of a connection), then the proposed change (removed on error tint, added on success tint) above the answer.

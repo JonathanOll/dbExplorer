@@ -35,6 +35,9 @@ internal sealed class SqlCompletionData(CompletionItem item) : ICompletionData
 
     public double Priority => 0;
 
+    /// <summary>Takes the insertion over (several cursors: it goes in at each); given the item and the range it replaces, true when done.</summary>
+    public Func<CompletionItem, int, int, bool>? AcceptAt { get; init; }
+
     public void Complete(TextArea textArea, ISegment completionSegment, EventArgs insertionRequestEventArgs)
     {
         // The list asks for an insertion when a non-identifier character is typed (space, comma, parenthesis...): that
@@ -55,6 +58,7 @@ internal sealed class SqlCompletionData(CompletionItem item) : ICompletionData
                 end++;
         }
 
+        if (AcceptAt?.Invoke(item, start, end) == true) return;
         if (item.Kind == CompletionKind.Snippet)
         {
             document.Remove(start, end - start);

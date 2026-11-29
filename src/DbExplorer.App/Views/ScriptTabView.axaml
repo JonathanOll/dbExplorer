@@ -595,7 +595,7 @@
                           ToolTip.ShowOnDisabled="True" ToolTip.Tip="Select some text first">
                   <MenuItem.Icon><PathIcon Data="{StaticResource IconCopy}" /></MenuItem.Icon>
                 </MenuItem>
-                <MenuItem Header="Paste" InputGesture="Ctrl+V" Click="OnMenuPaste" />
+                <MenuItem x:Name="MenuPaste" Header="Paste" InputGesture="Ctrl+V" Click="OnMenuPaste" />
                 <Separator />
                 <MenuItem x:Name="MenuSelectAll" Header="Select all" InputGesture="Ctrl+A" Click="OnMenuSelectAll"
                           ToolTip.ShowOnDisabled="True" ToolTip.Tip="The script is empty" />

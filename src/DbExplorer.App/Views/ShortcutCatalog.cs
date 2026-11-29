@@ -72,7 +72,7 @@ public static class ShortcutCatalog
             new("Ctrl+Shift+F3", "Drop the last cursor added (with one cursor: the previous occurrence)"),
             new("Ctrl+Shift+L", "A cursor on every occurrence of the word or the selection"),
             new("Alt+click", "Add a cursor, or remove the one clicked"),
-            new("Ctrl+Alt+Up / Down", "Add a cursor on the line above or below"),
+            new("Ctrl+Alt+Up / Down", "Add a cursor on the line above or below (some graphics drivers take these keys: use Alt+click or Alt+drag)"),
             new("Shift+Alt+I", "A cursor at the end of every selected line"),
             new("Alt+drag", "A cursor on every line of a column selection"),
             new("Esc", "Back to one cursor"),

@@ -33,6 +33,7 @@ public partial class ScriptTabView
     /// <summary>Runs a command of <see cref="ScriptTabKeys.IsEditorCommand"/>; false when it does not apply here.</summary>
     private bool RunEditorCommand(ScriptKeyAction action)
     {
+        if (RunCursorLineCommand(action)) return true;
         if (!ScriptTabKeys.KeepsCursors(action)) CollapseCursors();
         var text = Editor.Document.Text;
         var (anchor, caret) = AnchorAndCaret();
@@ -106,25 +107,35 @@ public partial class ScriptTabView
         var selected = !Editor.TextArea.Selection.IsEmpty;
         MenuRun.Header = selected ? "Run selection" : "Run statement";
         MenuPlan.Header = selected ? "Explain plan of the selection" : "Explain plan";
-        MenuCut.IsEnabled = selected && !Editor.IsReadOnly;
-        MenuCopy.IsEnabled = selected;
+        // With several cursors the menu acts like Ctrl+X / Ctrl+C: bare carets cut or copy their lines.
+        var several = SeveralCursors() is not null;
+        MenuCut.IsEnabled = (selected || several) && !Editor.IsReadOnly;
+        MenuCopy.IsEnabled = selected || several;
         MenuSelectAll.IsEnabled = Editor.Document.TextLength > 0;
         MenuSelectOccurrences.IsEnabled = Editor.Document.TextLength > 0;
     }
 
-    private void OnMenuToggleComment(object? sender, RoutedEventArgs e)
-    {
-        CollapseCursors();
-        CommentSelectedLines();
-    }
+    private void OnMenuToggleComment(object? sender, RoutedEventArgs e) => CommentLines(null);
 
     private void OnMenuBlockComment(object? sender, RoutedEventArgs e) => RunEditorCommand(ScriptKeyAction.ToggleBlockComment);
 
-    private void OnMenuCut(object? sender, RoutedEventArgs e) => Editor.Cut();
+    private void OnMenuCut(object? sender, RoutedEventArgs e)
+    {
+        if (SeveralCursors() is not { } cursors) Editor.Cut();
+        else if (!Editor.IsReadOnly) CutAtCursors(cursors);
+    }
 
-    private void OnMenuCopy(object? sender, RoutedEventArgs e) => Editor.Copy();
+    private void OnMenuCopy(object? sender, RoutedEventArgs e)
+    {
+        if (SeveralCursors() is { } cursors) SetClipboard(MultiEdits.Copy(Editor.Document.Text, cursors));
+        else Editor.Copy();
+    }
 
-    private void OnMenuPaste(object? sender, RoutedEventArgs e) => Editor.Paste();
+    private void OnMenuPaste(object? sender, RoutedEventArgs e)
+    {
+        if (SeveralCursors() is not { } cursors) Editor.Paste();
+        else if (!Editor.IsReadOnly) PasteAtCursors(cursors);
+    }
 
     private void OnMenuSelectAll(object? sender, RoutedEventArgs e) => Editor.SelectAll();
 

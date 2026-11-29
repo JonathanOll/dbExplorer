@@ -265,13 +265,240 @@ public class ScriptMultiCursorTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task CompletionDoesNotOpen_WhileThereAreSeveralCursors()
+    public async Task CompletionStaysClosed_WhenTheCursorsTypedDifferentWords()
     {
-        var (window, _, view) = await Open("select 1\nselect 2", caret: 8);
+        var (window, _, view) = await Open("select ab\nselect cd", caret: 9);
         Press(window, PhysicalKey.ArrowDown, CtrlAlt);
         Press(window, PhysicalKey.Space, RawInputModifiers.Control);
-        Type(window, " fr");
         Assert.Null(view.OpenCompletion);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Completion_WhenEveryCursorTypedTheSameWord_InsertsTheItemAtEachOfThem()
+    {
+        var (window, editor, view) = await Open("select 1 \nselect 2 ", caret: 9);
+        Press(window, PhysicalKey.ArrowDown, CtrlAlt);
+        Type(window, "fr");
+        Assert.NotNull(view.OpenCompletion);
+        Assert.Equal(2, view.Cursors?.Count);
+
+        Press(window, PhysicalKey.Enter);
+        var lines = editor.Text.Split('\n');
+        Assert.Equal(lines[0][9..], lines[1][9..]);
+        Assert.StartsWith("from", lines[0][9..], StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(2, view.Cursors?.Count);
+        Assert.Equal(editor.Text.Length, editor.CaretOffset);
+
+        Press(window, PhysicalKey.Z, RawInputModifiers.Control);   // the insertion is one step
+        Assert.Equal("select 1 fr\nselect 2 fr", editor.Text);
+        window.Close();
+    }
+
+    // ---- undo and redo ----
+
+    [AvaloniaFact]
+    public async Task Redo_BringsTheTextAndTheCursorsBack_WithCtrlYAndCtrlShiftZ()
+    {
+        var (window, editor, view) = await Open("ab\nab");
+        Press(window, PhysicalKey.ArrowDown, CtrlAlt);
+        Type(window, "x");
+        Press(window, PhysicalKey.Z, RawInputModifiers.Control);
+        Assert.Equal("ab\nab", editor.Text);
+
+        Press(window, PhysicalKey.Y, RawInputModifiers.Control);
+        Assert.Equal("xab\nxab", editor.Text);
+        Assert.Equal([1, 5], view.Cursors!.Items.Select(s => s.Caret).ToArray());
+
+        Press(window, PhysicalKey.Z, RawInputModifiers.Control);
+        Press(window, PhysicalKey.Z, RawInputModifiers.Control | RawInputModifiers.Shift);
+        Assert.Equal("xab\nxab", editor.Text);
+        Assert.Equal(2, view.Cursors?.Count);
+        Type(window, "-");
+        Assert.Equal("x-ab\nx-ab", editor.Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task UndoAndRedo_AcrossAOneCursorEdit_KeepTheCursorsOfTheMultiCursorEdit()
+    {
+        var (window, editor, view) = await Open("ab\nab");
+        Press(window, PhysicalKey.ArrowDown, CtrlAlt);
+        Type(window, "x");
+        Press(window, PhysicalKey.Escape);
+        Press(window, PhysicalKey.End);
+        Type(window, "!");
+        Assert.Equal("xab\nxab!", editor.Text);
+
+        Press(window, PhysicalKey.Z, RawInputModifiers.Control);   // the one-cursor edit
+        Assert.Equal("xab\nxab", editor.Text);
+        Assert.Null(view.Cursors);
+        Press(window, PhysicalKey.Z, RawInputModifiers.Control);   // the multi-cursor edit: its cursors come back
+        Assert.Equal("ab\nab", editor.Text);
+        Assert.Equal([0, 3], view.Cursors!.Items.Select(s => s.Caret).ToArray());
+
+        Press(window, PhysicalKey.Y, RawInputModifiers.Control);
+        Assert.Equal("xab\nxab", editor.Text);
+        Assert.Equal([1, 5], view.Cursors!.Items.Select(s => s.Caret).ToArray());
+        Press(window, PhysicalKey.Y, RawInputModifiers.Control);
+        Assert.Equal("xab\nxab!", editor.Text);
+        Assert.Null(view.Cursors);
+        window.Close();
+    }
+
+    // ---- the line commands at every cursor ----
+
+    // Cursors on lines 1 and 3 of five ("a" to "e"), the second added last.
+    private async Task<(Window Window, TextEditor Editor, ScriptTabView View)> OnLinesOneAndThree()
+    {
+        var opened = await Open("a\nb\nc\nd\ne");
+        opened.View.ToggleCursorAt(4);
+        Assert.Equal(2, opened.View.Cursors?.Count);
+        return opened;
+    }
+
+    [AvaloniaFact]
+    public async Task AltDown_MovesTheLineOfEveryCursor_OneUndoStep()
+    {
+        var (window, editor, view) = await OnLinesOneAndThree();
+        Press(window, PhysicalKey.ArrowDown, RawInputModifiers.Alt);
+        Assert.Equal("b\na\nd\nc\ne", editor.Text);
+        Assert.Equal([2, 6], view.Cursors!.Items.Select(s => s.Caret).ToArray());
+        Press(window, PhysicalKey.ArrowUp, RawInputModifiers.Alt);
+        Assert.Equal("a\nb\nc\nd\ne", editor.Text);
+
+        Press(window, PhysicalKey.Z, RawInputModifiers.Control);
+        Assert.Equal("b\na\nd\nc\ne", editor.Text);
+        Assert.Equal([2, 6], view.Cursors!.Items.Select(s => s.Caret).ToArray());
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task AltDown_CursorsOnLinesThatFollowEachOther_MoveAsOneBlock()
+    {
+        var (window, editor, view) = await Open("a\nb\nc");
+        Press(window, PhysicalKey.ArrowDown, CtrlAlt);
+        Press(window, PhysicalKey.ArrowDown, RawInputModifiers.Alt);
+        Assert.Equal("c\na\nb", editor.Text);
+        Assert.Equal(2, view.Cursors?.Count);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task ShiftAltDown_DuplicatesTheLineOfEveryCursor()
+    {
+        var (window, editor, view) = await OnLinesOneAndThree();
+        Press(window, PhysicalKey.ArrowDown, RawInputModifiers.Shift | RawInputModifiers.Alt);
+        Assert.Equal("a\na\nb\nc\nc\nd\ne", editor.Text);
+        Assert.Equal([2, 8], view.Cursors!.Items.Select(s => s.Caret).ToArray());
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task CtrlD_DeletesTheLineOfEveryCursor()
+    {
+        var (window, editor, view) = await OnLinesOneAndThree();
+        Press(window, PhysicalKey.D, RawInputModifiers.Control);
+        Assert.Equal("b\nd\ne", editor.Text);
+        Assert.Equal([0, 2], view.Cursors!.Items.Select(s => s.Caret).ToArray());
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task CtrlSlash_CommentsTheLineOfEveryCursor_AndShiftAltA_WrapsEach()
+    {
+        var (window, editor, view) = await OnLinesOneAndThree();
+        Press(window, PhysicalKey.Slash, RawInputModifiers.Control);
+        Assert.Equal("-- a\nb\n-- c\nd\ne", editor.Text);
+        Assert.Equal(2, view.Cursors?.Count);
+        Press(window, PhysicalKey.Slash, RawInputModifiers.Control);
+        Assert.Equal("a\nb\nc\nd\ne", editor.Text);
+
+        Press(window, PhysicalKey.A, RawInputModifiers.Shift | RawInputModifiers.Alt);
+        Assert.Equal("/* a */\nb\n/* c */\nd\ne", editor.Text);
+        Assert.Equal(2, view.Cursors?.Count);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task TabAndShiftTab_IndentTheLinesOfEverySelection()
+    {
+        var (window, editor, view) = await Open("ab\nab\nab");
+        Press(window, PhysicalKey.ArrowDown, CtrlAlt);
+        Press(window, PhysicalKey.End, RawInputModifiers.Shift);
+        Press(window, PhysicalKey.Tab);
+        var indent = editor.Options.IndentationString;
+        Assert.Equal($"{indent}ab\n{indent}ab\nab", editor.Text);
+        Assert.Equal(2, view.Cursors?.Count);
+        Press(window, PhysicalKey.Tab, RawInputModifiers.Shift);
+        Assert.Equal("ab\nab\nab", editor.Text);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(PhysicalKey.A, RawInputModifiers.Control)]
+    [InlineData(PhysicalKey.PageDown, RawInputModifiers.None)]
+    [InlineData(PhysicalKey.End, RawInputModifiers.Control)]
+    [InlineData(PhysicalKey.Home, RawInputModifiers.Control)]
+    public async Task TheKeysWithNoPlaceForTheOtherCursors_GoBackToOne(PhysicalKey key, RawInputModifiers modifiers)
+    {
+        var (window, _, view) = await Open("ab\nab\nab", caret: 1);
+        Press(window, PhysicalKey.ArrowDown, CtrlAlt);
+        Assert.Equal(2, view.Cursors?.Count);
+        Press(window, key, modifiers);
+        Assert.Null(view.Cursors);
+        window.Close();
+    }
+
+    // ---- the right-click menu ----
+
+    [AvaloniaFact]
+    public async Task TheMenusCutCopyAndPaste_ActAtEveryCursor()
+    {
+        var (window, editor, view) = await Open("ab\ncd");
+        Press(window, PhysicalKey.ArrowDown, CtrlAlt);
+        Press(window, PhysicalKey.End, RawInputModifiers.Shift);
+        void Click(string name) => view.FindControl<MenuItem>(name)!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+
+        Click("MenuCopy");
+        Pump();
+        Assert.Equal("ab\ncd", await window.Clipboard!.TryGetTextAsync());
+        Click("MenuCut");
+        Pump();
+        Assert.Equal("\n", editor.Text);
+        Assert.Equal(2, view.Cursors?.Count);
+
+        await window.Clipboard!.SetTextAsync("1\n2");
+        view.FindControl<MenuItem>("MenuPaste")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+        for (var i = 0; i < 10 && editor.Text == "\n"; i++)
+        {
+            await Task.Delay(10);
+            Pump();
+        }
+        Assert.Equal("1\n2", editor.Text);
+        window.Close();
+    }
+
+    // ---- Up / Down ----
+
+    [AvaloniaFact]
+    public async Task UpDown_KeepEachCursorsColumn_AcrossShorterLines()
+    {
+        var (window, _, view) = await Open("abcdef\nabcdef\nab\nab\nabcdef\nabcdef", caret: 5);
+        Press(window, PhysicalKey.ArrowDown, CtrlAlt);
+        for (var i = 0; i < 4; i++) Press(window, PhysicalKey.ArrowDown);
+        Assert.Equal([25, 32], view.Cursors!.Items.Select(s => s.Caret).ToArray());   // column 5 again on the last two lines
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task UpDown_CountATabAsTheColumnsItShows()
+    {
+        var (window, editor, view) = await Open("\tab\n\tab\nabcdefgh", caret: 3);
+        editor.Options.IndentationSize = 4;
+        Press(window, PhysicalKey.ArrowDown, CtrlAlt);   // the end of "\tab": column 6
+        Press(window, PhysicalKey.ArrowDown);
+        Assert.Equal([7, 14], view.Cursors!.Items.Select(s => s.Caret).ToArray());
         window.Close();
     }
 
@@ -321,6 +548,14 @@ public class ScriptMultiCursorTests : IDisposable
         Assert.Contains(ScriptTabKeys.Shortcuts, s => s.Keys.Contains(keys, StringComparison.Ordinal));
         Assert.Contains(ShortcutCatalog.Sections.Single(s => s.Title == "Script").Items, s => s.Keys.Contains(keys, StringComparison.Ordinal));
         Assert.Contains($"`{keys}`", File.ReadAllText(Path.Combine(RepoRoot(), "docs", "shortcuts.md")));
+    }
+
+    [Fact]
+    public void TheHelp_OffersAltClickAndAltDrag_ForTheKeysSomeDriversTake()
+    {
+        Assert.Contains("Alt+click", ScriptTabKeys.Shortcuts.Single(s => s.Keys == "Ctrl+Alt+Up / Down").Label, StringComparison.Ordinal);
+        Assert.Contains("Alt+click", ShortcutCatalog.Sections.Single(s => s.Title == "Script").Items.Single(s => s.Keys == "Ctrl+Alt+Up / Down").Text, StringComparison.Ordinal);
+        Assert.Contains("Some graphics drivers", File.ReadAllText(Path.Combine(RepoRoot(), "docs", "shortcuts.md")), StringComparison.Ordinal);
     }
 
     private static string RepoRoot()
