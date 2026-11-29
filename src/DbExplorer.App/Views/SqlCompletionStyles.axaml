@@ -100,4 +100,18 @@
     <Setter Property="FontFamily" Value="{DynamicResource DbxEditorFont}" />
     <Setter Property="FontSize" Value="{DynamicResource DbxMonoFontSize}" />
   </Style>
+
+  <!-- The signature card: above the caret while typing a call's arguments (ScriptTabView.Signature.cs). The current argument is
+       bold in the full text colour, the rest dim. -->
+  <Style Selector="Border.cmpDocCard.sigCard">
+    <Setter Property="MaxWidth" Value="560" />
+    <Setter Property="Padding" Value="10,6" />
+  </Style>
+  <Style Selector="StackPanel.cmpDoc > TextBlock.sigLine">
+    <Setter Property="FontFamily" Value="{DynamicResource DbxEditorFont}" />
+    <Setter Property="FontSize" Value="{DynamicResource DbxMonoFontSize}" />
+    <Setter Property="Foreground" Value="{DynamicResource DbxTextDim}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="Border.sigCard StackPanel.cmpDoc"><Setter Property="Spacing" Value="3" /></Style>
 </Styles>

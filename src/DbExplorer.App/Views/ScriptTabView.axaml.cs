@@ -52,6 +52,7 @@ public partial class ScriptTabView : UserControl
         SearchPanel.Install(Editor);   // Ctrl+F, F3 / Shift+F3, case and whole-word options
         InitMultiCursor();   // first: with several cursors, typed text is theirs, not the completion's nor the pairing's
         InitCompletion();
+        InitSignatureHelp();
         InitErrorSquiggle();
         InitEditing();
         // After the completion: a character that ends the word closes the list first, then it is paired.

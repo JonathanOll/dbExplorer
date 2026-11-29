@@ -349,6 +349,7 @@ internal static partial class Scenes
         ("script-empty", ScriptEmpty),
         ("script-write-check", ScriptWriteCheck),
         ("script-multicursor", ScriptMultiCursor),
+        ("script-signature", ScriptSignature),
         ("plan-sqlite", PlanSqlite),
         ("plan-sqlserver", PlanSqlServer),
         ("plan-compare", PlanCompare),
