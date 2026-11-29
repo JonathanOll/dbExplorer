@@ -94,9 +94,9 @@ public partial class QuickOpenOverlay : UserControl
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
         if (_vm is null) return;
-        if (e.KeyModifiers == KeyModifiers.Alt && e.Key is >= Key.D1 and <= Key.D5 && _vm.HasTypeToggles)
+        if (ScriptTabKeys.DigitOf(e.Key, e.KeyModifiers, KeyModifiers.Alt) is >= 1 and <= 5 and var digit && _vm.HasTypeToggles)
         {
-            _vm.ToggleType(e.Key - Key.D1);
+            _vm.ToggleType(digit - 1);
             e.Handled = true;
             return;
         }

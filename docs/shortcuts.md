@@ -3,6 +3,11 @@
 Every shortcut of the app. The same list is in the app (`F1`, and Settings > Shortcuts, which has a filter box and
 **Copy as markdown**).
 
+The keys are written for the US layout. A shortcut is bound to a key, not to the character it types, so on another
+layout a punctuation key keeps its place in the shortcut but prints another character: the app shows the character of
+**your** keyboard (the F1 list, the settings page, the script shortcuts, the menus and the tooltips), see
+[Other keyboard layouts](#other-keyboard-layouts).
+
 | Shortcut | Where | Action |
 | --- | --- | --- |
 | `Ctrl+Shift+K` | anywhere | Command palette: every command of the app, searchable (View > Command palette...; press again to close) |
@@ -41,7 +46,7 @@ Every shortcut of the app. The same list is in the app (`F1`, and Settings > Sho
 | `Ctrl+Shift+F` | script tab | Format the selection, or the whole script when nothing is selected (see [SQL formatting](scripts.md#sql-formatting)) |
 | `Ctrl+K, Ctrl+D` | script tab | Same as `Ctrl+Shift+F` |
 | `Ctrl+K, Ctrl+C` / `Ctrl+K, Ctrl+U` | script tab | Comment / uncomment the selected lines (after `Ctrl+K`, a key that completes no chord is ignored) |
-| `Ctrl+/` | script tab | Comment or uncomment the selected lines (`-- `) |
+| `Ctrl+/` | script tab | Comment or uncomment the selected lines (`-- `); `Ctrl+:` on AZERTY, the numpad `/` too |
 | `Shift+Alt+A` | script tab | Put `/* */` around the selection (or the current line), or take it off |
 | `Alt+Up` / `Alt+Down` | script tab | Move the selected lines up / down one line |
 | `Shift+Alt+Down` / `Shift+Alt+Up` | script tab | Duplicate the selected lines below / above |
@@ -54,10 +59,14 @@ Every shortcut of the app. The same list is in the app (`F1`, and Settings > Sho
 | `Shift+Alt+I` | script tab | A cursor at the end of every selected line |
 | `Alt+drag` | script editor | Column selection: one cursor (or selection) per line |
 | `Esc` / click | script tab, several cursors | Back to one cursor. While there are several, typing, `Backspace`, `Delete`, `Ctrl+Backspace` / `Ctrl+Delete`, `Enter`, `Tab` / `Shift+Tab`, the arrows, `Home` / `End` (with `Shift` and `Ctrl`), `Ctrl+C` / `Ctrl+X` / `Ctrl+V` (also from the right-click menu) act at every cursor (a paste with one line per cursor gives each its line). `Up` / `Down` keep each cursor's column across shorter lines. The line commands (`Alt+Up` / `Alt+Down`, `Shift+Alt+Up` / `Shift+Alt+Down`, `Ctrl+D`, `Ctrl+/`, `Ctrl+K Ctrl+C` / `Ctrl+K Ctrl+U`, `Shift+Alt+A`) act on the lines of every cursor, lines that follow each other as one block. `Ctrl+Space` completes when every cursor has typed the same word, and the item goes in at each. Each is one undo step: `Ctrl+Z` and `Ctrl+Y` / `Ctrl+Shift+Z` bring the cursors back with the text. `Ctrl+A`, `PageUp` / `PageDown` and `Ctrl+Home` / `Ctrl+End` go back to one cursor |
-| `Ctrl+Shift+[` / `Ctrl+Shift+]` | script tab | Fold / unfold the block at the cursor: a statement over several lines, `BEGIN ... END`, `CASE ... END`, a sub-query, a comment, a `$$` body, a `-- region` (or click the chevron in the gutter; a click on the `… N lines` pill unfolds it) |
+| `Ctrl+Shift+[` / `Ctrl+Shift+]` | script tab | Fold / unfold the block at the cursor: a statement over several lines, `BEGIN ... END`, `CASE ... END`, a sub-query, a comment, a `$$` body, a `-- region` (or click the chevron in the gutter; a click on the `… N lines` pill unfolds it). On AZERTY: `Ctrl+Shift+)` / `Ctrl+Shift+^` |
+| `Ctrl+Shift+Num -` / `Ctrl+Shift+Num +` | script tab | Fold / unfold the block at the cursor with the numpad (any layout) |
+| `Ctrl+K, Ctrl+L` | script tab | Unfold the folded block at the cursor, or fold it (letters only: the same keys on any layout) |
 | `Ctrl+K, Ctrl+0` / `Ctrl+K, Ctrl+J` | script tab | Fold all / unfold all (also in the right-click menu) |
 | `Tab` / `Shift+Tab` | script tab, lines selected | Indent / outdent the selected lines |
-| `Ctrl+=` / `Ctrl+-` / `Ctrl+0`, `Ctrl+wheel` | script editor | Larger / smaller / default editor font (10 to 24 px; the same setting as Settings > Editor > Font size). `Ctrl++` and the numpad `+` / `-` work too |
+| `Ctrl+=` / `Ctrl+-` / `Ctrl+0`, `Ctrl+wheel` | script editor | Larger / smaller / default editor font (10 to 24 px; the same setting as Settings > Editor > Font size). `Ctrl++` and the numpad `+` / `-` / `0` work too |
+| `Ctrl+1` ... `Ctrl+9` | script tab | Open result tab 1 to 9 (top-row digits with or without `Shift`, or the numpad) |
+| `F6` | script tab | Move between the editor and the results |
 | `F12` / `Ctrl+click` | script editor | Go to what the name stands for: a table opens its data, a column its table, a view or a routine its definition, an alias or a CTE puts the cursor on its declaration. While `Ctrl` is held, a name that can be gone to is underlined. Resting the pointer on a name shows a card (columns and keys of a table, type of a column, signature of a function) |
 | right-click | script editor | Editor menu: run, run all, explain plan, go to definition, format, comment, cut / copy / paste, select all |
 | `Esc` / `Enter` | script tab, "no WHERE" band | Do not run the UPDATE / DELETE without WHERE (the focused, safe choice) |
@@ -80,3 +89,19 @@ Every shortcut of the app. The same list is in the app (`F1`, and Settings > Sho
 | `Shift+arrows` / `Alt+click` / drag | result and table grids | Select a rectangle of cells |
 | `Ctrl+Space` / `Ctrl+click` on a header | result and table grids | Select (or unselect) whole columns |
 | `Esc` | result and table grids | Drop the cell or column selection |
+
+## Other keyboard layouts
+
+The shortcuts follow the key, as in VS Code on Windows. Letters, `Enter`, `F` keys, arrows and the numpad are the same
+everywhere; the keys below change. With French AZERTY nothing needs `AltGr`:
+
+| US QWERTY | French AZERTY | Action |
+| --- | --- | --- |
+| `Ctrl+/` | `Ctrl+:` (or numpad `/`) | Comment or uncomment the lines; `Ctrl+K, Ctrl+C` / `Ctrl+K, Ctrl+U` on any layout |
+| `Ctrl+Shift+[` / `Ctrl+Shift+]` | `Ctrl+Shift+)` / `Ctrl+Shift+^` | Fold / unfold; `Ctrl+Shift+Num -` / `Ctrl+Shift+Num +` or `Ctrl+K, Ctrl+L` on any layout |
+| `Ctrl+=` / `Ctrl++` | `Ctrl+=` / `Ctrl++` | Larger editor font, zoom a plan or a diagram in (numpad `+` too) |
+| `Ctrl+-` | `Ctrl+Num -` | Smaller editor font, zoom out: AZERTY has no key of its own for `-` (`Ctrl+6` is result tab 6) |
+| `Ctrl+0` | `Ctrl+0` (the `à` key, with or without `Shift`, or numpad `0`) | Default font size, fit a plan or a diagram, set a cell to NULL; `Ctrl+K, Ctrl+0` folds all |
+| `Ctrl+1` ... `Ctrl+9` | `Ctrl+1` ... `Ctrl+9` (top-row keys, with or without `Shift`, or the numpad) | Result tab 1 to 9 |
+| `Alt+1` ... `Alt+5` | `Alt+1` ... `Alt+5` (same) | Quick open type chips |
+| `Ctrl+,` | `Ctrl+,` | Settings |

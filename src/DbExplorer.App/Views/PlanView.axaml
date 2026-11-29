@@ -41,13 +41,13 @@
           </StackPanel>
           <Button Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconRemove}" Click="OnZoomOutClick" AutomationProperties.Name="Zoom out">
             <ToolTip.Tip>
-              <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Zoom out (or mouse wheel)" /><Border Classes="kbd"><TextBlock Text="Ctrl+-" /></Border></StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Zoom out (or mouse wheel)" /><Border Classes="kbd"><TextBlock Text="{views:KeyLabel Ctrl+-}" /></Border></StackPanel>
             </ToolTip.Tip>
           </Button>
           <TextBlock Classes="dim num" Text="{Binding ZoomText}" MinWidth="38" TextAlignment="Center" VerticalAlignment="Center" />
           <Button Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconAdd}" Click="OnZoomInClick" AutomationProperties.Name="Zoom in">
             <ToolTip.Tip>
-              <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Zoom in (or mouse wheel)" /><Border Classes="kbd"><TextBlock Text="Ctrl++" /></Border></StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="Zoom in (or mouse wheel)" /><Border Classes="kbd"><TextBlock Text="{views:KeyLabel Ctrl++}" /></Border></StackPanel>
             </ToolTip.Tip>
           </Button>
           <Button Classes="ghost" MinHeight="28" Padding="8,0" Content="Fit" VerticalContentAlignment="Center" Click="OnFitClick" AutomationProperties.Name="Fit the plan to the window">

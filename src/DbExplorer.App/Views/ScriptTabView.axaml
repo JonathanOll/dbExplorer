@@ -25,7 +25,7 @@
       <Setter Property="BorderBrush" Value="{DynamicResource DbxAccent}" />
     </Style>
     <!-- Avalonia prints the "/" key as "OemQuestion" and Enter as "Return": the menu says what the key cap says -->
-    <Style Selector="MenuItem#MenuLineComment /template/ TextBlock#PART_InputGestureText"><Setter Property="Text" Value="Ctrl+/" /></Style>
+    <Style Selector="MenuItem#MenuLineComment /template/ TextBlock#PART_InputGestureText"><Setter Property="Text" Value="{views:KeyLabel Ctrl+/}" /></Style>
     <Style Selector="MenuItem#MenuRun /template/ TextBlock#PART_InputGestureText"><Setter Property="Text" Value="Ctrl+Enter" /></Style>
     <!-- Two-key chords: an InputGesture holds one key -->
     <Style Selector="MenuItem#MenuFoldAll /template/ TextBlock#PART_InputGestureText"><Setter Property="Text" Value="Ctrl+K, Ctrl+0" /></Style>
@@ -449,7 +449,7 @@
                       <DataTemplate x:DataType="views:ScriptShortcut">
                         <Grid ColumnDefinitions="*,Auto" Margin="0,2">
                           <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                          <Border Grid.Column="1" Classes="kbd" Margin="16,0,0,0"><TextBlock Text="{Binding Keys}" /></Border>
+                          <Border Grid.Column="1" Classes="kbd" Margin="16,0,0,0"><TextBlock Text="{Binding Keys, Converter={x:Static views:KeyLabelConverter.Instance}}" /></Border>
                         </Grid>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>

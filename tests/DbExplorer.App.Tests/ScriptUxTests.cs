@@ -390,7 +390,8 @@ public class ScriptUxTests : IDisposable
         Assert.Equal(2, ScriptTabKeys.ResultTabIndex(Key.NumPad3, KeyModifiers.Control));
         Assert.Null(ScriptTabKeys.ResultTabIndex(Key.D0, KeyModifiers.Control));
         Assert.Null(ScriptTabKeys.ResultTabIndex(Key.D1, KeyModifiers.None));
-        Assert.Null(ScriptTabKeys.ResultTabIndex(Key.D1, KeyModifiers.Control | KeyModifiers.Shift));
+        Assert.Equal(0, ScriptTabKeys.ResultTabIndex(Key.D1, KeyModifiers.Control | KeyModifiers.Shift));   // AZERTY: the digit is shifted
+        Assert.Null(ScriptTabKeys.ResultTabIndex(Key.D1, KeyModifiers.Control | KeyModifiers.Alt));
     }
 
     [Fact]

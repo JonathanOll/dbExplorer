@@ -114,7 +114,7 @@
                            right edges line up and the categories stay in one column -->
                       <Panel Grid.Column="3" MinWidth="128" Margin="12,0,0,0">
                         <Border Classes="kbd" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding HasShortcut}">
-                          <TextBlock Text="{Binding Shortcut}" />
+                          <TextBlock Text="{Binding Shortcut, Converter={x:Static views:KeyLabelConverter.Instance}}" />
                         </Border>
                         <PathIcon Data="{StaticResource IconChevronRight}" Width="10" Height="10" HorizontalAlignment="Right" Margin="0,0,2,0"
                                   IsVisible="{Binding HasChoices}" />

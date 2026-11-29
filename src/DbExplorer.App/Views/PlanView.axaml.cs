@@ -193,18 +193,13 @@ public partial class PlanView : UserControl
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
         if (_tab is null || _statement is null) return;
-        if (e.KeyModifiers == KeyModifiers.Control)
+        switch (ZoomKeys.Resolve(e.Key, e.KeyModifiers))
         {
-            switch (e.Key)
-            {
-                case Key.OemPlus or Key.Add: SetZoom(_tab.Zoom + 0.1); break;
-                case Key.OemMinus or Key.Subtract: SetZoom(_tab.Zoom - 0.1); break;
-                case Key.D0 or Key.NumPad0: Fit(); break;
-                default: return;
-            }
-            e.Handled = true;
-            return;
+            case ZoomKey.In: SetZoom(_tab.Zoom + 0.1); e.Handled = true; return;
+            case ZoomKey.Out: SetZoom(_tab.Zoom - 0.1); e.Handled = true; return;
+            case ZoomKey.Reset: Fit(); e.Handled = true; return;
         }
+        if (e.KeyModifiers == KeyModifiers.Control) return;
         if (e.KeyModifiers != KeyModifiers.None) return;
 
         var direction = e.Key switch { Key.Left => "left", Key.Right => "right", Key.Up => "up", Key.Down => "down", _ => null };

@@ -822,7 +822,7 @@
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="views:ShortcutItem">
                         <Grid ColumnDefinitions="150,*" Margin="0,3">
-                          <Border Classes="kbd" HorizontalAlignment="Left"><TextBlock Text="{Binding Keys}" /></Border>
+                          <Border Classes="kbd" HorizontalAlignment="Left"><TextBlock Text="{Binding Keys, Converter={x:Static views:KeyLabelConverter.Instance}}" /></Border>
                           <TextBlock Grid.Column="1" Classes="dim" Text="{Binding Text}" VerticalAlignment="Center" />
                         </Grid>
                       </DataTemplate>
@@ -892,7 +892,7 @@
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="views:ShortcutItem">
                           <Grid ColumnDefinitions="190,*" Margin="0,3">
-                            <Border Classes="kbd" HorizontalAlignment="Left"><TextBlock Text="{Binding Keys}" /></Border>
+                            <Border Classes="kbd" HorizontalAlignment="Left"><TextBlock Text="{Binding Keys, Converter={x:Static views:KeyLabelConverter.Instance}}" /></Border>
                             <TextBlock Grid.Column="1" Text="{Binding Text}" VerticalAlignment="Center" />
                           </Grid>
                         </DataTemplate>

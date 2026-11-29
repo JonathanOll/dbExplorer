@@ -146,12 +146,12 @@ public partial class PlanCompareView : UserControl
     // Ctrl+- / Ctrl++ / Ctrl+0, as in the plan view and the ER diagram.
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (_vm is null || e.KeyModifiers != KeyModifiers.Control) return;
-        switch (e.Key)
+        if (_vm is null) return;
+        switch (ZoomKeys.Resolve(e.Key, e.KeyModifiers))
         {
-            case Key.OemPlus or Key.Add: _vm.Zoom += 0.1; break;
-            case Key.OemMinus or Key.Subtract: _vm.Zoom -= 0.1; break;
-            case Key.D0 or Key.NumPad0: Fit(); break;
+            case ZoomKey.In: _vm.Zoom += 0.1; break;
+            case ZoomKey.Out: _vm.Zoom -= 0.1; break;
+            case ZoomKey.Reset: Fit(); break;
             default: return;
         }
         e.Handled = true;

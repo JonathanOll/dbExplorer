@@ -54,7 +54,54 @@ public class ScriptFoldingTests : IDisposable
         Pump();
     }
 
+    // A key as Windows reports it on another layout: its virtual key (Avalonia's Key) and the physical key it sits on.
+    private static void PressAs(Window window, Key key, PhysicalKey physical, RawInputModifiers modifiers)
+    {
+        window.KeyPress(key, modifiers, physical, null);
+        window.KeyRelease(key, modifiers, physical, null);
+        Pump();
+    }
+
     private static FoldingSection[] Folds(ScriptTabView view) => view.Folding!.AllFoldings.ToArray();
+
+    [AvaloniaFact]
+    public async Task OnAzerty_CtrlShiftParen_Folds_CtrlShiftCaret_Unfolds()
+    {
+        var (window, view, editor, _) = await Open(Script);
+        editor.CaretOffset = Script.IndexOf("WHEN", StringComparison.Ordinal);
+        const RawInputModifiers ctrlShift = RawInputModifiers.Control | RawInputModifiers.Shift;
+
+        // AZERTY: the ")" key (where US has "-") is VK_OEM_4, the dead "^" key (where US has "[") is VK_OEM_6.
+        PressAs(window, Key.OemOpenBrackets, PhysicalKey.Minus, ctrlShift);
+        Assert.Single(Folds(view), f => f.IsFolded);
+
+        PressAs(window, Key.OemCloseBrackets, PhysicalKey.BracketLeft, ctrlShift);
+        Assert.DoesNotContain(Folds(view), f => f.IsFolded);
+        Assert.Equal(Script, editor.Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task TheNumpadPair_AndCtrlK_CtrlL_FoldOnAnyLayout()
+    {
+        var (window, view, editor, _) = await Open(Script);
+        editor.CaretOffset = Script.IndexOf("WHEN", StringComparison.Ordinal);
+        const RawInputModifiers ctrlShift = RawInputModifiers.Control | RawInputModifiers.Shift;
+
+        Press(window, PhysicalKey.NumPadSubtract, ctrlShift);
+        Assert.Single(Folds(view), f => f.IsFolded);
+        Press(window, PhysicalKey.NumPadAdd, ctrlShift);
+        Assert.DoesNotContain(Folds(view), f => f.IsFolded);
+
+        Press(window, PhysicalKey.K);
+        Press(window, PhysicalKey.L);
+        Assert.Single(Folds(view), f => f.IsFolded);
+        Press(window, PhysicalKey.K);
+        Press(window, PhysicalKey.L);
+        Assert.DoesNotContain(Folds(view), f => f.IsFolded);
+        Assert.Equal(Script, editor.Text);   // neither the numpad nor the chord types anything
+        window.Close();
+    }
 
     [AvaloniaFact]
     public async Task Attach_ComputesTheFoldRanges()
@@ -198,6 +245,8 @@ public class ScriptFoldingTests : IDisposable
 
     [Theory]
     [InlineData("Ctrl+Shift+[ / ]")]
+    [InlineData("Ctrl+Shift+Num - / Num +")]
+    [InlineData("Ctrl+K, Ctrl+L")]
     [InlineData("Ctrl+K, Ctrl+0")]
     [InlineData("Ctrl+K, Ctrl+J")]
     public void TheFoldKeys_AreInTheThreeHelpLists(string keys)
@@ -205,7 +254,13 @@ public class ScriptFoldingTests : IDisposable
         Assert.Contains(ScriptTabKeys.Shortcuts, s => s.Keys == keys);
         Assert.Contains(ShortcutCatalog.Sections.Single(s => s.Title == "Script").Items, s => s.Keys == keys);
         var doc = File.ReadAllText(Path.Combine(RepoRoot(), "docs", "shortcuts.md"));
-        foreach (var part in keys == "Ctrl+Shift+[ / ]" ? ["`Ctrl+Shift+[`", "`Ctrl+Shift+]`"] : new[] { "`" + keys + "`" })
+        string[] parts = keys switch
+        {
+            "Ctrl+Shift+[ / ]" => ["`Ctrl+Shift+[`", "`Ctrl+Shift+]`"],
+            "Ctrl+Shift+Num - / Num +" => ["`Ctrl+Shift+Num -`", "`Ctrl+Shift+Num +`"],
+            _ => ["`" + keys + "`"],
+        };
+        foreach (var part in parts)
             Assert.Contains(part, doc);
     }
 

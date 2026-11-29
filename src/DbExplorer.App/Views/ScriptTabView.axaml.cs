@@ -564,6 +564,10 @@ public partial class ScriptTabView : UserControl
                 CollapseCursors();
                 SetAllFolded(resolved == ScriptKeyAction.FoldAll);
                 return;
+            case ScriptKeyAction.ToggleFold:
+                CollapseCursors();
+                if (!UnfoldAtCaret()) FoldAtCaret();
+                return;
             case ScriptKeyAction.FormatSql:
                 vm.FormatSqlCommand.Execute(null);
                 e.Handled = true;

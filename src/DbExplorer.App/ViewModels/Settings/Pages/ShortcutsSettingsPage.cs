@@ -50,7 +50,9 @@ public sealed partial class ShortcutsSettingsPage : SettingsPageViewModel
     }
 
     private static bool Matches(ShortcutItem item, string query) =>
-        item.Keys.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase) || item.Text.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase);
+        item.Keys.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)
+        || KeyLabels.Show(item.Keys).Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)   // what the keyboard prints ("Ctrl+:")
+        || item.Text.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase);
 
     private void Rebuild()
     {

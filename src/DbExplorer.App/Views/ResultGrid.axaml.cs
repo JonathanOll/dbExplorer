@@ -959,7 +959,8 @@ public partial class ResultGrid : UserControl
         var editing = _editing;
         var canWrite = editing is not null && (editing.CanEdit || editing.CanInsert);
 
-        if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.D0 or Key.NumPad0)
+        // Ctrl+Shift+0 too: the "0" of AZERTY is the unshifted "à" key, and some type it with Shift.
+        if (ScriptTabKeys.DigitOf(e.Key, e.KeyModifiers, KeyModifiers.Control) == 0)
         {
             if (!canWrite) return;
             e.Handled = true;

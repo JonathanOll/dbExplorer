@@ -163,18 +163,13 @@ public partial class DiagramView : UserControl
     private async void OnKeyDown(object? sender, KeyEventArgs e)
     {
         if (_tab is null) return;
-        if (e.KeyModifiers == KeyModifiers.Control)
+        switch (ZoomKeys.Resolve(e.Key, e.KeyModifiers))
         {
-            switch (e.Key)
-            {
-                case Key.OemPlus or Key.Add: _tab.ZoomBy(0.1); break;
-                case Key.OemMinus or Key.Subtract: _tab.ZoomBy(-0.1); break;
-                case Key.D0 or Key.NumPad0: Fit(); break;
-                default: return;
-            }
-            e.Handled = true;
-            return;
+            case ZoomKey.In: _tab.ZoomBy(0.1); e.Handled = true; return;
+            case ZoomKey.Out: _tab.ZoomBy(-0.1); e.Handled = true; return;
+            case ZoomKey.Reset: Fit(); e.Handled = true; return;
         }
+        if (e.KeyModifiers == KeyModifiers.Control) return;
         if (e.KeyModifiers != KeyModifiers.None) return;
         if (e.Key == Key.Enter && _tab.SelectedTable >= 0)
         {

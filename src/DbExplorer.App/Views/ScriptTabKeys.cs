@@ -91,10 +91,10 @@ public enum ScriptKeyAction
     /// <summary>F12: goes to what the name at the caret stands for (its table, definition or declaration).</summary>
     GoToDefinition,
 
-    /// <summary>Ctrl+Shift+[: folds the innermost range around the caret line.</summary>
+    /// <summary>Ctrl+Shift+[ (or numpad -): folds the innermost range around the caret line.</summary>
     Fold,
 
-    /// <summary>Ctrl+Shift+]: unfolds the folded ranges on the caret line.</summary>
+    /// <summary>Ctrl+Shift+] (or numpad +): unfolds the folded ranges on the caret line.</summary>
     Unfold,
 
     /// <summary>Ctrl+K, Ctrl+0: folds every range.</summary>
@@ -102,6 +102,9 @@ public enum ScriptKeyAction
 
     /// <summary>Ctrl+K, Ctrl+J: unfolds every range.</summary>
     UnfoldAll,
+
+    /// <summary>Ctrl+K, Ctrl+L: unfolds the folded block at the caret, or folds it (letters: the same keys on every layout).</summary>
+    ToggleFold,
 }
 
 /// <summary>One line of the shortcuts flyout.</summary>
@@ -143,14 +146,19 @@ public static class ScriptTabKeys
         (Key.Up, KeyModifiers.Control | KeyModifiers.Alt) => ScriptKeyAction.AddCursorAbove,
         (Key.Down, KeyModifiers.Control | KeyModifiers.Alt) => ScriptKeyAction.AddCursorBelow,
         (Key.I, KeyModifiers.Shift | KeyModifiers.Alt) => ScriptKeyAction.CursorsAtLineEnds,
-        // Ctrl+= is the "+" key without Shift; Ctrl+Shift+= (Ctrl++) and the numpad keys too.
-        (Key.OemPlus or Key.Add, KeyModifiers.Control) or (Key.OemPlus, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.ZoomIn,
-        (Key.OemMinus or Key.Subtract, KeyModifiers.Control) => ScriptKeyAction.ZoomOut,
-        (Key.D0 or Key.NumPad0, KeyModifiers.Control) => ScriptKeyAction.ZoomReset,
         (Key.F12, KeyModifiers.None) => ScriptKeyAction.GoToDefinition,
-        (Key.OemOpenBrackets, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.Fold,
-        (Key.OemCloseBrackets, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.Unfold,
-        _ => ScriptKeyAction.None,
+        // By virtual key, as VS Code on Windows: the [ and ] keys of US, the ")" and "^" keys of AZERTY (no AltGr). The
+        // numpad pair works on every layout.
+        (Key.OemOpenBrackets or Key.Subtract, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.Fold,
+        (Key.OemCloseBrackets or Key.Add, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.Unfold,
+        // Ctrl+= is the "+" key without Shift; Ctrl+Shift+= (Ctrl++) and the numpad keys too.
+        _ => ZoomKeys.Resolve(key, modifiers) switch
+        {
+            ZoomKey.In => ScriptKeyAction.ZoomIn,
+            ZoomKey.Out => ScriptKeyAction.ZoomOut,
+            ZoomKey.Reset => ScriptKeyAction.ZoomReset,
+            _ => ScriptKeyAction.None,
+        },
     };
 
     /// <summary>The actions that only mean something while the editor has the focus (they edit the text or its font).</summary>
@@ -172,13 +180,14 @@ public static class ScriptTabKeys
     /// key is then dropped, never handed to the editor (whose own Ctrl+D deletes the line).
     /// </summary>
     public static ScriptKeyAction ResolveChord(Key key, KeyModifiers modifiers) =>
-        modifiers is not (KeyModifiers.Control or KeyModifiers.None) ? ScriptKeyAction.None : key switch
+        DigitOf(key, modifiers, KeyModifiers.Control) == 0 || DigitOf(key, modifiers, KeyModifiers.None) == 0 ? ScriptKeyAction.FoldAll
+        : modifiers is not (KeyModifiers.Control or KeyModifiers.None) ? ScriptKeyAction.None : key switch
         {
             Key.D => ScriptKeyAction.FormatSql,
             Key.C => ScriptKeyAction.CommentLines,
             Key.U => ScriptKeyAction.UncommentLines,
-            Key.D0 or Key.NumPad0 => ScriptKeyAction.FoldAll,
             Key.J => ScriptKeyAction.UnfoldAll,
+            Key.L => ScriptKeyAction.ToggleFold,
             _ => ScriptKeyAction.None,
         };
 
@@ -233,10 +242,12 @@ public static class ScriptTabKeys
         new("A cursor on every line (column selection)", "Alt+drag"),
         new("Back to one cursor", "Esc"),
         new("Fold / unfold the block at the caret", "Ctrl+Shift+[ / ]"),
+        new("Fold / unfold the block at the caret (numpad)", "Ctrl+Shift+Num - / Num +"),
+        new("Fold or unfold the block at the caret (any keyboard)", "Ctrl+K, Ctrl+L"),
         new("Fold all", "Ctrl+K, Ctrl+0"),
         new("Unfold all", "Ctrl+K, Ctrl+J"),
         new("Indent / outdent the selected lines", "Tab / Shift+Tab"),
-        new("Larger / smaller editor font", "Ctrl+= / Ctrl+-"),
+        new("Larger / smaller editor font (numpad + / - too)", "Ctrl+= / Ctrl+-"),
         new("Default editor font size (Ctrl+wheel zooms too)", "Ctrl+0"),
         new("More editor commands", "Right-click"),
         new("Complete tables, columns and keywords (also while typing)", "Ctrl+Space"),
@@ -250,11 +261,18 @@ public static class ScriptTabKeys
     ];
 
     /// <summary>Ctrl+1 to Ctrl+9 select the 1st to 9th result tab: the 0-based index, or null for any other chord.</summary>
-    public static int? ResultTabIndex(Key key, KeyModifiers modifiers)
+    public static int? ResultTabIndex(Key key, KeyModifiers modifiers) =>
+        DigitOf(key, modifiers, KeyModifiers.Control) is >= 1 and var digit ? digit - 1 : null;
+
+    /// <summary>
+    /// The digit of a top-row or numpad digit key pressed with <paramref name="chord"/>, or null. The top-row key is also
+    /// taken with Shift added: on French AZERTY its digit is the shifted character ("&amp;" / "1"), and either way works.
+    /// </summary>
+    public static int? DigitOf(Key key, KeyModifiers modifiers, KeyModifiers chord)
     {
-        if (modifiers != KeyModifiers.Control) return null;
-        if (key is >= Key.D1 and <= Key.D9) return key - Key.D1;
-        if (key is >= Key.NumPad1 and <= Key.NumPad9) return key - Key.NumPad1;
+        if (key is >= Key.D0 and <= Key.D9 && (modifiers == chord || modifiers == (chord | KeyModifiers.Shift))) return key - Key.D0;
+        // Not with Alt alone: Alt+numpad digits type a character code on Windows.
+        if (key is >= Key.NumPad0 and <= Key.NumPad9 && modifiers == chord && chord != KeyModifiers.Alt) return key - Key.NumPad0;
         return null;
     }
 }

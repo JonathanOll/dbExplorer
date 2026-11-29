@@ -108,6 +108,9 @@ public sealed class FoldMargin : AbstractMargin
         }
     }
 
+    private static string TipFor(FoldingSection fold) =>
+        KeyLabels.Show(fold.IsFolded ? "Unfold (Ctrl+Shift+] or Ctrl+Shift+Num +)" : "Fold (Ctrl+Shift+[ or Ctrl+Shift+Num -)");
+
     private FoldingSection? HitTest(Point p)
     {
         if (TextView is not { VisualLinesValid: true } textView) return null;
@@ -120,7 +123,7 @@ public sealed class FoldMargin : AbstractMargin
         if (ReferenceEquals(fold, _hovered)) return;
         _hovered = fold;
         Cursor = fold is null ? null : new Cursor(StandardCursorType.Hand);
-        ToolTip.SetTip(this, fold is null ? null : fold.IsFolded ? "Unfold (Ctrl+Shift+])" : "Fold (Ctrl+Shift+[)");
+        ToolTip.SetTip(this, fold is null ? null : TipFor(fold));
         InvalidateVisual();
     }
 
@@ -141,7 +144,7 @@ public sealed class FoldMargin : AbstractMargin
         base.OnPointerPressed(e);
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || HitTest(e.GetPosition(this)) is not { } fold) return;
         fold.IsFolded = !fold.IsFolded;
-        ToolTip.SetTip(this, fold.IsFolded ? "Unfold (Ctrl+Shift+])" : "Fold (Ctrl+Shift+[)");
+        ToolTip.SetTip(this, TipFor(fold));
         InvalidateVisual();
         Toggled?.Invoke();
         e.Handled = true;

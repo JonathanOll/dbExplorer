@@ -470,7 +470,9 @@
     <Setter Property="CornerRadius" Value="{DynamicResource DbxRadius}" />
     <Setter Property="Margin" Value="0,1" />
   </Style>
+  <!-- the key caps of the user's keyboard: "Ctrl+," and "Ctrl+0", not Avalonia's "Ctrl+OemComma" and "Ctrl+D0" -->
   <Style Selector="MenuItem /template/ TextBlock#PART_InputGestureText">
+    <Setter Property="Text" Value="{Binding $parent[MenuItem].InputGesture, Converter={x:Static views:KeyLabelConverter.Instance}}" />
     <Setter Property="FontSize" Value="{DynamicResource DbxSmallFontSize}" />
     <Setter Property="HorizontalAlignment" Value="Right" />
     <Setter Property="Margin" Value="32,0,0,0" />
