@@ -12,7 +12,8 @@ namespace DbExplorer.App.Views;
 /// <summary>
 /// Autocomplete of the script editor. The list is AvaloniaEdit's completion window, created the first time it is needed, over
 /// the items of <see cref="SqlCompletion"/> (a pure function of the text, the caret and the schema already loaded: nothing is
-/// ever queried while typing). It opens on Ctrl+Space, after a '.' that follows a name, and after the second letter of a word;
+/// ever queried while typing). It opens on Ctrl+Space (also after a '*' of a select list, to expand it), after a '.' that
+/// follows a name, and after the second letter of a word;
 /// the as-you-type opening is skipped while a script runs and while text is selected.
 /// </summary>
 public partial class ScriptTabView
@@ -83,7 +84,7 @@ public partial class ScriptTabView
         _completion?.Close();
 
         var caret = Editor.CaretOffset;
-        var items = SqlCompletion.Complete(Editor.Text, caret, vm.CompletionSchema, vm.Connection.Kind);
+        var items = SqlCompletion.Complete(Editor.Text, caret, vm.CompletionSchema, vm.Connection.Kind, snippets: true);
         if (items.Count == 0) return;
 
         EnsureCompletionStyles();
@@ -99,7 +100,8 @@ public partial class ScriptTabView
         window = new CompletionWindow(Editor.TextArea);
         var start = items[0].ReplaceStart;
         // The list narrows on what follows an opening quote; the quote itself is part of the replaced text.
-        if (start < caret && Editor.Document.GetCharAt(start) is '"' or '[' or '`') start++;
+        // An expansion filters on the whole "*" or "o.*" it replaces.
+        if (start < caret && items[0].Kind != CompletionKind.Expansion && Editor.Document.GetCharAt(start) is '"' or '[' or '`') start++;
         window.StartOffset = start;
         foreach (var item in items) window.CompletionList.CompletionData.Add(new SqlCompletionData(item));
         window.Closed += (_, _) =>

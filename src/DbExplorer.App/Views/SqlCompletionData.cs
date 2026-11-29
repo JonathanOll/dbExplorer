@@ -4,21 +4,23 @@ using Avalonia.Media;
 using AvaloniaEdit.CodeCompletion;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
+using AvaloniaEdit.Snippets;
 using DbExplorer.Core.Scripting;
 
 namespace DbExplorer.App.Views;
 
-/// <summary>One line of the completion list: a monochrome icon by kind, the label, a dim detail on the right.</summary>
+/// <summary>
+/// One line of the completion list: a monochrome icon by kind, the label in the code font, a dim detail on the right; the
+/// item's <see cref="CompletionItem.Description"/> fills the detail pane next to the list. A snippet is inserted with its tab stops.
+/// </summary>
 internal sealed class SqlCompletionData(CompletionItem item) : ICompletionData
 {
-    // Two shapes Icons.axaml has no equivalent of (Material "code" and "functions"), parsed on first use.
+    // A shape Icons.axaml has no equivalent of (Material "code"), parsed on first use.
     private static readonly Lazy<Geometry> KeywordIcon = new(() => StreamGeometry.Parse(
         "M9.4 16.6L4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0l4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"));
 
-    private static readonly Lazy<Geometry> FunctionIcon = new(() => StreamGeometry.Parse(
-        "M18 4H6v2l6.5 6L6 18v2h12v-3h-7l5-5-5-5h7z"));
-
     private Control? _content;
+    private Control? _description;
 
     public CompletionItem Item => item;
 
@@ -29,7 +31,7 @@ internal sealed class SqlCompletionData(CompletionItem item) : ICompletionData
 
     public object Content => _content ??= BuildContent();
 
-    public object? Description => null;
+    public object? Description => item.Description is null ? null : _description ??= BuildDescription(item);
 
     public double Priority => 0;
 
@@ -41,34 +43,81 @@ internal sealed class SqlCompletionData(CompletionItem item) : ICompletionData
 
         var document = textArea.Document;
         var start = completionSegment.Offset;
-        // The window filters on what follows the opening quote the user typed; that quote is replaced too. Only then does the item
-        // start before the segment: a quote that closes the previous name stays.
-        if (item.ReplaceStart == start - 1 && document.GetCharAt(start - 1) is '"' or '[' or '`') start--;
         var end = Math.Max(start, completionSegment.EndOffset);
-        // The quote or bracket already closed after the caret (added by the editor) is replaced too: the item brings its own.
-        if (start == item.ReplaceStart && start < end && end < document.TextLength
-            && document.GetCharAt(start) is var opener and ('"' or '[' or '`') && document.GetCharAt(end) == (opener == '[' ? ']' : opener))
-            end++;
+        if (item.Kind != CompletionKind.Expansion)
+        {
+            // The window filters on what follows the opening quote the user typed; that quote is replaced too. Only then does the item
+            // start before the segment: a quote that closes the previous name stays.
+            if (item.ReplaceStart == start - 1 && document.GetCharAt(start - 1) is '"' or '[' or '`') start--;
+            // The quote or bracket already closed after the caret (added by the editor) is replaced too: the item brings its own.
+            if (start == item.ReplaceStart && start < end && end < document.TextLength
+                && document.GetCharAt(start) is var opener and ('"' or '[' or '`') && document.GetCharAt(end) == (opener == '[' ? ']' : opener))
+                end++;
+        }
+
+        if (item.Kind == CompletionKind.Snippet)
+        {
+            document.Remove(start, end - start);
+            textArea.ClearSelection();
+            textArea.Caret.Offset = start;
+            BuildSnippet(item.Text).Insert(textArea);
+            return;
+        }
         document.Replace(start, end - start, item.Text);
         textArea.Caret.Offset = start + item.Text.Length;
     }
 
+    /// <summary>The AvaloniaEdit snippet of a template: Tab moves between the fields, a repeated field follows the first one.</summary>
+    internal static Snippet BuildSnippet(string template)
+    {
+        var snippet = new Snippet();
+        var fields = new Dictionary<int, SnippetReplaceableTextElement>();
+        foreach (var part in SqlSnippets.Parse(template))
+        {
+            switch (part)
+            {
+                case SnippetPart.Text t:
+                    snippet.Elements.Add(new SnippetTextElement { Text = t.Value });
+                    break;
+                case SnippetPart.Field f when fields.TryGetValue(f.Index, out var first):
+                    snippet.Elements.Add(new SnippetBoundElement { TargetElement = first });
+                    break;
+                case SnippetPart.Field f:
+                    var field = new SnippetReplaceableTextElement { Text = f.Placeholder };
+                    fields[f.Index] = field;
+                    snippet.Elements.Add(field);
+                    break;
+                case SnippetPart.Caret:
+                    snippet.Elements.Add(new SnippetCaretElement());
+                    break;
+            }
+        }
+        return snippet;
+    }
+
     private Control BuildContent()
     {
+        var key = item.Kind == CompletionKind.Column && item.Detail?.EndsWith("· PK", StringComparison.Ordinal) == true;
         var icon = new PathIcon { Data = item.Kind switch
         {
             CompletionKind.Table => IconGeometry("IconTable"),
             CompletionKind.View => IconGeometry("IconView"),
-            CompletionKind.Column => IconGeometry("IconColumn"),
+            CompletionKind.Column => IconGeometry(key ? "IconKey" : "IconColumn"),
             CompletionKind.Schema => IconGeometry("IconSchema"),
             CompletionKind.Alias => IconGeometry("IconLink"),
-            CompletionKind.Function => FunctionIcon.Value,
+            CompletionKind.Function => IconGeometry("IconFunction"),
+            CompletionKind.Join => IconGeometry("IconDiagram"),
+            CompletionKind.Expansion => IconGeometry("IconColumn"),
+            CompletionKind.Snippet => IconGeometry("IconScript"),
             _ => KeywordIcon.Value,
         } };
         icon.Classes.Add("cmpIcon");
+        icon.Classes.Add(item.Kind.ToString().ToLowerInvariant());
+        if (key) icon.Classes.Add("key");
 
         var label = new TextBlock { Text = item.Label };
         label.Classes.Add("cmpLabel");
+        if (item.Kind == CompletionKind.Keyword) label.Classes.Add("keyword");
         var grid = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("Auto,*,Auto") };
         grid.Classes.Add("cmpRow");
         grid.Children.Add(icon);
@@ -82,6 +131,29 @@ internal sealed class SqlCompletionData(CompletionItem item) : ICompletionData
             grid.Children.Add(detail);
         }
         return grid;
+    }
+
+    /// <summary>The detail pane: the first line as a title in the code font, the rest dim (code font too for SQL text).</summary>
+    private static Control BuildDescription(CompletionItem item)
+    {
+        var lines = item.Description!.Split('\n');
+        var panel = new StackPanel();
+        panel.Classes.Add("cmpDoc");
+        var title = new TextBlock { Text = lines[0] };
+        title.Classes.Add("cmpDocTitle");
+        panel.Children.Add(title);
+        var code = item.Kind is CompletionKind.Snippet or CompletionKind.Expansion or CompletionKind.Join;
+        if (lines.Length > 1)
+        {
+            var body = new TextBlock { Text = string.Join("\n", lines.Skip(1)) };
+            body.Classes.Add("cmpDocBody");
+            if (code) body.Classes.Add("code");
+            panel.Children.Add(body);
+        }
+        // Its own card: the popup's ContentControl.ToolTip is styled by AvaloniaEdit's theme, which sits nearer than the app styles.
+        var card = new Border { Child = panel };
+        card.Classes.Add("cmpDocCard");
+        return card;
     }
 
     private static Geometry? IconGeometry(string key) =>

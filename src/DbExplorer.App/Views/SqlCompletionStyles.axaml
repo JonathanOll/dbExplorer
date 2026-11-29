@@ -1,13 +1,13 @@
-<!-- The look of the autocomplete popup (AvaloniaEdit CompletionWindow). Added to the application styles the first time the list
-     opens (ScriptTabView.Completion.cs), so nothing of it costs startup time. The popup is not part of the script tab's visual
-     tree, so the tab's own styles do not reach it. Colours: Dbx* tokens only. -->
+<!-- The look of the autocomplete popup (AvaloniaEdit CompletionWindow) and of its detail pane. Added to the application styles the
+     first time the list opens (ScriptTabView.Completion.cs), so nothing of it costs startup time. The popup is not part of the
+     script tab's visual tree, so the tab's own styles do not reach it. Colours: Dbx* tokens only. -->
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:cc="using:AvaloniaEdit.CodeCompletion">
   <Style Selector="cc|CompletionList">
-    <Setter Property="MinWidth" Value="300" />
-    <Setter Property="MaxWidth" Value="560" />
-    <Setter Property="MaxHeight" Value="296" />
+    <Setter Property="MinWidth" Value="320" />
+    <Setter Property="MaxWidth" Value="620" />
+    <Setter Property="MaxHeight" Value="300" />
     <Setter Property="FontSize" Value="{DynamicResource DbxFontSize}" />
     <Setter Property="Template">
       <ControlTemplate>
@@ -35,11 +35,11 @@
     </Setter>
   </Style>
   <Style Selector="cc|CompletionListBox ListBoxItem">
-    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="MinHeight" Value="26" />
     <Setter Property="Padding" Value="8,0" />
     <Setter Property="Margin" Value="0" />
   </Style>
-  <Style Selector="Grid.cmpRow"><Setter Property="MinHeight" Value="28" /></Style>
+  <Style Selector="Grid.cmpRow"><Setter Property="MinHeight" Value="26" /></Style>
   <Style Selector="Grid.cmpRow > PathIcon.cmpIcon">
     <Setter Property="Width" Value="14" />
     <Setter Property="Height" Value="14" />
@@ -47,10 +47,21 @@
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Foreground" Value="{DynamicResource DbxIcon}" />
   </Style>
+  <!-- Muted tints by kind, as in the navigator; a primary key column shows the key. Joins and expansions are accent (they write more than a name). -->
+  <Style Selector="Grid.cmpRow > PathIcon.cmpIcon.table"><Setter Property="Foreground" Value="{DynamicResource DbxIconTable}" /></Style>
+  <Style Selector="Grid.cmpRow > PathIcon.cmpIcon.view"><Setter Property="Foreground" Value="{DynamicResource DbxIconView}" /></Style>
+  <Style Selector="Grid.cmpRow > PathIcon.cmpIcon.schema"><Setter Property="Foreground" Value="{DynamicResource DbxIconFolder}" /></Style>
+  <Style Selector="Grid.cmpRow > PathIcon.cmpIcon.key"><Setter Property="Foreground" Value="{DynamicResource DbxIconKey}" /></Style>
+  <Style Selector="Grid.cmpRow > PathIcon.cmpIcon.join"><Setter Property="Foreground" Value="{DynamicResource DbxAccent}" /></Style>
+  <Style Selector="Grid.cmpRow > PathIcon.cmpIcon.expansion"><Setter Property="Foreground" Value="{DynamicResource DbxAccent}" /></Style>
+  <Style Selector="Grid.cmpRow > PathIcon.cmpIcon.keyword"><Setter Property="Foreground" Value="{DynamicResource DbxSyntaxKeyword}" /></Style>
   <Style Selector="Grid.cmpRow > TextBlock.cmpLabel">
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="FontFamily" Value="{DynamicResource DbxEditorFont}" />
+    <Setter Property="FontSize" Value="{DynamicResource DbxMonoFontSize}" />
   </Style>
+  <Style Selector="Grid.cmpRow > TextBlock.cmpLabel.keyword"><Setter Property="Foreground" Value="{DynamicResource DbxSyntaxKeyword}" /></Style>
   <Style Selector="Grid.cmpRow > TextBlock.cmpDetail">
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="HorizontalAlignment" Value="Right" />
@@ -58,6 +69,35 @@
     <Setter Property="FontSize" Value="{DynamicResource DbxSmallFontSize}" />
     <Setter Property="Foreground" Value="{DynamicResource DbxTextDim}" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-    <Setter Property="MaxWidth" Value="220" />
+    <Setter Property="MaxWidth" Value="200" />
+  </Style>
+
+  <!-- The detail pane: AvaloniaEdit shows the selected item's Description beside the list; the description brings its own card. -->
+  <Style Selector="Border.cmpDocCard">
+    <Setter Property="MaxWidth" Value="380" />
+    <Setter Property="Background" Value="{DynamicResource DbxSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DbxBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DbxCardRadius}" />
+    <Setter Property="Padding" Value="12,10" />
+    <Setter Property="Margin" Value="4,0,0,0" />
+  </Style>
+  <Style Selector="StackPanel.cmpDoc"><Setter Property="Spacing" Value="6" /></Style>
+  <Style Selector="StackPanel.cmpDoc > TextBlock.cmpDocTitle">
+    <Setter Property="FontFamily" Value="{DynamicResource DbxEditorFont}" />
+    <Setter Property="FontSize" Value="{DynamicResource DbxMonoFontSize}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource DbxText}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="StackPanel.cmpDoc > TextBlock.cmpDocBody">
+    <Setter Property="FontSize" Value="{DynamicResource DbxSmallFontSize}" />
+    <Setter Property="Foreground" Value="{DynamicResource DbxTextDim}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="LineHeight" Value="17" />
+  </Style>
+  <Style Selector="StackPanel.cmpDoc > TextBlock.cmpDocBody.code">
+    <Setter Property="FontFamily" Value="{DynamicResource DbxEditorFont}" />
+    <Setter Property="FontSize" Value="{DynamicResource DbxMonoFontSize}" />
   </Style>
 </Styles>

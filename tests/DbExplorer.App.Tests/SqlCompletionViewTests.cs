@@ -8,6 +8,7 @@ using Avalonia.VisualTree;
 using AvaloniaEdit;
 using DbExplorer.App.ViewModels;
 using DbExplorer.App.Views;
+using DbExplorer.Core.Model;
 using DbExplorer.Core.Scripting;
 
 namespace DbExplorer.App.Tests;
@@ -83,7 +84,7 @@ public class SqlCompletionViewTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task CtrlSpace_WithoutALoadedSchema_OffersKeywordsAndFunctionsOnly()
+    public async Task CtrlSpace_WithoutALoadedSchema_OffersKeywordsFunctionsAndSnippetsOnly()
     {
         var (window, view, _, _) = await Open("SELECT ", withSession: false);
 
@@ -91,7 +92,7 @@ public class SqlCompletionViewTests : IDisposable
 
         Assert.NotNull(view.OpenCompletion);
         Assert.All(Shown(view), d =>
-            Assert.True(((SqlCompletionData)d).Item.Kind is CompletionKind.Keyword or CompletionKind.Function));
+            Assert.True(((SqlCompletionData)d).Item.Kind is CompletionKind.Keyword or CompletionKind.Function or CompletionKind.Snippet));
         window.Close();
     }
 
@@ -112,6 +113,46 @@ public class SqlCompletionViewTests : IDisposable
         Assert.Equal("SELECT x.id".Length, editor.CaretOffset);
         Assert.Equal(editor.Text, tab.Text);
         window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task CtrlSpace_AfterAStar_ExpandsItToTheColumns()
+    {
+        var (window, view, editor, _) = await Open("SELECT * FROM t");
+        editor.CaretOffset = "SELECT *".Length;
+
+        CtrlSpace(window);
+        Assert.NotNull(view.OpenCompletion);
+        Assert.Equal(CompletionKind.Expansion, ((SqlCompletionData)Shown(view)[0]).Item.Kind);
+        Press(window, Key.Enter, PhysicalKey.Enter);
+
+        Assert.Equal("SELECT id, name FROM t", editor.Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task ASnippet_IsInsertedWithItsFields_TheFirstOneSelected()
+    {
+        var (window, _, editor, _) = await Open("sel");
+        var template = SqlSnippets.For(DbKind.Sqlite).Single(s => s.Trigger == "sel").Template;
+        var data = new SqlCompletionData(new CompletionItem(template, "sel", CompletionKind.Snippet, null, 0, 3));
+
+        data.Complete(editor.TextArea, new AvaloniaEdit.Document.TextSegment { StartOffset = 0, Length = 3 }, EventArgs.Empty);
+        Pump();
+
+        Assert.Equal("SELECT *\nFROM table", editor.Text.Replace("\r\n", "\n"));
+        Assert.Equal("*", editor.SelectedText);   // the first field, ready to be typed over
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void AnItemWithADescription_HasADetailPane()
+    {
+        var item = new SqlCompletionData(new CompletionItem("id", "id", CompletionKind.Column, "INTEGER · PK", 0, 0) { Description = "t.id\nINTEGER · not null" });
+
+        var pane = Assert.IsType<StackPanel>(Assert.IsType<Border>(item.Description).Child);
+        Assert.Equal(2, pane.Children.Count);
+        Assert.Null(new SqlCompletionData(new CompletionItem("x", "x", CompletionKind.Keyword, null, 0, 0)).Description);
     }
 
     [AvaloniaFact]

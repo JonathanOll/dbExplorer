@@ -319,6 +319,9 @@ internal sealed class Demo : IDisposable
 
 internal static partial class Scenes
 {
+    /// <summary>Popups a scene opened, painted over its window when it is saved (then cleared).</summary>
+    internal static readonly List<TopLevel> Overlays = [];
+
     private static readonly (string Name, Func<Demo, Task<Window?>> Run)[] All =
     [
         ("empty", Empty),
@@ -340,6 +343,9 @@ internal static partial class Scenes
         ("script", s => Script(s, false)),
         ("script-error", s => Script(s, true)),
         ("script-caret", ScriptCaret),
+        ("script-completion", s => CompletionScene(s, "SELECT c.name, o.total\nFROM orders o\nJOIN customers c ON |")),
+        ("script-completion-join", s => CompletionScene(s, "SELECT *\nFROM orders o\nJOIN |")),
+        ("script-completion-columns", s => CompletionScene(s, "SELECT o.|\nFROM orders o", down: 1)),
         ("plan-sqlite", PlanSqlite),
         ("plan-sqlserver", PlanSqlServer),
         ("plan-compare", PlanCompare),
@@ -437,6 +443,7 @@ internal static partial class Scenes
             }
             finally
             {
+                Overlays.Clear();
                 // a scene may run under custom settings: the next one starts from the defaults
                 SettingsService.Instance = new SettingsService(new AppSettings());
                 AppearanceApplier.Apply(new AppSettings());
@@ -459,7 +466,28 @@ internal static partial class Scenes
         // (wrapped or missing tabs, clipped texts) and the output differs from one run to the next.
         for (var i = 0; i < 12; i++) { window.UpdateLayout(); Pump(); Thread.Sleep(40); }
         var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("no frame captured");
-        frame.Save(path);
+        if (Scenes.Overlays.Count == 0)
+        {
+            frame.Save(path);
+            return;
+        }
+
+        // Popups (the completion list and its detail pane) are top levels of their own: painted over the window where they sit.
+        using var composed = new RenderTargetBitmap(frame.PixelSize, frame.Dpi);
+        using (var dc = composed.CreateDrawingContext())
+        {
+            dc.DrawImage(frame, new Rect(frame.Size));
+            var origin = window.PointToScreen(new Point());
+            foreach (var overlay in Scenes.Overlays)
+            {
+                for (var i = 0; i < 6; i++) { overlay.UpdateLayout(); Pump(); }
+                if (overlay.CaptureRenderedFrame() is not { } part) continue;
+                var at = overlay.PointToScreen(new Point()) - origin;
+                dc.DrawImage(part, new Rect(at.X / window.RenderScaling, at.Y / window.RenderScaling, part.Size.Width, part.Size.Height));
+            }
+        }
+        composed.Save(path);
+        Scenes.Overlays.Clear();
     }
 
     private static async Task Settle()
