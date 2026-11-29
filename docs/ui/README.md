@@ -228,6 +228,14 @@ current-cell frame: 2 px accent, inside the cell).
   Core `MultiEdits` / `MultiLineEdits` (one undo step each; undo and redo bring the cursors back through `MultiCursorHistory`).
   While there are several, a faint "3 cursors" / "3 selections" with an `Esc` key cap sits at the editor's bottom right (where
   the empty-editor hint goes); the completion list opens only when every cursor typed the same word. Scene: `script-multicursor`.
+  Hover and go to definition (Core `SqlNameResolver`, read like the completion, from the loaded schema only): a 400 ms pause
+  on a name opens a card in the completion detail style (`SqlHoverCard`, styles in `SqlHoverStyles.axaml`, loaded on first use):
+  a table lists its first 12 columns with types, the key icon and `→ target` of foreign keys; a column its type, nullability,
+  keys and table; an alias or a CTE what it stands for; a function its signature. On the red underline of a failed statement
+  the card shows the error first (no second tooltip). Moving off the name, scrolling or typing hides it. While `Ctrl` is held a
+  name that can be gone to is underlined in `DbxLink` with a hand cursor; `Ctrl+click`, `F12` and the menu's "Go to definition"
+  (disabled with the reason) open the table, the column's table, a view's or routine's definition, or select an alias's or
+  CTE's declaration. Scene: `script-hover`.
 - **Claude panel** (`ClaudePanelView`, 400 px right of the editor and results, 380 in the Upgrade dialog; only while the
   integration is on): title and access level, close; the request box (Generate), or what will be sent with its exact text
   (first question of a connection), then the proposed change (removed on error tint, added on success tint) above the answer.
@@ -284,7 +292,7 @@ dotnet run --project tools/UiShots -- <outDir> [scene,scene...|all] [light|dark]
 dotnet run --project tools/UiShots -- --scroll 3        # scroll benchmark of a 200 x 20 grid, prints ms per frame
 ```
 
-Scenes: `er-diagram`, `er-diagram-focus`, `er-diagram-hover`, `er-diagram-large`, `er-diagram-export`, `empty`, `main-table`, `table-edit`, `table-structure`, `table-structure-wide`, `script`, `script-error`, `script-empty`, `script-write-check`, `quick-open`, `quick-open-extended`, `quick-open-words`, `connection-dialog`, `connection-dialog-entra`, `connection-dialog-ssh`, `connection-dialog-tls`, `host-key-dialog`,
+Scenes: `er-diagram`, `er-diagram-focus`, `er-diagram-hover`, `er-diagram-large`, `er-diagram-export`, `empty`, `main-table`, `table-edit`, `table-structure`, `table-structure-wide`, `script`, `script-error`, `script-empty`, `script-hover`, `script-write-check`, `quick-open`, `quick-open-extended`, `quick-open-words`, `connection-dialog`, `connection-dialog-entra`, `connection-dialog-ssh`, `connection-dialog-tls`, `host-key-dialog`,
 `sql-preview`, `virtual-key`, `history` (the Query history window), `search`, `search-data`, `format-sql`, `confirm-dialog`, `live-theme-switch` (flips the theme while the window shows),
 `main-table-125` (1024x640 DIP, the 1280x800 window at 125 percent scaling), the Settings dialog (`settings-appearance`,
 `settings-editor`, `settings-results`, `settings-history`, `settings-format`, `settings-shortcuts`, `settings-upgrade`, `settings-search`, `settings-appearance-125`), `settings-claude`, `settings-claude-activity`, `script-claude`,

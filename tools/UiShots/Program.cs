@@ -351,6 +351,7 @@ internal static partial class Scenes
         ("script-parameters", ScriptParametersScene),
         ("script-multicursor", ScriptMultiCursor),
         ("script-signature", ScriptSignature),
+        ("script-hover", ScriptHover),
         ("plan-sqlite", PlanSqlite),
         ("plan-sqlserver", PlanSqlServer),
         ("plan-compare", PlanCompare),
