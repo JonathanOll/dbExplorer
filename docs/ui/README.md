@@ -74,7 +74,7 @@ toolbar 40, document tab strip 38, sub tab strip 36, text box / combo 32, button
 | `DbxBadgeFontSize` | 11.5 | text of a `Border.badge`, set by the style: views do not set `FontSize` on badge text |
 | `DbxMonoFontSize` | 12 | code, identifiers and SQL snippets in `DbxMonoFont` outside the editor (the editor uses `DbxEditorFontSize`) |
 | `DbxMonoFont`, `DbxCardShadow`, `DbxFocusGlow`, `DbxFocusGlowError`, `DbxFocusInset` | | font and box shadows (focus glow of inputs, inset ring of tabs) |
-| `DbxEditorFont`, `DbxEditorFontSize`, `DbxUiScale` | Consolas, 13, 1.0 | **configurable** (Settings > Editor / Appearance), see rule 9 and 10 |
+| `DbxEditorFont`, `DbxEditorFontSize`, `DbxUiScale` | Cascadia Mono (else Consolas), 13, 1.0 | **configurable** (Settings > Editor / Appearance), see rule 9 and 10 |
 
 ## Tokens
 

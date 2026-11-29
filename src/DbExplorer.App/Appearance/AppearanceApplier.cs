@@ -74,12 +74,12 @@ public static class AppearanceApplier
         s_applied = settings;
     }
 
-    /// <summary>The editor's font family: the chosen installed family (falling back to the theme stack), else the theme's mono font.</summary>
-    public static FontFamily EditorFont(Application app, EditorSettings editor)
-    {
-        if (editor.FontFamily.Length > 0) return new FontFamily(editor.FontFamily + ", " + ThemeMonoName(app));
-        return app.TryFindResource("DbxMonoFont", out var mono) && mono is FontFamily f ? f : FontFamily.Default;
-    }
+    /// <summary>The editor font when none is chosen: Cascadia Mono where Windows ships it (11), else Consolas.</summary>
+    public const string DefaultEditorFont = "Cascadia Mono, Consolas";
+
+    /// <summary>The editor's font family: the chosen installed family (falling back to the theme stack), else <see cref="DefaultEditorFont"/>.</summary>
+    public static FontFamily EditorFont(Application app, EditorSettings editor) =>
+        new(editor.FontFamily.Length > 0 ? editor.FontFamily + ", " + ThemeMonoName(app) : DefaultEditorFont);
 
     private static string ThemeMonoName(Application app) =>
         app.TryFindResource("DbxMonoFont", out var mono) && mono is FontFamily f ? f.Name : "Consolas";

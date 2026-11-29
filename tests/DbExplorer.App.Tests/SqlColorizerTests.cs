@@ -10,6 +10,8 @@ using Avalonia.VisualTree;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
+using DbExplorer.App.Appearance;
+using DbExplorer.App.Settings;
 using DbExplorer.App.Views;
 using DbExplorer.Core.Model;
 using DbExplorer.Core.Scripting;
@@ -113,5 +115,13 @@ public class SqlColorizerTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(((ISolidColorBrush)keyword!).Color, ((ISolidColorBrush)BrushAt(0)!).Color);            // SELECT
         Assert.Equal(((ISolidColorBrush)function!).Color, ((ISolidColorBrush)BrushAt("SELECT o.id, ".Length)!).Color);   // count
         window.Close();
+    }
+
+    [AvaloniaFact]
+    public void DefaultEditorFont_PrefersCascadiaMono_ThenConsolas()
+    {
+        var font = AppearanceApplier.EditorFont(Application.Current!, new EditorSettings());
+        Assert.Equal(["Cascadia Mono", "Consolas"], font.FamilyNames.ToArray());
+        Assert.Equal("Fira Code", AppearanceApplier.EditorFont(Application.Current!, new EditorSettings { FontFamily = "Fira Code" }).FamilyNames[0]);
     }
 }

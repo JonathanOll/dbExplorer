@@ -10,7 +10,9 @@ public sealed class EditorSettingsPage : SettingsPageViewModel
     {
         var d = new EditorSettings();
         var fonts = ctx.MonospaceFonts ?? Appearance.MonospaceFonts.Installed();
-        var options = new List<ChoiceOption> { new("Default (Consolas)", "") };
+        // The default font is the first installed one of the default stack (AppearanceApplier.DefaultEditorFont).
+        var cascadia = fonts.Contains("Cascadia Mono", StringComparer.OrdinalIgnoreCase);
+        var options = new List<ChoiceOption> { new(cascadia ? "Default (Cascadia Mono)" : "Default (Consolas)", "") };
         options.AddRange(fonts.Where(f => f.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
             .Select(f => new ChoiceOption(f, f)));
         AddGroup("Font",

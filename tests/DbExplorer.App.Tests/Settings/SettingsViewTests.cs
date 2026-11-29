@@ -242,7 +242,7 @@ public class SettingsViewTests : IDisposable
         Assert.StartsWith("Cascadia Mono", ((FontFamily)resources["DbxEditorFont"]!).Name);
 
         service.Update(s => s with { Editor = s.Editor with { FontFamily = "" } });
-        Assert.Equal("Consolas", ((FontFamily)resources["DbxEditorFont"]!).Name);
+        Assert.Equal(["Cascadia Mono", "Consolas"], ((FontFamily)resources["DbxEditorFont"]!).FamilyNames.ToArray());   // the default stack
     }
 
     [AvaloniaFact]

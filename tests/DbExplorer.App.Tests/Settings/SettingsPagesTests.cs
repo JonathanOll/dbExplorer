@@ -16,7 +16,7 @@ public class SettingsPagesTests
         public string? AppliedPath = "unset";
         public SettingsViewModel Vm { get; }
 
-        public Rig()
+        public Rig(IReadOnlyList<string>? fonts = null)
         {
             Service.Persist = s => { Saved.Add(s); return true; };
             var ctx = new SettingsContext(Service)
@@ -28,7 +28,7 @@ public class SettingsPagesTests
                 ShowGroups = new(() => Groups, v => Groups = v),
                 ShowScripts = new(() => Scripts, v => Scripts = v),
                 CopyText = t => { CopiedText = t; return Task.CompletedTask; },
-                MonospaceFonts = ["Consolas", "Cascadia Mono", "Courier New"],
+                MonospaceFonts = fonts ?? ["Consolas", "Cascadia Mono", "Courier New"],
             };
             Vm = new SettingsViewModel(ctx);
         }
@@ -174,9 +174,17 @@ public class SettingsPagesTests
     {
         var font = Rig.Item<ChoiceSettingItem>(new Rig().Page<EditorSettingsPage>(), "Font family");
 
-        Assert.Equal(["Default (Consolas)", "Cascadia Mono", "Consolas", "Courier New"], font.Options.Select(o => o.Label));
+        Assert.Equal(["Default (Cascadia Mono)", "Cascadia Mono", "Consolas", "Courier New"], font.Options.Select(o => o.Label));
         Assert.True(font.UseCombo);
         Assert.Equal("", font.Selected.Value);
+    }
+
+    [Fact]
+    public void EditorFontDefault_IsConsolas_WithoutCascadiaMono()
+    {
+        var font = Rig.Item<ChoiceSettingItem>(new Rig(["Consolas", "Courier New"]).Page<EditorSettingsPage>(), "Font family");
+
+        Assert.Equal("Default (Consolas)", font.Options[0].Label);
     }
 
     [Fact]
