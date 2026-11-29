@@ -8,6 +8,12 @@ public enum ScriptWarningKind { Index, LongRunning }
 /// <param name="Line">1-based line of the keyword that triggered the warning.</param>
 public sealed record ScriptWarning(ScriptWarningKind Kind, string Reason, int Line);
 
+/// <summary>An UPDATE or DELETE without WHERE (<see cref="ScriptAnalyzer.FindUnboundedWrites"/>).</summary>
+/// <param name="Verb">"UPDATE" or "DELETE".</param>
+/// <param name="Offset">Offset of the keyword in the text that was scanned.</param>
+/// <param name="Line">1-based line of the keyword.</param>
+public sealed record UnboundedWrite(string Verb, int Offset, int Line);
+
 /// <summary>
 /// Heuristic T-SQL scan that warns about statements likely to be slow or to take locks (index creation or rebuild,
 /// unbounded UPDATE/DELETE, loops, WAITFOR, ALTER COLUMN, key constraints, full-text indexes, unbounded SELECT INTO and
@@ -24,9 +30,10 @@ public static class ScriptAnalyzer
     private static readonly HashSet<string> IndexModifiers = new(StringComparer.OrdinalIgnoreCase)
         { "UNIQUE", "CLUSTERED", "NONCLUSTERED", "COLUMNSTORE", "XML", "SPATIAL", "PRIMARY", "SELECTIVE" };
 
-    // A DML keyword right after one of these is a trigger event, a referential action, a permission or a MERGE action.
+    // A DML keyword right after one of these is a trigger event, a referential action, a permission, a MERGE action or the
+    // DO UPDATE of an upsert (PostgreSQL, SQLite ON CONFLICT).
     private static readonly HashSet<string> NotDmlAfter = new(StringComparer.OrdinalIgnoreCase)
-        { "ON", "OF", "FOR", "AFTER", "INSTEAD", "GRANT", "DENY", "REVOKE", "THEN" };
+        { "ON", "OF", "FOR", "AFTER", "INSTEAD", "GRANT", "DENY", "REVOKE", "THEN", "DO" };
 
     // T-SQL has no mandatory terminator, so a statement also ends where one of these starts (GO ends the batch).
     private static readonly HashSet<string> StatementWords = new(StringComparer.OrdinalIgnoreCase)
@@ -63,6 +70,25 @@ public static class ScriptAnalyzer
         if (string.IsNullOrWhiteSpace(sql)) return null;
         Inspect(sql, [], out var useLine, 0, 0);
         return useLine;
+    }
+
+    /// <summary>
+    /// The UPDATE and DELETE statements of <paramref name="sql"/> that have no WHERE (nor TOP, nor a join to a temp table): each
+    /// touches every row of its table. The same rule as the upgrade warning, lexed for <paramref name="kind"/>; shared with the
+    /// check the script tab makes before a run. Comments and strings are ignored; dynamic SQL is not followed.
+    /// </summary>
+    public static IReadOnlyList<UnboundedWrite> FindUnboundedWrites(string sql, DbKind kind)
+    {
+        if (string.IsNullOrWhiteSpace(sql)) return [];
+        var scan = new Scan(sql, SqlLexer.Tokenize(sql, SqlLexOptions.For(kind)), []);
+        var found = new List<UnboundedWrite>();
+        for (var i = 0; i < scan.Tokens.Count; i++)
+        {
+            var update = scan.IsWord(i, "UPDATE");
+            if ((update || scan.IsWord(i, "DELETE")) && scan.IsUnboundedDml(i))
+                found.Add(new UnboundedWrite(update ? "UPDATE" : "DELETE", scan.Tokens[i].Start, scan.LineAt(i)));
+        }
+        return found;
     }
 
     /// <summary>The load error of a script whose <see cref="FindUse"/> is <paramref name="line"/>.</summary>
@@ -455,19 +481,24 @@ public static class ScriptAnalyzer
 
         public void UnboundedDml(int at)
         {
+            if (!IsUnboundedDml(at)) return;
+            Add(ScriptWarningKind.LongRunning, IsWord(at, "UPDATE")
+                ? "UPDATE without WHERE: touches every row"
+                : "DELETE without WHERE: touches every row", at);
+        }
+
+        /// <summary>The UPDATE or DELETE at <paramref name="at"/> has nothing that limits its rows (WHERE, TOP, a join to a temp table).</summary>
+        public bool IsUnboundedDml(int at)
+        {
             var isUpdate = IsWord(at, "UPDATE");
-            if (IsWordIn(at - 1, NotDmlAfter) || IsChar(at - 1, ',')) return;
-            if (IsWord(at + 1, "STATISTICS") || IsChar(at + 1, '(')) return;
+            if (IsWordIn(at - 1, NotDmlAfter) || IsChar(at - 1, ',')) return false;
+            if (IsWord(at + 1, "STATISTICS") || IsChar(at + 1, '(')) return false;
 
             var target = at + 1;
             if (!isUpdate && IsWord(target, "FROM")) target++;
-            if (IsChar(target, '#') || IsChar(target, '@')) return;
+            if (IsChar(target, '#') || IsChar(target, '@')) return false;
 
-            if (InTriggerBody(at) || IsBounded(at + 1, select: false)) return;
-
-            Add(ScriptWarningKind.LongRunning, isUpdate
-                ? "UPDATE without WHERE: touches every row"
-                : "DELETE without WHERE: touches every row", at);
+            return !InTriggerBody(at) && !IsBounded(at + 1, select: false);
         }
     }
 }

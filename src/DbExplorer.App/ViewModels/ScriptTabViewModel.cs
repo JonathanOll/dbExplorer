@@ -579,6 +579,7 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
     {
         try { _runCts?.Cancel(); }
         catch (ObjectDisposedException) { /* the run just finished */ }
+        CancelWriteCheck();   // a run waiting for its no-WHERE answer does not start
         CancelGroup();
     }
 
@@ -624,7 +625,7 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
 
     private async Task RunAsync(IReadOnlyList<ScriptStatement> statements, PlanMode planRequest = PlanMode.None)
     {
-        if (_confirmingWrite) return;
+        if (_confirmingWrite || HasWriteCheck) return;
         if (IsRunning)
         {
             _status.Info("A script is already running. Stop it first.");
@@ -645,6 +646,8 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
             _status.Info("Nothing to run.");
             return;
         }
+        // The no-WHERE check before the production one: a statement the user did not mean is dropped before that question.
+        if (!await ConfirmUnboundedWritesAsync(statements, planRequest)) return;
         if (!await ConfirmProductionRunAsync(statements, planRequest)) return;
 
         IsRunning = true;   // set before the first await: the caller sees it at once
