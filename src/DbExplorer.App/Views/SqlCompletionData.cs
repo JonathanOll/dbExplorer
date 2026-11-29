@@ -109,6 +109,7 @@ internal sealed class SqlCompletionData(CompletionItem item) : ICompletionData
             CompletionKind.Join => IconGeometry("IconDiagram"),
             CompletionKind.Expansion => IconGeometry("IconColumn"),
             CompletionKind.Snippet => IconGeometry("IconScript"),
+            CompletionKind.Parameter => IconGeometry("IconParameter"),
             _ => IconGeometry("IconKeyword"),
         } };
         icon.Classes.Add("cmpIcon");

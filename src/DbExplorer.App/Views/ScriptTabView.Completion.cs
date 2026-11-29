@@ -15,7 +15,7 @@ namespace DbExplorer.App.Views;
 /// Autocomplete of the script editor. The list is AvaloniaEdit's completion window, created the first time it is needed, over
 /// the items of <see cref="SqlCompletion"/> (a pure function of the text, the caret and the schema already loaded: nothing is
 /// ever queried while typing). It opens on Ctrl+Space (also after a '*' of a select list, to expand it), after a '.' that
-/// follows a name, and after the second letter of a word;
+/// follows a name, after a parameter's '@' or ':' (the script's parameters), and after the second letter of a word;
 /// the as-you-type opening is skipped while a script runs and while text is selected.
 /// </summary>
 public partial class ScriptTabView
@@ -75,19 +75,21 @@ public partial class ScriptTabView
             while (start > 0 && IsIdentChar(document.GetCharAt(start - 1))) start--;
             if (caret - start >= 2) ShowCompletion();
         }
+        // A parameter's sigil: the script's parameters, and nothing else (a ':' of a cast, an '@' with no parameter yet).
+        else if (text[0] is '@' or ':') ShowCompletion(onlyParameters: true);
     }
 
     private static bool IsIdentChar(char c) => char.IsLetterOrDigit(c) || c is '_' or '$';
 
     /// <summary>Opens the list at the caret; nothing happens when there is nothing to offer here.</summary>
-    internal void ShowCompletion()
+    internal void ShowCompletion(bool onlyParameters = false)
     {
         if (_vm is not { } vm || _multi is not null) return;   // one list for one cursor: none while there are several
         _completion?.Close();
 
         var caret = Editor.CaretOffset;
         var items = SqlCompletion.Complete(Editor.Text, caret, vm.CompletionSchema, vm.Connection.Kind, snippets: true);
-        if (items.Count == 0) return;
+        if (items.Count == 0 || (onlyParameters && items[0].Kind != CompletionKind.Parameter)) return;
 
         EnsureCompletionStyles();
         CompletionWindow? window = null;

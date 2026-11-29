@@ -9,7 +9,7 @@ namespace DbExplorer.Core.Scripting;
 /// condition built from a foreign key; <see cref="Expansion"/> replaces a <c>*</c> by the column list; a <see cref="Snippet"/>'s
 /// text is a template with tab stops (<see cref="SqlSnippets.Parse"/>).
 /// </summary>
-public enum CompletionKind { Keyword, Table, View, Column, Schema, Alias, Function, Join, Expansion, Snippet }
+public enum CompletionKind { Keyword, Table, View, Column, Schema, Alias, Function, Join, Expansion, Snippet, Parameter }
 
 /// <param name="Text">What replaces the typed text: already quoted for the dialect when needed.</param>
 /// <param name="Label">What the list shows.</param>
@@ -121,6 +121,7 @@ public static partial class SqlCompletion
             prefix = before[ws..];
             replaceStart = ws;
             if (prefix.Length > 0 && char.IsDigit(prefix[0])) return [];
+            if (IsParameterSigil(before, ws, kind)) return ParameterItems(text, stmtStart + ws - 1, caret, prefix, kind, max);
             if (ws > 0 && before[ws - 1] is '@' or '#') return [];
             // The lexer leaves an unclosed '[' as a lone character; one inside a string or a comment is not a token at all.
             if (kind == DbKind.SqlServer

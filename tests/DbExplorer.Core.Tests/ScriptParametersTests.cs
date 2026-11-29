@@ -179,4 +179,36 @@ public class ScriptParametersTests
         var r = Assert.Single(await RunAsync("SELECT :a", new()));
         Assert.Contains(":a", r.Error);
     }
+
+    // ---- completion after a sigil ----
+
+    private static string[] Offered(string textWithCaret, DbKind kind)
+    {
+        var caret = textWithCaret.IndexOf('|');
+        var text = textWithCaret.Remove(caret, 1);
+        return SqlCompletion.Complete(text, caret, null, kind).Where(i => i.Kind == CompletionKind.Parameter).Select(i => i.Text).ToArray();
+    }
+
+    [Fact]
+    public void Completion_OffersTheScriptParameters()
+    {
+        Assert.Equal(["@id", "@name"], Offered("SELECT * FROM t WHERE id = @id AND name = @name;\nSELECT @|", DbKind.SqlServer));
+        Assert.Equal(["@name"], Offered("SELECT @id, @name;\nSELECT @n|", DbKind.SqlServer));
+        Assert.Equal([":from"], Offered("SELECT * FROM t WHERE d > :from AND d < :|", DbKind.Postgres));
+    }
+
+    [Fact]
+    public void Completion_ReplacesFromTheSigil()
+    {
+        var item = Assert.Single(SqlCompletion.Complete("SELECT :abc, :a", 15, null, DbKind.Sqlite), i => i.Kind == CompletionKind.Parameter);
+        Assert.Equal((13, 2), (item.ReplaceStart, item.ReplaceLength));
+    }
+
+    [Fact]
+    public void Completion_NotAfterACastNorAUserVariable()
+    {
+        Assert.Empty(Offered("SELECT :a, b::|", DbKind.Postgres));
+        Assert.Empty(Offered("SELECT @v; SELECT @|", DbKind.MySql));
+        Assert.Empty(Offered("SELECT @@v, @@|", DbKind.SqlServer));
+    }
 }
