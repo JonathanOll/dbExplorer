@@ -105,13 +105,19 @@
       <SolidColorBrush x:Key="DbxCellDeleted" Color="#44D32F2F" />
       <SolidColorBrush x:Key="DbxCellError" Color="#C8372D" />
       <SolidColorBrush x:Key="DbxEditorSelection" Color="#C9D7FB" />
-      <SolidColorBrush x:Key="DbxEditorCurrentLine" Color="#F2F5FD" />
+      <SolidColorBrush x:Key="DbxEditorCurrentLine" Color="#F5F7FC" />
       <SolidColorBrush x:Key="DbxEditorGutterText" Color="#8892A2" />
       <SolidColorBrush x:Key="DbxEditorGutterBorder" Color="#E5E8EE" />
-      <!-- SQL syntax (read by ScriptTabView for the AvaloniaEdit highlighting) -->
-      <SolidColorBrush x:Key="DbxSyntaxKeyword" Color="#1F5FBF" />
-      <SolidColorBrush x:Key="DbxSyntaxComment" Color="#4F7F2D" />
+      <!-- SQL syntax (read by ScriptTabView for SqlColorizer); each one >= 4.5:1 on DbxContentBg and DbxEditorCurrentLine -->
+      <SolidColorBrush x:Key="DbxSyntaxKeyword" Color="#2F4FC2" />
+      <SolidColorBrush x:Key="DbxSyntaxFunction" Color="#7A5A1E" />
+      <SolidColorBrush x:Key="DbxSyntaxType" Color="#137480" />
+      <SolidColorBrush x:Key="DbxSyntaxNumber" Color="#0C7552" />
       <SolidColorBrush x:Key="DbxSyntaxString" Color="#A8381C" />
+      <SolidColorBrush x:Key="DbxSyntaxComment" Color="#667080" />
+      <SolidColorBrush x:Key="DbxSyntaxOperator" Color="#5A6472" />
+      <SolidColorBrush x:Key="DbxSyntaxVariable" Color="#8B3FA8" />
+      <SolidColorBrush x:Key="DbxSyntaxIdentifier" Color="#305F8A" />
       <!-- Status: icon colour + banner bg / border / text -->
       <SolidColorBrush x:Key="DbxError" Color="#C8372D" />
       <SolidColorBrush x:Key="DbxErrorBg" Color="#FDEDEB" />
@@ -392,13 +398,19 @@
       <SolidColorBrush x:Key="DbxCellDeleted" Color="#4DE5534B" />
       <SolidColorBrush x:Key="DbxCellError" Color="#F2766E" />
       <SolidColorBrush x:Key="DbxEditorSelection" Color="#34437F" />
-      <SolidColorBrush x:Key="DbxEditorCurrentLine" Color="#262B3A" />
-      <SolidColorBrush x:Key="DbxEditorGutterText" Color="#707A8A" />
+      <SolidColorBrush x:Key="DbxEditorCurrentLine" Color="#252931" />
+      <SolidColorBrush x:Key="DbxEditorGutterText" Color="#687180" />
       <SolidColorBrush x:Key="DbxEditorGutterBorder" Color="#2A2E35" />
       <!-- SQL syntax (read by ScriptTabView for the AvaloniaEdit highlighting) -->
-      <SolidColorBrush x:Key="DbxSyntaxKeyword" Color="#6CB0F5" />
-      <SolidColorBrush x:Key="DbxSyntaxComment" Color="#7FA66A" />
+      <SolidColorBrush x:Key="DbxSyntaxKeyword" Color="#7EA6F7" />
+      <SolidColorBrush x:Key="DbxSyntaxFunction" Color="#DDCB8E" />
+      <SolidColorBrush x:Key="DbxSyntaxType" Color="#4EC9B0" />
+      <SolidColorBrush x:Key="DbxSyntaxNumber" Color="#B5CEA8" />
       <SolidColorBrush x:Key="DbxSyntaxString" Color="#E39A7A" />
+      <SolidColorBrush x:Key="DbxSyntaxComment" Color="#8A94A3" />
+      <SolidColorBrush x:Key="DbxSyntaxOperator" Color="#B4BCC8" />
+      <SolidColorBrush x:Key="DbxSyntaxVariable" Color="#C9A0F0" />
+      <SolidColorBrush x:Key="DbxSyntaxIdentifier" Color="#9CDCFE" />
       <!-- Status: icon colour + banner bg / border / text -->
       <SolidColorBrush x:Key="DbxError" Color="#F2766E" />
       <SolidColorBrush x:Key="DbxErrorBg" Color="#3A1F1E" />

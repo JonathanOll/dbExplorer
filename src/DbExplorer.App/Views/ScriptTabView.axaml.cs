@@ -10,12 +10,12 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using AvaloniaEdit.Highlighting;
 using AvaloniaEdit.Rendering;
 using AvaloniaEdit.Search;
 using DbExplorer.App.Settings;
 using DbExplorer.App.ViewModels;
 using DbExplorer.Core.Model;
+using DbExplorer.Core.Scripting;
 
 namespace DbExplorer.App.Views;
 
@@ -27,6 +27,7 @@ namespace DbExplorer.App.Views;
 public partial class ScriptTabView : UserControl
 {
     private readonly StatementMarkRenderer _marks = new();
+    private readonly SqlColorizer _colorizer = new();
     private readonly EditorPairing _pairing;
     private DispatcherTimer? _elapsedTimer;
     private ScriptTabViewModel? _vm;
@@ -39,7 +40,8 @@ public partial class ScriptTabView : UserControl
     public ScriptTabView()
     {
         InitializeComponent();
-        Editor.SyntaxHighlighting = HighlightingManager.Instance.GetDefinition("TSQL");
+        _colorizer.Attach(Editor.Document, Editor.TextArea.TextView);
+        Editor.TextArea.TextView.LineTransformers.Add(_colorizer);   // the tab's engine, not one dialect for all
         Editor.TextChanged += OnEditorTextChanged;
         Editor.TextArea.Caret.PositionChanged += (_, _) => PushCaretAndSelection();
         Editor.TextArea.SelectionChanged += (_, _) => PushCaretAndSelection();
@@ -89,16 +91,13 @@ public partial class ScriptTabView : UserControl
         Editor.TextArea.TextView.Redraw();
     }
 
-    // The highlighting definition is a process-wide singleton: its colours are switched once per theme, not once per tab.
-    private static ThemeVariant? s_syntaxVariant;
-
-    // TSQL highlighting colour name -> theme token (Theme.axaml)
-    private static readonly Dictionary<string, string> SyntaxTokens = new()
-    {
-        ["Keywords"] = "DbxSyntaxKeyword",
-        ["Comment"] = "DbxSyntaxComment",
-        ["Char"] = "DbxSyntaxString",   // string literals
-    };
+    // Syntax kind -> theme token (Theme.axaml)
+    private static readonly (SqlSyntax Kind, string Token)[] SyntaxTokens =
+    [
+        (SqlSyntax.Keyword, "DbxSyntaxKeyword"), (SqlSyntax.Function, "DbxSyntaxFunction"), (SqlSyntax.Type, "DbxSyntaxType"),
+        (SqlSyntax.Number, "DbxSyntaxNumber"), (SqlSyntax.String, "DbxSyntaxString"), (SqlSyntax.Comment, "DbxSyntaxComment"),
+        (SqlSyntax.Operator, "DbxSyntaxOperator"), (SqlSyntax.Variable, "DbxSyntaxVariable"), (SqlSyntax.Identifier, "DbxSyntaxIdentifier"),
+    ];
 
     /// <summary>Gives the editor the colours of the current theme: syntax colours, gutter, selection, current line, run marks.</summary>
     private void ApplyEditorTheme()
@@ -106,23 +105,14 @@ public partial class ScriptTabView : UserControl
         var variant = ActualThemeVariant;
         IBrush? Token(string key) => this.TryFindResource(key, variant, out var value) ? value as IBrush : null;
 
-        if (!Equals(s_syntaxVariant, variant) && Editor.SyntaxHighlighting is { } definition)
-        {
-            var found = false;
-            foreach (var color in definition.NamedHighlightingColors)
-                if (SyntaxTokens.TryGetValue(color.Name ?? "", out var key) && Token(key) is ISolidColorBrush brush)
-                {
-                    color.Foreground = new SimpleHighlightingBrush(brush.Color);
-                    found = true;
-                }
-            // Not yet in a tree with the theme resources: try again on the next call instead of caching nothing.
-            if (found)
-                s_syntaxVariant = variant;
-        }
+        _colorizer.SetBrushes(SyntaxTokens.Select(t => KeyValuePair.Create(t.Kind, Token(t.Token))));
 
         Editor.LineNumbersForeground = Token("DbxEditorGutterText");
         Editor.TextArea.SelectionBrush = Token("DbxEditorSelection");
-        Editor.TextArea.TextView.CurrentLineBackground = Token("DbxEditorCurrentLine");
+        var currentLine = Token("DbxEditorCurrentLine");
+        Editor.TextArea.TextView.CurrentLineBackground = currentLine;
+        // AvaloniaEdit outlines the current line with its own (light theme) pen: a fill alone is calmer in both themes.
+        Editor.TextArea.TextView.CurrentLineBorder = currentLine is null ? null : new Pen(currentLine, 0);
         Editor.Options.HighlightCurrentLine = SettingsService.Instance.Current.Editor.HighlightCurrentLine;
 
         // The gutter: a solid hairline with some air on both sides instead of the dotted line AvaloniaEdit draws.
@@ -130,7 +120,7 @@ public partial class ScriptTabView : UserControl
         {
             rule.StrokeDashArray = null;
             rule.Stroke = Token("DbxEditorGutterBorder");
-            rule.Margin = new Thickness(8, 0, 0, 0);
+            rule.Margin = new Thickness(8, 0, 6, 0);
         }
 
         _marks.OkBrush = Token("DbxSuccess");
@@ -154,6 +144,7 @@ public partial class ScriptTabView : UserControl
         }
         _vm = next;
         _chordPending = false;
+        if (_vm is not null) _colorizer.Kind = _vm.Connection.Kind;
         _marks.Clear();
         if (_vm is null) return;
 
@@ -210,6 +201,10 @@ public partial class ScriptTabView : UserControl
             _syncing = true;
             try { Editor.CaretOffset = Math.Min(_vm.CaretOffset, Editor.Document.TextLength); }
             finally { _syncing = false; }
+        }
+        else if (e.PropertyName == nameof(ScriptTabViewModel.Connection))
+        {
+            _colorizer.Kind = _vm.Connection.Kind;
         }
         else if (e.PropertyName is nameof(ScriptTabViewModel.SelectedResult) or nameof(ScriptTabViewModel.CaretStatement))
         {
