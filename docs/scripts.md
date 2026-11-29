@@ -88,6 +88,19 @@ depends on the database; strings, comments, quoted identifiers and PostgreSQL do
 - Limits: a group run (one statement on several databases) does not ask and sends the text as written. On SQLite a `?` is
   numbered inside its own statement, so `?1` of two statements shares one value.
 
+## Folding and the overview ruler
+
+- **Folding**: a chevron in the gutter, right before the text, folds a statement written on several lines, a `BEGIN ... END`,
+  `CASE ... END`, `IF` / `LOOP` / `WHILE` block, parentheses over several lines (a sub-query, a CTE body), a block comment or
+  three line comments or more in a row, a PostgreSQL `$$` body, and the lines between `-- region` and `-- endregion`. The
+  chevrons of open ranges show while the pointer is over the editor; folded ones always show. A folded range reads
+  `… N lines`; a click on it unfolds it. `Ctrl+Shift+[` / `Ctrl+Shift+]` fold / unfold at the cursor, `Ctrl+K, Ctrl+0` /
+  `Ctrl+K, Ctrl+J` fold / unfold everything (also in the right-click menu). Folds stay folded while you edit elsewhere, and
+  when you come back to the tab. The ranges come from the engine's own lexer, a short pause after typing, off the UI thread.
+- **Overview ruler**: the thin strip beside the vertical scrollbar shows the whole script at once: the statements of the last
+  run (green, red when they failed), the error position, the statement `Ctrl+Enter` would run (accent), and, dimmer, the
+  other occurrences of the word at the cursor, the matches of the find panel (`Ctrl+F`) and the cursors. A click scrolls there.
+
 ## SQL formatting
 
 `Ctrl+Shift+F` (or `Ctrl+K, Ctrl+D`), the toolbar button next to Save and **Script > Format SQL** format the selection, or the whole script when

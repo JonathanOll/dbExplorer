@@ -49,13 +49,15 @@ public partial class ScriptTabView : UserControl
         Editor.TextArea.LeftMargins.Add(_marks.Margin);   // the caret cue and the bars of the statements that ran, after the line numbers
         _marks.RunRequested += OnRunCueRequested;
         _marks.MarkClicked += OnRunMarkClicked;
-        SearchPanel.Install(Editor);   // Ctrl+F, F3 / Shift+F3, case and whole-word options
+        var searchPanel = SearchPanel.Install(Editor);   // Ctrl+F, F3 / Shift+F3, case and whole-word options
         InitMultiCursor();   // first: with several cursors, typed text is theirs, not the completion's nor the pairing's
         InitCompletion();
         InitSignatureHelp();
         InitErrorSquiggle();
         InitHover();
         InitEditing();
+        InitFolding();
+        InitRuler(searchPanel);
         // After the completion: a character that ends the word closes the list first, then it is paired.
         _pairing = new EditorPairing(Editor.TextArea, () => _vm?.Connection.Kind, () => SettingsService.Instance.Current.Editor.AutoCloseBrackets);
         Editor.TextArea.TextEntering += _pairing.OnTextEntering;
@@ -133,6 +135,8 @@ public partial class ScriptTabView : UserControl
         _marks.HoverBrush = Token("DbxAccentSoft");
         _marks.CueBandBrush = Token("DbxEditorCurrentLine");
         ApplyHighlightTheme(Token);
+        ApplyFoldingTheme(Token);
+        ApplyRulerTheme(Token);
         Editor.TextArea.TextView.Redraw();
     }
 
@@ -146,13 +150,19 @@ public partial class ScriptTabView : UserControl
             _vm.Results.CollectionChanged -= OnResultsChanged;
             _vm.RevealRequested -= OnRevealRequested;
             _vm.FormatRequested -= OnFormatRequested;
+            SaveFolds(_vm);
         }
         _vm = next;
         _chordPending = false;
         if (_vm is not null) _colorizer.Kind = _vm.Connection.Kind;
         _marks.Clear();
         _highlights?.Clear();
-        if (_vm is null) return;
+        if (_vm is null)
+        {
+            _folding?.Clear();
+            ScheduleRuler();
+            return;
+        }
 
         _vm.PropertyChanged += OnViewModelChanged;
         _vm.Results.CollectionChanged += OnResultsChanged;
@@ -170,6 +180,7 @@ public partial class ScriptTabView : UserControl
         {
             _syncing = false;
         }
+        RestoreFolds(_vm);
         UpdateElapsedTimer();
         RefreshMarks();
         // A search result opened this tab before its editor existed: select the hit now that the text is in.
@@ -547,6 +558,11 @@ public partial class ScriptTabView : UserControl
             case ScriptKeyAction.CommentLines:
             case ScriptKeyAction.UncommentLines:
                 CommentLines(resolved == ScriptKeyAction.CommentLines);
+                return;
+            case ScriptKeyAction.FoldAll:
+            case ScriptKeyAction.UnfoldAll:
+                CollapseCursors();
+                SetAllFolded(resolved == ScriptKeyAction.FoldAll);
                 return;
             case ScriptKeyAction.FormatSql:
                 vm.FormatSqlCommand.Execute(null);

@@ -90,6 +90,18 @@ public enum ScriptKeyAction
 
     /// <summary>F12: goes to what the name at the caret stands for (its table, definition or declaration).</summary>
     GoToDefinition,
+
+    /// <summary>Ctrl+Shift+[: folds the innermost range around the caret line.</summary>
+    Fold,
+
+    /// <summary>Ctrl+Shift+]: unfolds the folded ranges on the caret line.</summary>
+    Unfold,
+
+    /// <summary>Ctrl+K, Ctrl+0: folds every range.</summary>
+    FoldAll,
+
+    /// <summary>Ctrl+K, Ctrl+J: unfolds every range.</summary>
+    UnfoldAll,
 }
 
 /// <summary>One line of the shortcuts flyout.</summary>
@@ -136,6 +148,8 @@ public static class ScriptTabKeys
         (Key.OemMinus or Key.Subtract, KeyModifiers.Control) => ScriptKeyAction.ZoomOut,
         (Key.D0 or Key.NumPad0, KeyModifiers.Control) => ScriptKeyAction.ZoomReset,
         (Key.F12, KeyModifiers.None) => ScriptKeyAction.GoToDefinition,
+        (Key.OemOpenBrackets, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.Fold,
+        (Key.OemCloseBrackets, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.Unfold,
         _ => ScriptKeyAction.None,
     };
 
@@ -145,7 +159,7 @@ public static class ScriptTabKeys
         or ScriptKeyAction.MoveLinesDown or ScriptKeyAction.DeleteLines or ScriptKeyAction.SelectNextOccurrence
         or ScriptKeyAction.SelectPreviousOccurrence or ScriptKeyAction.ZoomIn or ScriptKeyAction.ZoomOut or ScriptKeyAction.ZoomReset
         or ScriptKeyAction.SelectAllOccurrences or ScriptKeyAction.AddCursorAbove or ScriptKeyAction.AddCursorBelow
-        or ScriptKeyAction.CursorsAtLineEnds;
+        or ScriptKeyAction.CursorsAtLineEnds or ScriptKeyAction.Fold or ScriptKeyAction.Unfold;
 
     /// <summary>The editor commands that keep several cursors (they make or change them, or only zoom); the others first go back to one.</summary>
     public static bool KeepsCursors(ScriptKeyAction action) => action is ScriptKeyAction.SelectNextOccurrence
@@ -163,6 +177,8 @@ public static class ScriptTabKeys
             Key.D => ScriptKeyAction.FormatSql,
             Key.C => ScriptKeyAction.CommentLines,
             Key.U => ScriptKeyAction.UncommentLines,
+            Key.D0 or Key.NumPad0 => ScriptKeyAction.FoldAll,
+            Key.J => ScriptKeyAction.UnfoldAll,
             _ => ScriptKeyAction.None,
         };
 
@@ -216,6 +232,9 @@ public static class ScriptTabKeys
         new("A cursor at the end of every selected line", "Shift+Alt+I"),
         new("A cursor on every line (column selection)", "Alt+drag"),
         new("Back to one cursor", "Esc"),
+        new("Fold / unfold the block at the caret", "Ctrl+Shift+[ / ]"),
+        new("Fold all", "Ctrl+K, Ctrl+0"),
+        new("Unfold all", "Ctrl+K, Ctrl+J"),
         new("Indent / outdent the selected lines", "Tab / Shift+Tab"),
         new("Larger / smaller editor font", "Ctrl+= / Ctrl+-"),
         new("Default editor font size (Ctrl+wheel zooms too)", "Ctrl+0"),

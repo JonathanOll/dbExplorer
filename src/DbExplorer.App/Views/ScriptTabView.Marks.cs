@@ -20,6 +20,7 @@ public partial class ScriptTabView
             _marks.Set(marks, selected, _vm.CaretStatement);
         }
         Editor.TextArea.TextView.InvalidateLayer(KnownLayer.Background);
+        ScheduleRuler();
     }
 
     // The run glyph of the caret cue: the same run as Ctrl+Enter, for exactly the statement the cue shows.

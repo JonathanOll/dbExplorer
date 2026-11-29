@@ -27,6 +27,9 @@
     <!-- Avalonia prints the "/" key as "OemQuestion" and Enter as "Return": the menu says what the key cap says -->
     <Style Selector="MenuItem#MenuLineComment /template/ TextBlock#PART_InputGestureText"><Setter Property="Text" Value="Ctrl+/" /></Style>
     <Style Selector="MenuItem#MenuRun /template/ TextBlock#PART_InputGestureText"><Setter Property="Text" Value="Ctrl+Enter" /></Style>
+    <!-- Two-key chords: an InputGesture holds one key -->
+    <Style Selector="MenuItem#MenuFoldAll /template/ TextBlock#PART_InputGestureText"><Setter Property="Text" Value="Ctrl+K, Ctrl+0" /></Style>
+    <Style Selector="MenuItem#MenuUnfoldAll /template/ TextBlock#PART_InputGestureText"><Setter Property="Text" Value="Ctrl+K, Ctrl+J" /></Style>
     <Style Selector="ToggleButton.tooltoggle:checked /template/ PathIcon#Ico"><Setter Property="Foreground" Value="{DynamicResource DbxAccent}" /></Style>
     <!-- the error card of a failed statement: a raised card edged in red, the failing lines in a code well -->
     <Style Selector="Border.errorcard">
@@ -557,7 +560,7 @@
       </Grid.RowDefinitions>
       <!-- The run keys are in the results' empty state; the editor's own hint, while it is empty, says what else there is -->
       <Border Grid.Row="0" Background="{DynamicResource DbxContentBg}">
-        <Grid>
+        <Grid ColumnDefinitions="*,Auto">
           <ae:TextEditor x:Name="Editor" ShowLineNumbers="True" WordWrap="False"
                          FontFamily="{DynamicResource DbxEditorFont}" FontSize="{DynamicResource DbxEditorFontSize}"
                          Background="{DynamicResource DbxContentBg}" Foreground="{DynamicResource DbxText}"
@@ -591,6 +594,11 @@
                 <MenuItem x:Name="MenuLineComment" Header="Toggle line comment" InputGesture="Ctrl+OemQuestion" Click="OnMenuToggleComment" />
                 <MenuItem Header="Toggle block comment" InputGesture="Shift+Alt+A" Click="OnMenuBlockComment" />
                 <Separator />
+                <MenuItem x:Name="MenuFoldAll" Header="Fold all" InputGesture="Ctrl+K" Click="OnMenuFoldAll"
+                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Nothing to fold: no statement, block or comment spans several lines" />
+                <MenuItem x:Name="MenuUnfoldAll" Header="Unfold all" InputGesture="Ctrl+K" Click="OnMenuUnfoldAll"
+                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Nothing to fold: no statement, block or comment spans several lines" />
+                <Separator />
                 <MenuItem x:Name="MenuCut" Header="Cut" InputGesture="Ctrl+X" Click="OnMenuCut"
                           ToolTip.ShowOnDisabled="True" ToolTip.Tip="Select some text first" />
                 <MenuItem x:Name="MenuCopy" Header="Copy" InputGesture="Ctrl+C" Click="OnMenuCopy"
@@ -606,6 +614,8 @@
               </ContextMenu>
             </ae:TextEditor.ContextMenu>
           </ae:TextEditor>
+          <!-- Where the run results, the error, the caret statement, occurrences, matches and cursors are in the whole script -->
+          <views:OverviewRuler x:Name="Ruler" Grid.Column="1" />
           <!-- Only while there are several cursors (set by the view); never takes a click -->
           <StackPanel x:Name="CursorBadge" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                       Margin="0,0,20,12" IsHitTestVisible="False" IsVisible="False">

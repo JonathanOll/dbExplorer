@@ -27,6 +27,9 @@ public sealed class ErrorSquiggleRenderer : IBackgroundRenderer
 
     public bool HasError => _segment is not null;
 
+    /// <summary>Where the underline starts in the document now (it moves with the edits), or null.</summary>
+    public int? Offset => _segment?.StartOffset;
+
     public KnownLayer Layer => KnownLayer.Selection;
 
     /// <summary>Marks <paramref name="length"/> characters from <paramref name="start"/> of the text view's document.</summary>

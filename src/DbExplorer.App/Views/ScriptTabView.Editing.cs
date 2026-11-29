@@ -56,6 +56,8 @@ public partial class ScriptTabView
             case ScriptKeyAction.ZoomIn: EditorZoom.Apply(SettingsService.Instance, 1); return true;
             case ScriptKeyAction.ZoomOut: EditorZoom.Apply(SettingsService.Instance, -1); return true;
             case ScriptKeyAction.ZoomReset: EditorZoom.Apply(SettingsService.Instance, 0); return true;
+            case ScriptKeyAction.Fold: return FoldAtCaret();
+            case ScriptKeyAction.Unfold: return UnfoldAtCaret();
             default: return false;
         }
     }
@@ -114,6 +116,9 @@ public partial class ScriptTabView
         MenuSelectAll.IsEnabled = Editor.Document.TextLength > 0;
         MenuSelectOccurrences.IsEnabled = Editor.Document.TextLength > 0;
         UpdateGoToDefinitionItem();
+        var foldable = _folding?.AllFoldings.Any() == true;
+        MenuFoldAll.IsEnabled = foldable;
+        MenuUnfoldAll.IsEnabled = foldable;
     }
 
     private void OnMenuToggleComment(object? sender, RoutedEventArgs e) => CommentLines(null);

@@ -45,6 +45,9 @@ public sealed partial class ScriptTabViewModel
     /// <summary>How long the caret must rest before the cue moves (it is not recomputed on every key of a burst).</summary>
     public TimeSpan CaretStatementDelay { get; set; } = TimeSpan.FromMilliseconds(120);
 
+    /// <summary>The editor's folded ranges while the tab is behind another (the view keeps them here, then takes them back).</summary>
+    public ScriptFoldState? FoldState { get; set; }
+
     /// <summary>Where the statements of the last run are in the text now; a statement edited since is not in it.</summary>
     public IReadOnlyList<RunMark> RunMarks
     {

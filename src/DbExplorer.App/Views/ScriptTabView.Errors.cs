@@ -51,6 +51,7 @@ public partial class ScriptTabView
     {
         if (e.Action == NotifyCollectionChangedAction.Add) ShowErrorSquiggle();
         else _squiggle.Clear();
+        ScheduleRuler();
     }
 
     private void ShowErrorSquiggle()
@@ -58,6 +59,7 @@ public partial class ScriptTabView
         if (_squiggleVm is not { ResultsMatchText: true } vm || Editor.Text != vm.Text) return;
         if (vm.Results.LastOrDefault(r => r.HasErrorPosition) is not { ErrorStart: { } start, ErrorEnd: { } end, Error: { } message }) return;
         _squiggle.Set(Editor.TextArea.TextView, start, end - start, message);
+        ScheduleRuler();
     }
 
     private void OnGoToErrorClick(object? sender, RoutedEventArgs e)

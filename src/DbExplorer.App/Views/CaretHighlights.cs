@@ -50,10 +50,13 @@ public sealed class CaretHighlights
     private void OnTextChanged(object? sender, EventArgs e)
     {
         _map = null;
-        Occurrences.Set([]);
+        if (Occurrences.Set([])) OccurrencesChanged?.Invoke();
     }
 
     public SpanHighlighter Brackets { get; } = new();
+
+    /// <summary>The occurrences changed (the overview ruler shows them too).</summary>
+    public event Action? OccurrencesChanged;
 
     public SpanHighlighter Occurrences { get; } = new();
 
@@ -74,7 +77,10 @@ public sealed class CaretHighlights
             : []);
         // The old occurrences go at once when the caret leaves the word; the new ones wait for the pause.
         if (Occurrences.Spans.Count > 0 && !Occurrences.Spans.Any(s => s.Start <= _area.Caret.Offset && _area.Caret.Offset <= s.End))
+        {
             changed |= Occurrences.Set([]);
+            OccurrencesChanged?.Invoke();
+        }
         if (changed) _area.TextView.InvalidateLayer(KnownLayer.Background);
         _pause.Stop();
         _pause.Start();
@@ -83,7 +89,9 @@ public sealed class CaretHighlights
     private void ShowOccurrences()
     {
         var spans = Map() is { } map && _area.Selection.IsEmpty ? map.Occurrences(_area.Caret.Offset, MaxOccurrences) : [];
-        if (Occurrences.Set(spans)) _area.TextView.InvalidateLayer(KnownLayer.Background);
+        if (!Occurrences.Set(spans)) return;
+        _area.TextView.InvalidateLayer(KnownLayer.Background);
+        OccurrencesChanged?.Invoke();
     }
 
     private SqlTextMap? Map()
@@ -103,6 +111,8 @@ public sealed class CaretHighlights
     {
         _pause.Stop();
         _map = null;
-        if (Brackets.Set([]) | Occurrences.Set([])) _area.TextView.InvalidateLayer(KnownLayer.Background);
+        var occurrences = Occurrences.Set([]);
+        if (Brackets.Set([]) | occurrences) _area.TextView.InvalidateLayer(KnownLayer.Background);
+        if (occurrences) OccurrencesChanged?.Invoke();
     }
 }

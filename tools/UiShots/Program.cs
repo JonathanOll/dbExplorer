@@ -352,6 +352,7 @@ internal static partial class Scenes
         ("script-multicursor", ScriptMultiCursor),
         ("script-signature", ScriptSignature),
         ("script-hover", ScriptHover),
+        ("script-folding", ScriptFolding),
         ("plan-sqlite", PlanSqlite),
         ("plan-sqlserver", PlanSqlServer),
         ("plan-compare", PlanCompare),

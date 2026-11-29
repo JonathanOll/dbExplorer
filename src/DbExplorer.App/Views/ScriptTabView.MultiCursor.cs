@@ -106,6 +106,7 @@ public partial class ScriptTabView
         if (!several) _multiClosers.Clear();
         _multiRenderer?.Set(_multi);
         UpdateCursorBadge();
+        ScheduleRuler();
         area.Caret.BringCaretToView();
     }
 
@@ -123,6 +124,7 @@ public partial class ScriptTabView
         _multi = null;
         _multiClosers.Clear();
         _multiRenderer?.Set(null);
+        ScheduleRuler();
         UpdateCursorBadge();
     }
 
