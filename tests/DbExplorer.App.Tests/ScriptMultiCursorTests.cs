@@ -213,6 +213,76 @@ public class ScriptMultiCursorTests : IDisposable
         window.Close();
     }
 
+    private static void MiddleClick(Window window, Avalonia.Point at)
+    {
+        window.MouseDown(at, MouseButton.Middle);
+        window.MouseUp(at, MouseButton.Middle);
+        Pump();
+    }
+
+    private static void MiddleDrag(Window window, Avalonia.Point from, Avalonia.Point to)
+    {
+        window.MouseDown(from, MouseButton.Middle);
+        window.MouseMove(from + (to - from) / 2, RawInputModifiers.MiddleMouseButton);
+        window.MouseMove(to, RawInputModifiers.MiddleMouseButton);
+        window.MouseUp(to, MouseButton.Middle);
+        Pump();
+    }
+
+    [AvaloniaFact]
+    public async Task MiddleClick_AddsACursor_AndRemovesIt()
+    {
+        var (window, editor, view) = await Open("select a\nselect b\nselect c", caret: 0);
+        var at = PointOf(window, editor, 2, 8);
+        MiddleClick(window, at);
+        Assert.Equal([0, 16], view.Cursors!.Items.Select(s => s.Caret).ToArray());
+
+        MiddleClick(window, at);
+        Assert.Null(view.Cursors);
+        Assert.Equal(0, editor.CaretOffset);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task MiddleDrag_MakesOneCursorPerLine_AndALeftClickGoesBackToOne()
+    {
+        var (window, editor, view) = await Open("select a\nselect b\nselect c", caret: 0);
+        MiddleDrag(window, PointOf(window, editor, 1, 8), PointOf(window, editor, 3, 8));
+        Assert.Equal([7, 16, 25], view.Cursors!.Items.Select(s => s.Caret).ToArray());
+        Type(window, "_");
+        Assert.Equal("select _a\nselect _b\nselect _c", editor.Text);
+
+        var plain = PointOf(window, editor, 1, 1);
+        window.MouseDown(plain, MouseButton.Left);
+        window.MouseUp(plain, MouseButton.Left);
+        Pump();
+        Assert.Null(view.Cursors);
+        Assert.Equal(0, editor.CaretOffset);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task MiddleDrag_PastTheEndOfAShorterLine_PutsACursorAtItsEnd()
+    {
+        var (window, editor, view) = await Open("select abc\nselect a\nselect abc", caret: 0);
+        MiddleDrag(window, PointOf(window, editor, 1, 11), PointOf(window, editor, 3, 11));
+        Assert.Equal([10, 19, 30], view.Cursors!.Items.Select(s => s.Caret).ToArray());
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task MiddleClick_OnTheMargin_DoesNothing()
+    {
+        var (window, editor, view) = await Open("select a\nselect b", caret: 3);
+        var line = PointOf(window, editor, 2, 1);
+        var textView = editor.TextArea.TextView;
+        var margin = new Avalonia.Point(textView.TranslatePoint(new Avalonia.Point(-4, 0), window)!.Value.X, line.Y);
+        MiddleClick(window, margin);
+        Assert.Null(view.Cursors);
+        Assert.Equal(3, editor.CaretOffset);
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task ShiftAltI_PutsACursorAtTheEndOfEverySelectedLine()
     {
@@ -542,6 +612,8 @@ public class ScriptMultiCursorTests : IDisposable
     [InlineData("Ctrl+Alt+Up")]
     [InlineData("Shift+Alt+I")]
     [InlineData("Alt+click")]
+    [InlineData("middle-click")]
+    [InlineData("middle-drag")]
     [InlineData("Ctrl+Shift+F3")]
     public void TheCursorKeys_AreInTheThreeHelpLists(string keys)
     {

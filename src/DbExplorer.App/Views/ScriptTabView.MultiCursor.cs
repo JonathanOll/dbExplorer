@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using DbExplorer.App.Settings;
@@ -17,7 +18,8 @@ namespace DbExplorer.App.Views;
 /// here to all of them through the Core model (<see cref="MultiSelection"/>, <see cref="MultiEdits"/>, <see cref="MultiCaretMoves"/>),
 /// each as one undo step: typing, deleting, Enter, Tab, the arrows, Home / End, the clipboard (keys and right-click menu), the
 /// line commands (move, duplicate, delete, comments) and an accepted completion. Undo and redo bring the cursors back
-/// (<see cref="MultiCursorHistory"/>). Anything else that moves the caret or changes the text (a click, a search, Ctrl+A,
+/// (<see cref="MultiCursorHistory"/>). Alt+click or middle-click adds or removes a cursor; Alt+drag or middle-drag makes one
+/// per line of a column selection. Anything else that moves the caret or changes the text (a click, a search, Ctrl+A,
 /// PageUp / PageDown, Ctrl+Home / End, the view-model) goes back to one cursor: there is no sensible place for the others.
 /// </summary>
 public partial class ScriptTabView
@@ -36,6 +38,8 @@ public partial class ScriptTabView
     private IReadOnlyList<int>? _verticalColumns;
     // Alt is held on a click: the cursors before it, and where the press was (a drag makes a column selection instead).
     private (Point At, MultiSelection Before)? _altPress;
+    // The middle button is down: AvaloniaEdit ignores it, so the click and the column selection of a drag are made here.
+    private (Point At, TextViewPosition Start, MultiSelection Before, bool Dragged)? _middlePress;
 
     /// <summary>The cursors while there are several; null with one (tests and the status badge read it).</summary>
     internal MultiSelection? Cursors => _multi;
@@ -58,6 +62,8 @@ public partial class ScriptTabView
         area.GotFocus += (_, _) => _multiRenderer.RestartBlink();
         area.AddHandler(PointerPressedEvent, OnMultiPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         area.AddHandler(PointerReleasedEvent, OnMultiPointerReleased, RoutingStrategies.Bubble, handledEventsToo: true);
+        area.AddHandler(PointerMovedEvent, OnMiddlePointerMoved, RoutingStrategies.Bubble, handledEventsToo: true);
+        area.PointerCaptureLost += (_, _) => _middlePress = null;
     }
 
     // ---- the state ----
@@ -464,18 +470,62 @@ public partial class ScriptTabView
 
     private void OnMenuSelectAllOccurrences(object? sender, RoutedEventArgs e) => RunCursorCommand(ScriptKeyAction.SelectAllOccurrences);
 
-    // ---- Alt+click ----
+    // ---- Alt+click and Alt+drag, middle-click and middle-drag ----
 
     private void OnMultiPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         _altPress = null;
-        if (e.KeyModifiers != KeyModifiers.Alt || e.ClickCount != 1 || !e.GetCurrentPoint(Editor.TextArea).Properties.IsLeftButtonPressed) return;
+        var properties = e.GetCurrentPoint(Editor.TextArea).Properties;
+        if (properties.PointerUpdateKind == PointerUpdateKind.MiddleButtonPressed)
+        {
+            OnMiddlePointerPressed(e);
+            return;
+        }
+        if (e.KeyModifiers != KeyModifiers.Alt || e.ClickCount != 1 || !properties.IsLeftButtonPressed) return;
         if (e.GetPosition(Editor.TextArea.TextView) is not { X: >= 0 } at) return;   // the line numbers and marks keep their own clicks
         _altPress = (at, CurrentCursors());
     }
 
+    private void OnMiddlePointerPressed(PointerPressedEventArgs e)
+    {
+        _middlePress = null;
+        var area = Editor.TextArea;
+        if (e.GetPosition(area.TextView) is not { X: >= 0 } at || PositionAt(at) is not { } start) return;
+        // Captured so the drag keeps reaching the editor when the pointer leaves it.
+        e.Pointer.Capture(area);
+        e.Handled = true;
+        area.Focus();
+        _middlePress = (at, start, CurrentCursors(), false);
+    }
+
+    private void OnMiddlePointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_middlePress is not { } press || !e.GetCurrentPoint(Editor.TextArea).Properties.IsMiddleButtonPressed) return;
+        var at = e.GetPosition(Editor.TextArea.TextView);
+        if (!press.Dragged && Math.Abs(at.X - press.At.X) + Math.Abs(at.Y - press.At.Y) <= 4) return;
+        _middlePress = press with { Dragged = true };
+        ShowColumnSelection(press.Start, at);
+        e.Handled = true;
+    }
+
+    // The column selection from the press to the pointer, as Alt+drag shows it: the caret follows the pointer.
+    private RectangleSelection? ShowColumnSelection(TextViewPosition start, Point to)
+    {
+        if (PositionAt(to) is not { } end) return null;
+        var area = Editor.TextArea;
+        area.Caret.Position = end;
+        var rectangle = new RectangleSelection(area, start, end);
+        area.Selection = rectangle;
+        return rectangle;
+    }
+
     private void OnMultiPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
+        if (e.InitialPressMouseButton == MouseButton.Middle)
+        {
+            OnMiddlePointerReleased(e);
+            return;
+        }
         if (_altPress is not { } press) return;
         _altPress = null;
         var at = e.GetPosition(Editor.TextArea.TextView);
@@ -489,6 +539,43 @@ public partial class ScriptTabView
         }
         var offset = OffsetAt(press.At);
         ShowCursors(offset is { } o ? press.Before.Toggle(o) : press.Before);
+    }
+
+    private void OnMiddlePointerReleased(PointerReleasedEventArgs e)
+    {
+        if (_middlePress is not { } press) return;
+        _middlePress = null;
+        e.Pointer.Capture(null);
+        e.Handled = true;
+        var at = e.GetPosition(Editor.TextArea.TextView);
+        var dragged = press.Dragged || Math.Abs(at.X - press.At.X) + Math.Abs(at.Y - press.At.Y) > 4;
+        if (!dragged)
+        {
+            ShowCursors(OffsetAt(press.At) is { } o ? press.Before.Toggle(o) : press.Before);
+            return;
+        }
+        // Like the end of Alt+drag: one cursor (or selection) per line; on one line, the selection that was dragged.
+        var rectangle = ShowColumnSelection(press.Start, at);
+        if (rectangle is not null && FromRectangle(rectangle) is { } column)
+        {
+            ShowCursors(column);
+            return;
+        }
+        var document = Editor.Document;
+        ShowCursors(MultiSelection.Single(new TextSelection(document.GetOffset(press.Start.Location), Editor.CaretOffset)));
+    }
+
+    /// <summary>
+    /// The position under a point of the text view, past the end of a line too (virtual space) so a column follows the
+    /// pointer; above or below the text it is on the first or last line. Null when nothing is laid out.
+    /// </summary>
+    private TextViewPosition? PositionAt(Point inTextView)
+    {
+        var view = Editor.TextArea.TextView;
+        view.EnsureVisualLines();
+        var p = inTextView + view.ScrollOffset;
+        p = new Point(Math.Max(0, p.X), Math.Clamp(p.Y, 0, Math.Max(0, view.DocumentHeight - 0.01)));
+        return view.GetVisualLineFromVisualTop(p.Y) is { } line ? line.GetTextViewPosition(p, allowVirtualSpace: true) : null;
     }
 
     private int? OffsetAt(Point inTextView)
