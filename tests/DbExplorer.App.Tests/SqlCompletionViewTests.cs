@@ -190,6 +190,41 @@ public class SqlCompletionViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Typing_TheRowsShownAreTheNewItems_AndDownWalksThem()
+    {
+        var (window, view, _, _) = await Open("SELECT ");
+        Type(window, "co");   // opens on many items
+        var list = view.OpenCompletion!.CompletionList;
+
+        Type(window, "n");    // fewer items: the list box must show them, not the rows of "co"
+
+        var data = list.CompletionData;
+        var rows = list.ListBox!.GetRealizedContainers().Select(c => c.DataContext).ToList();
+        Assert.Equal(data.Cast<object>(), rows);
+        Assert.True(data.Count > 2);
+        for (var i = 1; i < data.Count; i++)
+        {
+            Press(window, Key.Down, PhysicalKey.ArrowDown);
+            Assert.Same(data[i], list.SelectedItem);
+        }
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Typing_FastWhileTheListNarrows_DoesNotThrow()
+    {
+        var (window, view, _, _) = await Open("SELECT ");
+        Type(window, "co");
+
+        foreach (var c in "un") window.KeyTextInput(c.ToString());   // the refresh lags behind the keys
+        Pump();
+
+        Assert.NotNull(view.OpenCompletion);
+        Assert.Equal("COUNT", Offered(view)[0]);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task Typing_KeepsTheItemTheUserMovedTo()
     {
         var (window, view, _, _) = await Open("SELECT * FROM t WHERE ");

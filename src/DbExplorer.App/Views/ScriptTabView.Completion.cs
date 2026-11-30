@@ -167,6 +167,11 @@ public partial class ScriptTabView
         var data = list.CompletionData;
         var kept = _movedTo;
         _movedTo = null;
+        // CompletionData is a plain List: the list box is never told it changed. It kept showing the rows of the first prefix while
+        // Down walked the new items (two left: it flipped between the first two rows), and its selection kept stale indexes (it threw).
+        // Detached while refilled, then attached again: it rebuilds its rows and its selection from the new items.
+        var box = list.ListBox;
+        box.ItemsSource = null;
         data.Clear();
         SqlCompletionData? select = null;
         foreach (var item in items)
@@ -175,6 +180,7 @@ public partial class ScriptTabView
             if (kept is not null && select is null && item.Kind == kept.Kind && item.Text == kept.Text) select = d;
             data.Add(d);
         }
+        box.ItemsSource = data;
         list.SelectedItem = select ?? data[0];
         list.ScrollIntoView(list.SelectedItem);
     }
