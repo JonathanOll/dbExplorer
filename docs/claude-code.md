@@ -63,8 +63,14 @@ Remove it with `claude mcp remove dbexplorer`. dbExplorer never edits Claude Cod
 | `get_definition` | Source of a view, procedure or function | schema |
 | `explain` | Estimated execution plan of one `SELECT`; nothing runs | schema (SQL Server, SQLite), data (PostgreSQL, MySQL / MariaDB: they may evaluate parts of a statement while planning) |
 | `query` | Runs one `SELECT` / `WITH` / `VALUES` and returns rows | data |
-| `open_script_tab` | Opens proposed SQL in a new tab of the running app. Never executed | schema, app running |
+| `open_script_tab` | Opens proposed SQL in a new tab of the app, which is started when it is closed. Never executed | schema |
 | `get_active_tab` | SQL of the script tab in front, and its last error | schema (error: data), app running |
+
+The server is a process of its own, started by Claude Code: the first six tools work whether or not the app is open.
+Only `open_script_tab` and `get_active_tab` talk to the app. When the app is closed, `open_script_tab` starts it (same
+data folder), waits up to 40 seconds for it to come up, then opens the tab. Several calls in a row, or several Claude Code
+sessions, start one app. `get_active_tab` never starts it: a freshly started app has no tab in front to read. The app is
+only started for a connection that is allowed, with the integration on: a refused call opens no window.
 
 Limits of `query`: 100 rows by default, 1,000 at most; values cut at 2,000 characters; about 40,000 characters per result;
 30 seconds by default, 120 at most; SQLite values over 4 MB are refused by the engine.
@@ -148,6 +154,9 @@ their text.
 - **Activity log.** Every call, with its connection, SQL or object name and outcome (never the returned data), is listed on
   the settings page (`claude-activity.jsonl` in the data folder, about 1 MB kept twice). A call that cannot be logged
   returns nothing.
+- **The one window Claude Code can cause.** Starting the app is the only thing the server does besides answering: the
+  same `DbExplorer.exe` you would start yourself, with your own account's rights and no extra argument. It is never started
+  for a refused connection, and it opens a script that is only shown.
 - **Local only.** The server talks to Claude Code over standard input and output. It reaches the running app through a
   named pipe that only your Windows account may open and that refuses network logons. Nothing listens on the network.
 

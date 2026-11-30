@@ -59,8 +59,8 @@ public static class ClaudeToolCatalog
             "\"schema_and_data\" because they may evaluate parts of a statement while planning.",
             Object(Connection + ",\"sql\":{\"type\":\"string\"}," + Timeout, "connection", "sql")),
         new(OpenScript, "Open a script tab",
-            "Opens a new script tab in the running dbExplorer window with the SQL you propose. It is never executed: the user " +
-            "reads it and decides.",
+            "Opens a new script tab in the dbExplorer window with the SQL you propose; dbExplorer is started when it is " +
+            "closed. It is never executed: the user reads it and decides.",
             Object(Connection + ",\"sql\":{\"type\":\"string\"},\"title\":{\"type\":\"string\",\"description\":\"Short tab name.\"}",
                 "connection", "sql"), ReadOnly: false),
         new(ActiveTab, "Read the active script tab",

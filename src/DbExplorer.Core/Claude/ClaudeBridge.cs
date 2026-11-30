@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
@@ -42,6 +43,14 @@ public static class ClaudeBridge
 
     public const string NotRunning =
         "dbExplorer is not answering: start it (with the Claude Code integration turned on) and try again.";
+
+    public const string StartFailed = "dbExplorer is not running and could not be started.";
+
+    public const string StartTimedOut =
+        "dbExplorer was started but is not answering yet: check that the Claude Code integration is turned on, then try again.";
+
+    /// <summary>How long a client waits for an app it started to listen (start-up, restoring tabs, first paint).</summary>
+    public static readonly TimeSpan DefaultStartTimeout = TimeSpan.FromSeconds(40);
 
     public static string PipeName(string dataDirectory)
     {
@@ -128,11 +137,65 @@ public static class ClaudeBridge
         }
     }
 
-    /// <summary>The client end, used by the MCP server.</summary>
-    public sealed class Client(string pipeName) : IClaudeApp
+    /// <summary>
+    /// The client end, used by the MCP server. With <paramref name="startApp"/> a request to open a script starts the app when
+    /// it is closed and waits for it (the other requests read what the user sees: with no app there is nothing to read).
+    /// </summary>
+    public sealed class Client(string pipeName, Action? startApp = null, TimeSpan? startTimeout = null) : IClaudeApp
     {
+        private readonly SemaphoreSlim _starting = new(1, 1);
+        private readonly TimeSpan _startTimeout = startTimeout ?? DefaultStartTimeout;
+
         public async Task<ClaudeAppReply> SendAsync(ClaudeAppRequest request, CancellationToken ct)
         {
+            var first = await TryAsync(request, ct).ConfigureAwait(false);
+            if (first.Reached || startApp is null || request.Op != ClaudeAppRequest.OpenScript) return first.Reply;
+            return await StartThenSendAsync(request, ct).ConfigureAwait(false);
+        }
+
+        // One app is started, however many requests wait: in this process by the semaphore, across the MCP servers of several
+        // Claude Code sessions by the named one (the app that came up is found by the retry made once the gate is ours).
+        private async Task<ClaudeAppReply> StartThenSendAsync(ClaudeAppRequest request, CancellationToken ct)
+        {
+            await _starting.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                using var gate = new Semaphore(1, 1, "Local\\" + pipeName + ".start");
+                var owned = await Task.Run(() => gate.WaitOne(_startTimeout + TimeSpan.FromSeconds(5)), ct).ConfigureAwait(false);
+                try
+                {
+                    var attempt = await TryAsync(request, ct).ConfigureAwait(false);
+                    if (attempt.Reached) return attempt.Reply;
+
+                    try { startApp!(); }
+                    catch (Exception e) when (e is not OperationCanceledException) { return new ClaudeAppReply(false, StartFailed); }
+
+                    var clock = Stopwatch.StartNew();
+                    while (true)
+                    {
+                        attempt = await TryAsync(request, ct).ConfigureAwait(false);
+                        if (attempt.Reached) return attempt.Reply;
+                        if (clock.Elapsed > _startTimeout) return new ClaudeAppReply(false, StartTimedOut);
+                        await Task.Delay(200, ct).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    if (owned) gate.Release();
+                }
+            }
+            finally
+            {
+                _starting.Release();
+            }
+        }
+
+        /// <param name="Reached">An app listens (or is busy answering): starting another one would only open a second window.</param>
+        private readonly record struct Attempt(bool Reached, ClaudeAppReply Reply);
+
+        private async Task<Attempt> TryAsync(ClaudeAppRequest request, CancellationToken ct)
+        {
+            var reached = false;
             try
             {
                 // CurrentUserOnly: refuses a pipe another account created under the same name.
@@ -140,17 +203,25 @@ public static class ClaudeBridge
                     PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly,
                     TokenImpersonationLevel.Identification);
                 await pipe.ConnectAsync(ConnectTimeout, ct).ConfigureAwait(false);
+                reached = true;
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 timeout.CancelAfter(IoTimeout);
                 await WriteLineAsync(pipe, JsonSerializer.Serialize(request), timeout.Token).ConfigureAwait(false);
                 var line = await ReadLineAsync(pipe, timeout.Token).ConfigureAwait(false);
-                return JsonSerializer.Deserialize<ClaudeAppReply>(line) ?? new ClaudeAppReply(false, NotRunning);
+                return new Attempt(true, JsonSerializer.Deserialize<ClaudeAppReply>(line) ?? new ClaudeAppReply(false, NotRunning));
             }
             catch (Exception e) when (!ct.IsCancellationRequested
                 && e is TimeoutException or IOException or UnauthorizedAccessException or OperationCanceledException or JsonException or InvalidDataException)
             {
-                return new ClaudeAppReply(false, NotRunning);
+                // A pipe that exists but did not take us in time is an app busy with another request, not a closed one.
+                return new Attempt(reached || e is TimeoutException && PipeExists(), new ClaudeAppReply(false, NotRunning));
             }
+        }
+
+        private bool PipeExists()
+        {
+            try { return File.Exists(@"\\.\pipe\" + pipeName); }
+            catch (Exception) { return false; }
         }
     }
 
