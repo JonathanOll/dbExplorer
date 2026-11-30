@@ -14,6 +14,7 @@ public sealed record ResultSet(IReadOnlyList<string> Columns, IReadOnlyList<obje
 /// <param name="Messages">What the server said while this statement ran (see <see cref="ScriptOptions.Statistics"/>); null when
 /// messages were not captured.</param>
 /// <param name="ErrorAt">Where the error points inside <see cref="ScriptStatement.Text"/>, when the engine said; null otherwise.</param>
+/// <param name="AbortedAtLimit">The command was cancelled at the row limit instead of ending by itself: the connection may need a check.</param>
 public sealed record StatementResult(
     ScriptStatement Statement,
     IReadOnlyList<ResultSet> Sets,
@@ -21,7 +22,8 @@ public sealed record StatementResult(
     TimeSpan Duration,
     string? Error,
     IReadOnlyList<ServerMessage>? Messages = null,
-    Drivers.ErrorSpan? ErrorAt = null);
+    Drivers.ErrorSpan? ErrorAt = null,
+    bool AbortedAtLimit = false);
 
 /// <param name="Kind">Database kind of the connection, when known; lets the read-only guard lex like that database.
 /// Null makes the guard use its most conservative, kind-agnostic check.</param>
@@ -163,6 +165,8 @@ public static class ScriptRunner
         var watch = Stopwatch.StartNew();
         CancelPump? pump = null;
         string? sent = null;
+        RowLimitRewrite.Rewritten? rewrite = null;
+        string? rewrittenFrom = null;
         try
         {
             await using var cmd = c.CreateCommand();
@@ -179,6 +183,17 @@ public static class ScriptRunner
                 if (bindError is not null) return new StatementResult(stmt, [], null, watch.Elapsed, bindError);
                 text = bound ?? text;
             }
+            // A plan shows the user's own query; a batch holds several statements.
+            if (!stmt.IsBatch && o.Plan == Plans.PlanMode.None && o.MaxRows is > 0 and < int.MaxValue && (o.Kind ?? KindOf(c)) is { } limitKind)
+            {
+                // One row over the limit still tells "more rows exist".
+                rewrite = RowLimitRewrite.Apply(text, limitKind, o.MaxRows + 1);
+                if (rewrite is not null)
+                {
+                    rewrittenFrom = text;
+                    text = rewrite.Text;
+                }
+            }
             cmd.CommandText = sent = Plans.PlanCapture.Wrap(text, planKind, o.Plan, mariaDb);
             Querying.CommandTimeouts.Unbounded(cmd);   // the statement ends or the user cancels it
             pump = new CancelPump(cmd);
@@ -187,7 +202,9 @@ public static class ScriptRunner
             var sets = new List<ResultSet>();
             // An actual SQL Server plan arrives after the rows: read them all (kept up to the limit) or the plan is never sent.
             // A whole batch is drained too: aborting it at the row limit would skip the statements after the large result.
-            var drain = stmt.IsBatch || o.Plan == Plans.PlanMode.Actual && planKind == DbKind.SqlServer;
+            // A statement that carries the limit sends at most one row more: reading it costs nothing and needs no cancel.
+            var drain = stmt.IsBatch || o.Plan == Plans.PlanMode.Actual && planKind == DbKind.SqlServer || rewrite is not null;
+            var aborted = false;
             int affected;
             await using (var reader = await cmd.ExecuteReaderAsync(ct))
             {
@@ -202,6 +219,7 @@ public static class ScriptRunner
                     {
                         // Do not drain the remaining rows (possibly millions): abort the command instead.
                         TryCancel(cmd);
+                        aborted = true;
                         break;
                     }
                 } while (await reader.NextResultAsync(ct));
@@ -216,7 +234,7 @@ public static class ScriptRunner
             // MySQL gives 0 for them.
             if ((o.Kind == DbKind.Sqlite || c is Microsoft.Data.Sqlite.SqliteConnection) && !ChangesRows(stmt.Text, DbKind.Sqlite)
                 || o.Kind == DbKind.MySql && affected == 0 && !ChangesRows(stmt.Text, DbKind.MySql)) affected = -1;
-            return new StatementResult(stmt, sets, affected >= 0 ? affected : null, watch.Elapsed, null);
+            return new StatementResult(stmt, sets, affected >= 0 ? affected : null, watch.Elapsed, null, AbortedAtLimit: aborted);
         }
         catch (Exception) when (ct.IsCancellationRequested)
         {
@@ -226,8 +244,13 @@ public static class ScriptRunner
         {
             // SqlClient folds the info messages still pending when an error arrives into the exception (and Message joins them
             // all): when messages are captured they go back to the messages and the error text keeps only the real errors.
-            // A wrapped statement (plan) was not sent as written: a position would point into the wrapper.
-            var at = sent == stmt.Text ? Locate(ex, stmt.Text, o.Kind ?? KindOf(c)) : null;
+            // A wrapped statement (plan) was not sent as written: a position would point into the wrapper. The row limit is
+            // known text: a position is moved back past it.
+            var at = sent is null ? null
+                : sent == stmt.Text ? Locate(ex, stmt.Text, o.Kind ?? KindOf(c))
+                : rewrite is not null && rewrittenFrom == stmt.Text && sent == rewrite.Text
+                    && Locate(ex, sent, o.Kind ?? KindOf(c)) is { } inSent ? rewrite.MapBack(inSent)
+                : null;
             if ((o.Statistics || o.CaptureMessages) && ServerMessageCapture.SplitSqlException(ex) is { } split)
                 return new StatementResult(stmt, [], null, watch.Elapsed, split.Error, split.Messages, at);
             return new StatementResult(stmt, [], null, watch.Elapsed, ex.Message, ErrorAt: at);

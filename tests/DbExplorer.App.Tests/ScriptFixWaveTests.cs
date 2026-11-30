@@ -148,7 +148,8 @@ public class ScriptTabAbortTests : IDisposable
         tab.RowLimit = 1;
         _t.Log.FailProbe = true;   // the aborted-transaction state after the cancel
 
-        await RunAsync(tab, "SELECT * FROM t");
+        // A UNION is not given a LIMIT: it is still cancelled at the row limit.
+        await RunAsync(tab, "SELECT * FROM t UNION ALL SELECT * FROM t");
 
         Assert.Equal(ScriptConnection.ResetMessage, tab.ErrorMessage);
         Assert.True(_t.Status.IsError);
@@ -162,6 +163,22 @@ public class ScriptTabAbortTests : IDisposable
         Assert.False(_t.Status.IsError);
         Assert.DoesNotContain("reopened", _t.Status.Message);   // the loud message was the one report: no second note
         Assert.Equal(3L, tab.Results.Single().Sets[0].Rows[0][0]);
+    }
+
+    [Fact]
+    public async Task TruncatedPlainSelect_CarriesTheLimit_AndNeedsNoProbe()
+    {
+        var tab = await _t.NewTab();
+        tab.RowLimit = 1;
+        _t.Log.FailProbe = true;   // a probe would fail the run: none must be sent
+        _t.Log.Clear();
+
+        await RunAsync(tab, "SELECT * FROM t");
+
+        Assert.Null(tab.ErrorMessage);
+        Assert.True(tab.Results.Single().IsTruncated);
+        Assert.Contains("SELECT * FROM t LIMIT 2", _t.Log.Items);
+        Assert.DoesNotContain("SELECT 1", _t.Log.Items);
     }
 
     [Fact]
