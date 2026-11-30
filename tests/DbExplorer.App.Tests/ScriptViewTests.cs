@@ -60,6 +60,46 @@ public class ScriptViewTests : IDisposable
         window.Close();
     }
 
+    private static StatementResultViewModel ResultOf(params int[] rowCounts)
+    {
+        var statement = new Core.Scripting.ScriptStatement("SELECT 1; SELECT 2", 0, 18);
+        var sets = rowCounts.Select(n => new Core.Scripting.ResultSet(["a"], Enumerable.Range(0, n).Select(i => new object?[] { i }).ToList(), false)).ToList();
+        return new StatementResultViewModel(1, new Core.Scripting.StatementResult(statement, sets, null, TimeSpan.FromMilliseconds(5), null), 1000);
+    }
+
+    [AvaloniaFact]
+    public async Task SeveralResultSets_ShowAsTabs_NotStackedGrids()
+    {
+        var (window, view, tab) = await Open("SELECT 1");
+        tab.ResultTabs.Add(ResultOf(2, 3));
+        tab.SelectedResultTab = tab.ResultTabs[0];
+        Pump();
+
+        var setTabs = view.GetVisualDescendants().OfType<TabControl>().Single(t => Equals(t.GetValue(Avalonia.Automation.AutomationProperties.NameProperty), "Result sets"));
+        Assert.True(setTabs.IsVisible);
+        Assert.Equal(["Result 1 · 2 rows", "Result 2 · 3 rows"], setTabs.Items.OfType<ResultSetViewModel>().Select(s => s.Title).ToArray());
+        Assert.Single(view.GetVisualDescendants().OfType<ResultGrid>(), g => g.IsEffectivelyVisible);   // one grid at a time
+
+        setTabs.SelectedIndex = 1;
+        Pump();
+        Assert.Single(view.GetVisualDescendants().OfType<ResultGrid>(), g => g.IsEffectivelyVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task OneResultSet_HasNoSetTabs()
+    {
+        var (window, view, tab) = await Open("SELECT 1");
+        tab.ResultTabs.Add(ResultOf(2));
+        tab.SelectedResultTab = tab.ResultTabs[0];
+        Pump();
+
+        var setTabs = view.GetVisualDescendants().OfType<TabControl>().Single(t => Equals(t.GetValue(Avalonia.Automation.AutomationProperties.NameProperty), "Result sets"));
+        Assert.False(setTabs.IsEffectivelyVisible);
+        Assert.Single(view.GetVisualDescendants().OfType<ResultGrid>(), g => g.IsEffectivelyVisible);
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task TheCustomRowLimit_AcceptsTypedNumbers_ClampedToTheRange()
     {

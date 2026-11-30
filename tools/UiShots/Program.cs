@@ -347,6 +347,7 @@ internal static partial class Scenes
         ("script-completion-join", s => CompletionScene(s, "SELECT *\nFROM orders o\nJOIN |")),
         ("script-completion-columns", s => CompletionScene(s, "SELECT o.|\nFROM orders o", down: 1)),
         ("script-empty", ScriptEmpty),
+        ("script-result-sets", ScriptResultSets),
         ("script-write-check", ScriptWriteCheck),
         ("script-parameters", ScriptParametersScene),
         ("script-multicursor", ScriptMultiCursor),
@@ -660,6 +661,28 @@ internal static partial class Scenes
         await Open(d);
         d.Main.NewScript();
         d.Window.Show();
+        await Settle();
+        Pump();
+        return null;
+    }
+
+    // One statement that returned two result sets (a SQL Server batch or a procedure): one tab per set, not two grids stacked
+    private static async Task<Window?> ScriptResultSets(Demo d)
+    {
+        await Open(d);
+        var script = d.Main.NewScript()!;
+        script.Text = "EXEC dbo.CustomerOverview @id = 42;";
+        d.Window.Show();
+        Pump();
+        var statement = new DbExplorer.Core.Scripting.ScriptStatement(script.Text, 0, script.Text.Length);
+        var customers = new DbExplorer.Core.Scripting.ResultSet(["id", "name", "country"],
+            Enumerable.Range(1, 6).Select(i => new object?[] { i, $"Customer {i}", i % 2 == 0 ? "FR" : "DE" }).ToList(), false);
+        var orders = new DbExplorer.Core.Scripting.ResultSet(["order_id", "total", "status"],
+            Enumerable.Range(1, 12).Select(i => new object?[] { 1000 + i, i * 17.5, i % 3 == 0 ? "open" : "paid" }).ToList(), false);
+        var result = new DbExplorer.App.ViewModels.StatementResultViewModel(1,
+            new DbExplorer.Core.Scripting.StatementResult(statement, [customers, orders], null, TimeSpan.FromMilliseconds(14), null), 1000);
+        script.ResultTabs.Add(result);
+        script.SelectedResultTab = result;
         await Settle();
         Pump();
         return null;

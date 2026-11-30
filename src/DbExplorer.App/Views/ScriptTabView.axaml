@@ -110,6 +110,16 @@
       </StackPanel>
     </DataTemplate>
 
+    <!-- One result set: its grid, under an actions strip when the statement returned several (their titles are the tabs' headers) -->
+    <DataTemplate x:Key="ResultSetGrid" x:DataType="vm:ResultSetViewModel">
+      <DockPanel>
+        <Border DockPanel.Dock="Top" Classes="toolbar strip" BorderThickness="0,0,0,1" IsVisible="{Binding ShowTitle}">
+          <ContentControl HorizontalAlignment="Right" Content="{Binding}" ContentTemplate="{StaticResource ResultSetActions}" />
+        </Border>
+        <views:ResultGrid Columns="{Binding Columns}" ItemsSource="{Binding Rows}" SelectedRowsChanged="OnResultSelectionChanged" />
+      </DockPanel>
+    </DataTemplate>
+
     <!-- What one statement (or one member of a group run) produced: result line, error banner, result grids. -->
     <DataTemplate x:Key="StatementResultContent" x:DataType="vm:StatementResultViewModel">
       <DockPanel>
@@ -221,26 +231,26 @@
             <TextBlock Classes="h2" Text="{Binding NoResultText}" />
           </StackPanel>
 
-          <ItemsControl ItemsSource="{Binding Sets}" IsVisible="{Binding HasSets}">
-            <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate>
-                <UniformGrid Columns="1" />
-              </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
+          <!-- One result set: just its grid -->
+          <ContentControl Content="{Binding SingleSet}" ContentTemplate="{StaticResource ResultSetGrid}"
+                          IsVisible="{Binding SingleSet, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+          <!-- Several: one tab per result set instead of one grid above the other -->
+          <TabControl Theme="{StaticResource DbxSubTabControl}" ItemContainerTheme="{StaticResource DbxSubTabItem}"
+                      ItemsSource="{Binding Sets}" IsVisible="{Binding HasSeveralSets}" ContentTemplate="{StaticResource ResultSetGrid}"
+                      AutomationProperties.Name="Result sets">
+            <TabControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+            </TabControl.ItemsPanel>
+            <TabControl.ItemTemplate>
               <DataTemplate x:DataType="vm:ResultSetViewModel">
-                <DockPanel>
-                  <Border DockPanel.Dock="Top" Classes="toolbar strip" BorderThickness="0,1,0,1" IsVisible="{Binding ShowTitle}">
-                    <Grid ColumnDefinitions="*,Auto">
-                      <TextBlock Classes="dim small" Text="{Binding Title}" VerticalAlignment="Center" />
-                      <ContentControl Grid.Column="1" Content="{Binding}" ContentTemplate="{StaticResource ResultSetActions}" />
-                    </Grid>
-                  </Border>
-                  <views:ResultGrid Columns="{Binding Columns}" ItemsSource="{Binding Rows}" SelectedRowsChanged="OnResultSelectionChanged" />
-                </DockPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Title}">
+                  <PathIcon Classes="dim" Data="{StaticResource IconCount}" Width="12" Height="12" />
+                  <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                </StackPanel>
               </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+            </TabControl.ItemTemplate>
+          </TabControl>
         </Grid>
       </DockPanel>
     </DataTemplate>
