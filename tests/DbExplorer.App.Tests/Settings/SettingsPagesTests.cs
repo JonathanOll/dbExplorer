@@ -159,6 +159,7 @@ public class SettingsPagesTests
         var tab = Rig.Item<ChoiceSettingItem>(editor, "Tab size");
         tab.Selected = tab.Options.Single(o => o.Label == "8");
         Rig.Item<NumberSettingItem>(editor, "Font size").Value = 99;
+        Rig.Item<NumberSettingItem>(editor, "Completion items per page").Value = 50;
 
         var e = rig.Service.Current.Editor;
         Assert.True(e.WordWrap);
@@ -167,6 +168,7 @@ public class SettingsPagesTests
         Assert.False(e.HighlightCurrentLine);
         Assert.Equal(8, e.TabSize);
         Assert.Equal(24, e.FontSize);
+        Assert.Equal(50, e.CompletionPageSize);
     }
 
     [Fact]

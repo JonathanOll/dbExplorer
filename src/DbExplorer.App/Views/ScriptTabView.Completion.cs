@@ -3,10 +3,12 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Threading;
 using AvaloniaEdit.CodeCompletion;
 using AvaloniaEdit.Document;
+using DbExplorer.App.Settings;
 using DbExplorer.Core.Scripting;
 
 namespace DbExplorer.App.Views;
@@ -16,7 +18,8 @@ namespace DbExplorer.App.Views;
 /// the items of <see cref="SqlCompletion"/> (a pure function of the text, the caret and the schema already loaded: nothing is
 /// ever queried while typing). It opens on Ctrl+Space (also after a '*' of a select list, to expand it), after a '.' that
 /// follows a name, after a parameter's '@' or ':' (the script's parameters), and after the second letter of a word;
-/// the as-you-type opening is skipped while a script runs and while text is selected.
+/// the as-you-type opening is skipped while a script runs and while text is selected. It shows one page of items (Settings >
+/// Editor); scrolling to its bottom, or moving down past its last item, loads the next page.
 /// </summary>
 public partial class ScriptTabView
 {
@@ -41,6 +44,8 @@ public partial class ScriptTabView
             if (_completion is not null) Dispatcher.UIThread.Post(CloseWhenNothingMatches, DispatcherPriority.Background);
         };
         DetachedFromVisualTree += (_, _) => _completion?.Close();
+        // Tunnel: before the list moves the selection (past the last item it would wrap to the first one).
+        AddHandler(KeyDownEvent, OnCompletionKeyDown, RoutingStrategies.Tunnel);
     }
 
     /// <summary>The completion window while it is open; null otherwise.</summary>
@@ -94,8 +99,11 @@ public partial class ScriptTabView
         _completion?.Close();
 
         var caret = Editor.CaretOffset;
-        var items = SqlCompletion.Complete(Editor.Text, caret, vm.CompletionSchema, vm.Connection.Kind, snippets: true);
+        var limit = CompletionPageSize;
+        var items = SqlCompletion.Complete(Editor.Text, caret, vm.CompletionSchema, vm.Connection.Kind, limit, snippets: true);
         if (items.Count == 0 || (onlyParameters && items[0].Kind != CompletionKind.Parameter)) return;
+        _completionLimit = limit;
+        _completionHasMore = items.Count >= limit;
 
         EnsureCompletionStyles();
         CompletionWindow? window = null;
@@ -124,6 +132,11 @@ public partial class ScriptTabView
         window.StartOffset = StartOf(items, caret);
         foreach (var item in items) window.CompletionList.CompletionData.Add(new SqlCompletionData(item) { AcceptAt = AcceptCompletionAtCursors });
         window.CompletionList.SelectionChanged += (_, _) => ShowDetail(window);
+        window.CompletionList.AddHandler(ScrollViewer.ScrollChangedEvent, (_, _) =>
+        {
+            if (_completionHasMore && window.CompletionList.ScrollViewer is { } scroll && AtBottom(scroll))
+                Dispatcher.UIThread.Post(() => LoadMoreCompletion(window), DispatcherPriority.Background);
+        });
         window.Closed += (_, _) =>
         {
             document.Changing -= CloseOnForeignChange;
@@ -133,6 +146,9 @@ public partial class ScriptTabView
         };
         _completion = window;
         window.Show();
+        // The keys scroll the list themselves (SelectIndex) and so does a refresh; the list box's own scroll to the selection would
+        // jump back to the top each time a page is appended under a selection near the top. Set once shown: the template is applied.
+        window.CompletionList.ListBox.AutoScrollToSelectedItem = false;
         window.CompletionList.SelectedItem = window.CompletionList.CompletionData[0];   // the best match: Enter takes it
     }
 
@@ -156,12 +172,16 @@ public partial class ScriptTabView
         if (!ReferenceEquals(_completion, window) || _vm is not { } vm) return;
         var caret = Editor.CaretOffset;
         if (caret < window.StartOffset) return;   // AvaloniaEdit closes it
-        var items = SqlCompletion.Complete(Editor.Text, caret, vm.CompletionSchema, vm.Connection.Kind, snippets: true);
+        // A new word starts again from one page.
+        var limit = CompletionPageSize;
+        var items = SqlCompletion.Complete(Editor.Text, caret, vm.CompletionSchema, vm.Connection.Kind, limit, snippets: true);
         if (items.Count == 0 || StartOf(items, caret) != window.StartOffset)
         {
             window.Close();
             return;
         }
+        _completionLimit = limit;
+        _completionHasMore = items.Count >= limit;
 
         var list = window.CompletionList;
         var data = list.CompletionData;
@@ -183,6 +203,57 @@ public partial class ScriptTabView
         box.ItemsSource = data;
         list.SelectedItem = select ?? data[0];
         list.ScrollIntoView(list.SelectedItem);
+    }
+
+    // ---- paging: one page at first, the next one at the bottom of the list ----
+
+    private int _completionLimit;
+    private bool _completionHasMore;
+
+    private static int CompletionPageSize => SettingsService.Instance.Current.Editor.CompletionPageSize;
+
+    // Only a list that scrolls: a page that fits whole would otherwise load every page at once.
+    private static bool AtBottom(ScrollViewer scroll) =>
+        scroll.Extent.Height > scroll.Viewport.Height && scroll.Offset.Y + scroll.Viewport.Height >= scroll.Extent.Height - 1;
+
+    private void OnCompletionKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_completion is not { } window || !_completionHasMore || e.KeyModifiers != KeyModifiers.None) return;
+        var box = window.CompletionList.ListBox;
+        var last = box.ItemCount - 1;
+        if ((e.Key == Key.Down && box.SelectedIndex >= last) || (e.Key == Key.PageDown && box.SelectedIndex + box.VisibleItemCount >= last))
+            LoadMoreCompletion(window);
+    }
+
+    /// <summary>
+    /// Appends the next page of items for the same text: the ranking is a pure function of the text, so the larger answer starts
+    /// with the items already shown. The selection and the scroll position stay where they are.
+    /// </summary>
+    private void LoadMoreCompletion(CompletionWindow window)
+    {
+        if (!ReferenceEquals(_completion, window) || !_completionHasMore || _vm is not { } vm) return;
+        var caret = Editor.CaretOffset;
+        var limit = _completionLimit + CompletionPageSize;
+        var items = SqlCompletion.Complete(Editor.Text, caret, vm.CompletionSchema, vm.Connection.Kind, limit, snippets: true);
+        if (items.Count == 0 || StartOf(items, caret) != window.StartOffset) return;   // the text moved on: the refresh rebuilds the list
+        _completionLimit = limit;
+        _completionHasMore = items.Count >= limit;
+
+        var list = window.CompletionList;
+        var data = list.CompletionData;
+        if (items.Count <= data.Count) return;
+        var selected = list.SelectedItem;
+        var offset = list.ScrollViewer?.Offset;
+        // Detached while it grows, as in RefreshCompletion: a plain List never tells the list box.
+        var box = list.ListBox;
+        box.ItemsSource = null;
+        foreach (var item in items.Skip(data.Count)) data.Add(new SqlCompletionData(item) { AcceptAt = AcceptCompletionAtCursors });
+        box.ItemsSource = data;
+        list.SelectedItem = selected;
+        if (offset is not { } at || list.ScrollViewer is not { } scroll) return;
+        // Laid out first, so the offset is not clamped to the extent of a list box that has no rows yet.
+        box.UpdateLayout();
+        scroll.Offset = at;
     }
 
     // ---- detail pane: a popup of this view, right of the list and top-aligned with it ----

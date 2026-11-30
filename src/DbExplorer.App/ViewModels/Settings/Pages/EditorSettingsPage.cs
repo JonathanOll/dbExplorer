@@ -31,7 +31,11 @@ public sealed class EditorSettingsPage : SettingsPageViewModel
                 s => s.Editor.HighlightCurrentLine, (s, v) => s with { Editor = s.Editor with { HighlightCurrentLine = v } }, d.HighlightCurrentLine, "caret"));
         AddGroup("Typing",
             Make.Toggle(ctx, "Close brackets and quotes", "Typing ( [ { ' or \" also adds the closing character. A selection is surrounded either way.",
-                s => s.Editor.AutoCloseBrackets, (s, v) => s with { Editor = s.Editor with { AutoCloseBrackets = v } }, d.AutoCloseBrackets, "auto pair parenthesis quote"));
+                s => s.Editor.AutoCloseBrackets, (s, v) => s with { Editor = s.Editor with { AutoCloseBrackets = v } }, d.AutoCloseBrackets, "auto pair parenthesis quote"),
+            Make.Number(ctx, "Completion items per page", "Shown when the list opens. Scrolling to the bottom of the list loads as many more.",
+                s => s.Editor.CompletionPageSize, (s, v) => s with { Editor = s.Editor with { CompletionPageSize = (int)Math.Round(v) } },
+                EditorSettings.MinCompletionPageSize, EditorSettings.MaxCompletionPageSize, 50, d.CompletionPageSize, "items",
+                keywords: "autocomplete suggestions limit max"));
         AddGroup("Indentation",
             Make.Choice(ctx, "Tab size", "Width of a tab character, in spaces.",
                 [new("2", 2), new("4", 4), new("8", 8)],

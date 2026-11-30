@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
+using DbExplorer.App.Settings;
 using DbExplorer.App.ViewModels;
 using DbExplorer.App.Views;
 using DbExplorer.Core.Model;
@@ -18,7 +19,14 @@ public class SqlCompletionViewTests : IDisposable
 {
     private readonly ScriptTabFixture _t = new();
 
-    public void Dispose() => _t.Dispose();
+    public void Dispose()
+    {
+        SetPageSize(new DbExplorer.Core.Model.EditorSettings().CompletionPageSize);
+        _t.Dispose();
+    }
+
+    private static void SetPageSize(int size) =>
+        SettingsService.Instance.Update(s => s with { Editor = s.Editor with { CompletionPageSize = size } });
 
     private async Task<(Window Window, ScriptTabView View, TextEditor Editor, ScriptTabViewModel Tab)> Open(string text, bool withSession = true)
     {
@@ -221,6 +229,73 @@ public class SqlCompletionViewTests : IDisposable
 
         Assert.NotNull(view.OpenCompletion);
         Assert.Equal("COUNT", Offered(view)[0]);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task TheList_ShowsOnePageOfTheSizeSet()
+    {
+        SetPageSize(20);
+        var (window, view, _, _) = await Open("SELECT ");
+
+        CtrlSpace(window);   // far more than 20 keywords, functions and snippets fit here
+
+        Assert.Equal(20, Shown(view).Count);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task ScrollingToTheBottom_LoadsTheNextPage_AndStaysInPlace()
+    {
+        SetPageSize(20);
+        var (window, view, _, _) = await Open("SELECT ");
+        CtrlSpace(window);
+        var list = view.OpenCompletion!.CompletionList;
+        var first = Shown(view).ToList();
+        var selected = list.SelectedItem;
+        var scroll = list.ScrollViewer!;
+
+        scroll.Offset = scroll.Offset.WithY(scroll.Extent.Height - scroll.Viewport.Height);
+        Pump();
+
+        Assert.Equal(40, Shown(view).Count);
+        Assert.Equal(first, Shown(view).Take(20));   // the first page is kept as it was: the new items come after it
+        Assert.Same(selected, list.SelectedItem);
+        Assert.True(scroll.Offset.Y > 0);            // not back at the top
+        var rows = list.ListBox!.GetRealizedContainers().Select(c => c.DataContext).ToList();
+        Assert.All(rows, r => Assert.Contains(r, Shown(view)));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Down_OnTheLastItem_LoadsTheNextPage_InsteadOfWrappingToTheTop()
+    {
+        SetPageSize(20);
+        var (window, view, _, _) = await Open("SELECT ");
+        CtrlSpace(window);
+        var list = view.OpenCompletion!.CompletionList;
+        for (var i = 1; i < 20; i++) Press(window, Key.Down, PhysicalKey.ArrowDown);
+        Assert.Same(Shown(view)[19], list.SelectedItem);
+
+        Press(window, Key.Down, PhysicalKey.ArrowDown);
+
+        Assert.Equal(40, Shown(view).Count);
+        Assert.Same(Shown(view)[20], list.SelectedItem);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Typing_AfterMorePagesLoaded_StartsAgainWithOnePage()
+    {
+        SetPageSize(20);
+        var (window, view, _, _) = await Open("SELECT ");
+        CtrlSpace(window);
+        for (var i = 1; i <= 20; i++) Press(window, Key.Down, PhysicalKey.ArrowDown);
+        Assert.Equal(40, Shown(view).Count);
+
+        Type(window, "c");
+
+        Assert.Equal(20, Shown(view).Count);
         window.Close();
     }
 

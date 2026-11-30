@@ -36,6 +36,7 @@ public sealed record AppearanceSettings
 public sealed record EditorSettings
 {
     public const double MinFontSize = 10, MaxFontSize = 24;
+    public const int MinCompletionPageSize = 10, MaxCompletionPageSize = 5000;
 
     public string FontFamily { get; set; } = "";
     public double FontSize { get; set; } = 13;
@@ -48,9 +49,13 @@ public sealed record EditorSettings
     /// <summary>Typing an opening bracket or quote also adds the closing one. Surrounding a selection works either way.</summary>
     public bool AutoCloseBrackets { get; set; } = true;
 
+    /// <summary>Items the completion list shows at first; scrolling to its bottom loads as many more.</summary>
+    public int CompletionPageSize { get; set; } = 200;
+
     public EditorSettings Normalized() => this with
     {
         FontFamily = (FontFamily ?? "").Trim(),
+        CompletionPageSize = Math.Clamp(CompletionPageSize, MinCompletionPageSize, MaxCompletionPageSize),
         FontSize = double.IsFinite(FontSize) ? Math.Clamp(FontSize, MinFontSize, MaxFontSize) : 13,
         TabSize = TabSize is 2 or 4 or 8 ? TabSize : 4,
     };

@@ -16,6 +16,16 @@ public class AppSettingsTests : IDisposable
         Assert.False(store.Load().Settings.Editor.AutoCloseBrackets);
     }
 
+    [Fact]
+    public void CompletionPageSize_SurvivesAReload()
+    {
+        var store = new ConfigStore(ConfigPath, new PlainProtector());
+
+        store.Save(AppConfig.Empty() with { Settings = new() { Editor = new() { CompletionPageSize = 50 } } });
+
+        Assert.Equal(50, store.Load().Settings.Editor.CompletionPageSize);
+    }
+
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "dbExplorer-settings-" + Guid.NewGuid().ToString("N"));
     private string ConfigPath => Path.Combine(_dir, "config.json");
 
@@ -44,6 +54,7 @@ public class AppSettingsTests : IDisposable
         Assert.True(s.Editor.LineNumbers);
         Assert.False(s.Editor.WordWrap);
         Assert.Equal(4, s.Editor.TabSize);
+        Assert.Equal(200, s.Editor.CompletionPageSize);
         Assert.Equal(12.5, s.Results.GridFontSize);
         Assert.True(s.Results.Zebra);
         Assert.Equal(1000, s.Results.DefaultRowLimit);
@@ -64,7 +75,7 @@ public class AppSettingsTests : IDisposable
         var bad = new AppSettings
         {
             Appearance = new() { UiScalePercent = 400, Theme = (ThemeChoice)42, Accent = (AccentPreset)99 },
-            Editor = new() { FontSize = 3, TabSize = 5, FontFamily = "  Cascadia Mono " },
+            Editor = new() { FontSize = 3, TabSize = 5, FontFamily = "  Cascadia Mono ", CompletionPageSize = 3 },
             Results = new() { GridFontSize = double.NaN, DefaultRowLimit = -4, MaxCellLength = 5, NullText = (NullDisplay)9 },
         }.Normalized();
 
@@ -74,6 +85,8 @@ public class AppSettingsTests : IDisposable
         Assert.Equal(10, bad.Editor.FontSize);
         Assert.Equal(4, bad.Editor.TabSize);
         Assert.Equal("Cascadia Mono", bad.Editor.FontFamily);
+        Assert.Equal(EditorSettings.MinCompletionPageSize, bad.Editor.CompletionPageSize);
+        Assert.Equal(EditorSettings.MaxCompletionPageSize, (new EditorSettings { CompletionPageSize = 1_000_000 }).Normalized().CompletionPageSize);
         Assert.Equal(12.5, bad.Results.GridFontSize);
         Assert.Equal(1, bad.Results.DefaultRowLimit);
         Assert.Equal(20, bad.Results.MaxCellLength);
