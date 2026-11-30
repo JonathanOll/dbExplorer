@@ -148,8 +148,8 @@ their text.
 - **No silent prompts.** A connection that signs in interactively (Microsoft Entra with MFA) cannot be opened by Claude
   Code. An SSH server whose host key you have not accepted in the app is refused: connect to it once in dbExplorer.
 - **Questions from the app** have their own rules: see [Ask Claude](#ask-claude-from-dbexplorer).
-- **Proposed SQL is only shown.** The tab starts with a comment saying so, is never run by dbExplorer, and does not take
-  the front while you are working in the window. Line breaks and invisible or text-reordering characters are normalised so
+- **Proposed SQL is only shown.** The tab starts with a comment saying so, is never run by dbExplorer, and comes to the front
+  with the window (the taskbar button flashes when Windows keeps the focus where it is). Line breaks and invisible or text-reordering characters are normalised so
   that what you read is what would run. Running it is your own action, with your own rights: read it first.
 - **Activity log.** Every call, with its connection, SQL or object name and outcome (never the returned data), is listed on
   the settings page (`claude-activity.jsonl` in the data folder, about 1 MB kept twice). A call that cannot be logged

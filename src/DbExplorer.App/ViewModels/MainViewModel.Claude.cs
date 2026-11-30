@@ -15,7 +15,7 @@ namespace DbExplorer.App.ViewModels;
 /// <param name="Start">Starts the terminal.</param>
 /// <param name="Dialogs">Shows the plain messages.</param>
 /// <param name="Listen">Starts answering the MCP server; disposing stops. Null result: another instance answers already.</param>
-/// <param name="IsWindowActive">The user is working in the app right now.</param>
+/// <param name="BringToFront">Raises the window (restored when minimised) above the others: a tab Claude opened is meant to be seen.</param>
 /// <param name="Runner">Runs <c>claude -p</c> for the side panel; without it there is no panel.</param>
 public sealed record ClaudeHooks(
     string ServerExe,
@@ -27,7 +27,7 @@ public sealed record ClaudeHooks(
     Action<ProcessStartInfo> Start,
     IDialogService Dialogs,
     Func<Func<ClaudeAppRequest, CancellationToken, Task<ClaudeAppReply>>, IDisposable?>? Listen = null,
-    Func<bool>? IsWindowActive = null,
+    Action? BringToFront = null,
     IClaudeProcessRunner? Runner = null);
 
 /// <summary>The Claude Code integration in the app: what the MCP server may ask of it, and "Open in Claude Code".</summary>
@@ -115,8 +115,9 @@ public partial class MainViewModel
         tab.Text = ProposedHeader + Visible(request.Sql, keepLines: true);
         _proposedTabs.Add(tab.Id);
         Tabs.Add(tab);
-        // While the user types here, the tab stays behind: an F5 meant for their script must not run this one.
-        if (ActiveTab is null || _claude?.IsWindowActive?.Invoke() != true) ActiveTab = tab;
+        // In front, and the window with it: the user asked for it to be seen. The tab only shows SQL (never run by itself).
+        ActiveTab = tab;
+        _claude?.BringToFront?.Invoke();
         Status.Info($"Claude Code opened a script tab on {connection.Name}. Nothing was executed.");
         return new ClaudeAppReply(true);
     }

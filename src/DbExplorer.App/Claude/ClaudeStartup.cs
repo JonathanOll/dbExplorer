@@ -25,7 +25,11 @@ internal static class ClaudeStartup
             start => Process.Start(start)?.Dispose(),
             dialogs,
             handle => ClaudeBridge.Listen(ClaudeBridge.PipeName(paths.DataDir), handle),
-            () => window.IsActive,
+            () =>
+            {
+                if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+                window.Activate();   // Windows may only flash the taskbar button when another app has the focus
+            },
             new ClaudeProcessRunner()));
         main.ClaudeDispatch = async work => await Dispatcher.UIThread.InvokeAsync(work);
         // After the first paint, and only when the user turned the integration on (a flag of the config already loaded).

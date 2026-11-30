@@ -25,7 +25,7 @@ public sealed class ClaudeIntegrationTests : IDisposable
     private readonly List<ProcessStartInfo> _started = [];
     private string? _claude = @"C:\tools\claude.exe";
     private int _listening;
-    private bool _windowActive;
+    private int _fronted;
 
     public ClaudeIntegrationTests()
     {
@@ -55,7 +55,7 @@ public sealed class ClaudeIntegrationTests : IDisposable
                 _listening++;
                 return new Listener(() => _listening--);
             },
-            () => _windowActive));
+            () => _fronted++));
     }
 
     public void Dispose()
@@ -117,15 +117,24 @@ public sealed class ClaudeIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void OpenScript_DoesNotTakeTheFrontWhileTheUserWorksInTheApp()
+    public void OpenScript_PutsTheTabInFront_AndRaisesTheWindow()
     {
         Open(_data, "select 1");
-        var mine = _main.ActiveTab;
-        _windowActive = true;
+        var first = _main.ActiveTab;
+        Assert.Equal(1, _fronted);
+
         Open(_data, "select 2");
 
-        Assert.Same(mine, _main.ActiveTab);
+        Assert.NotSame(first, _main.ActiveTab);   // the new tab, even though another one was in front
         Assert.Equal(2, _main.Tabs.Count);
+        Assert.Equal(2, _fronted);
+    }
+
+    [Fact]
+    public void OpenScript_Refused_RaisesNothing()
+    {
+        Assert.False(Open(_prod, "select 1").Ok);
+        Assert.Equal(0, _fronted);
     }
 
     [Fact]
