@@ -46,6 +46,25 @@ public class MainRound2Tests : IDisposable
     }
 
     [Fact]
+    public void WindowState_ResultsShare_RoundTrips_AndNonsenseIsIgnored()
+    {
+        var file = Path.Combine(_fx.Dir, "window.json");
+        WindowStateStore.TrySave(file, new WindowPlacement(1, 2, 900, 600, false, null, 0.35));
+        Assert.Equal(0.35, WindowStateStore.TryLoad(file)!.ResultsShare);
+
+        File.WriteAllText(file, """{"width":900,"height":600,"maximized":false}""");   // a file written before the share existed
+        Assert.Null(WindowStateStore.TryLoad(file)!.ResultsShare);
+
+        foreach (var bad in new[] { "0", "1", "-0.2", "7", "\"half\"" })
+        {
+            File.WriteAllText(file, $$"""{"width":900,"height":600,"maximized":false,"resultsShare":{{bad}}}""");
+            var loaded = WindowStateStore.TryLoad(file)!;
+            Assert.Null(loaded.ResultsShare);   // the window still restores
+            Assert.Equal(900, loaded.Width);
+        }
+    }
+
+    [Fact]
     public void Main_CtrlB_TogglesTheNavigator()
     {
         var main = NewMain();

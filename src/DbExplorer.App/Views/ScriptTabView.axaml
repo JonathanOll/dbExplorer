@@ -637,7 +637,7 @@
       </Border>
 
       <GridSplitter x:Name="PaneSplitter" Grid.Row="1" ResizeDirection="Rows" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                    DoubleTapped="OnSplitterDoubleTapped" AutomationProperties.Name="Resize the editor and the results"
+                    DoubleTapped="OnSplitterDoubleTapped" DragCompleted="OnSplitterDragCompleted" AutomationProperties.Name="Resize the editor and the results"
                     ToolTip.Tip="Drag to resize. Double-click to maximize the results, double-click again to restore" />
 
       <!-- One tab per executed statement, or the group run (status panel + result tabs) -->

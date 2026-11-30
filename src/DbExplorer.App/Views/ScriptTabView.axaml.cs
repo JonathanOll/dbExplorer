@@ -77,6 +77,7 @@ public partial class ScriptTabView : UserControl
         {
             SettingsService.Instance.Changed += OnSettingsChanged;
             ApplyEditorSettings(SettingsService.Instance.Current.Editor);
+            ApplyResultsShare();
             Attach(DataContext as ScriptTabViewModel);
             ApplyEditorTheme();
             Editor.Focus();
@@ -388,6 +389,25 @@ public partial class ScriptTabView : UserControl
     }
 
     // ---- editor and results panes ----
+
+    // The tab starts from the share the user chose last (null: the proportions of the XAML).
+    private void ApplyResultsShare()
+    {
+        if (ResultsPaneLayout.Share is not { } share || _restoreSplit is not null) return;
+        var rows = SplitGrid.RowDefinitions;
+        rows[0].Height = new GridLength(1 - share, GridUnitType.Star);
+        rows[2].Height = new GridLength(share, GridUnitType.Star);
+    }
+
+    // The end of a drag on the splitter: the new proportions are kept for every tab and for the next launch.
+    private void OnSplitterDragCompleted(object? sender, VectorEventArgs e)
+    {
+        if (_restoreSplit is not null) return;   // dragging out of the maximized results is not a choice of size
+        var rows = SplitGrid.RowDefinitions;
+        var total = rows[0].ActualHeight + rows[2].ActualHeight;
+        if (total <= 0) return;
+        ResultsPaneLayout.Share = Math.Clamp(rows[2].ActualHeight / total, ResultsPaneLayout.MinShare, ResultsPaneLayout.MaxShare);
+    }
 
     // Double-click on the splitter: the results take the whole area, again to go back.
     private void OnSplitterDoubleTapped(object? sender, TappedEventArgs e)
