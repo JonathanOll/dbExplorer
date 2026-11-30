@@ -450,3 +450,68 @@ public class ScriptConnectionTests : IDisposable
         await first;
     }
 }
+
+/// <summary>
+/// A tab's connection left idle can be cut by the network (VPN, sleep, NAT timeout) while it still says Open: the next run used
+/// to send its statement on a dead socket and fail with SQL Server's "transport-level error". After a pause it is checked first.
+/// </summary>
+public class ScriptConnectionIdleTests
+{
+    private static ScriptConnection Script(FakeDbConnection fake, TimeSpan? probeAfter = null)
+    {
+        var config = new ConnectionConfig(Guid.NewGuid(), "c", DbKind.SqlServer, null, "h", null, "d", null, null, false, false, false);
+        var session = new Session(config, new StubDriver(DbKind.SqlServer, fake), [], null);
+        return probeAfter is { } after ? new ScriptConnection(session) { ProbeWhenIdleFor = after } : new ScriptConnection(session);
+    }
+
+    private static async Task Run(ScriptConnection script, string sql)
+    {
+        await foreach (var _ in script.RunAsync(ScriptSplitter.Split(sql, DbKind.SqlServer), new ScriptOptions(Kind: DbKind.SqlServer), CancellationToken.None)) { }
+    }
+
+    [Fact]
+    public async Task AfterAPause_ADeadConnection_IsReplacedBeforeTheStatementIsSent_AndSaysSo()
+    {
+        var failingProbes = 0;
+        var fake = new FakeDbConnection(affected: 1)
+        {
+            Scalars = sql => sql == "SELECT 1" && failingProbes-- > 0 ? throw new InvalidOperationException("A transport-level error has occurred") : 1,
+        };
+        using var script = Script(fake, TimeSpan.Zero);
+        await Run(script, "SELECT 2");
+
+        failingProbes = 1;   // the socket died during the pause: the connection still says Open
+        await Run(script, "SELECT 3");
+
+        Assert.True(script.Reopened);
+        var texts = fake.Commands.Select(c => c.CommandText).ToList();
+        Assert.True(texts.IndexOf("SELECT 1") < texts.IndexOf("SELECT 3"), "checked before the statement goes out");
+    }
+
+    [Fact]
+    public async Task AfterAPause_ALiveConnection_IsKept()
+    {
+        var fake = new FakeDbConnection(affected: 1) { Scalars = _ => 1 };
+        using var script = Script(fake, TimeSpan.Zero);
+        await Run(script, "SELECT 2");
+        var held = script.CurrentConnection;
+
+        await Run(script, "SELECT 3");
+
+        Assert.False(script.Reopened);
+        Assert.Same(held, script.CurrentConnection);
+        Assert.Contains(fake.Commands, c => c.CommandText == "SELECT 1");
+    }
+
+    [Fact]
+    public async Task RunsInARow_AreNotSlowedByACheck()
+    {
+        var fake = new FakeDbConnection(affected: 1) { Scalars = _ => 1 };
+        using var script = Script(fake);   // the default pause before a check
+
+        await Run(script, "SELECT 2");
+        await Run(script, "SELECT 3");
+
+        Assert.DoesNotContain(fake.Commands, c => c.CommandText == "SELECT 1");
+    }
+}

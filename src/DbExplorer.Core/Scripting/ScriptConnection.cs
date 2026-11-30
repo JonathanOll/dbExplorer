@@ -17,8 +17,8 @@ namespace DbExplorer.Core.Scripting;
 /// The connection is taken from the provider's pool and held for the life of the tab. Runs are sequential (a second run
 /// while one is active throws). On read-only connections every run still gets its own read-only context, torn down when
 /// the run ends, exactly as with a per-run connection; the connection itself is private to the tab so nothing leaks.
-/// After a cancellation the connection may be unusable (SQL Server, PostgreSQL): it is probed before the next run and
-/// replaced when the probe fails.
+/// After a cancellation the connection may be unusable (SQL Server, PostgreSQL), and after a pause the network may have cut it
+/// (<see cref="ProbeWhenIdleFor"/>): it is probed before the next run and replaced when the probe fails.
 /// </remarks>
 public sealed class ScriptConnection : IDisposable
 {
@@ -29,6 +29,7 @@ public sealed class ScriptConnection : IDisposable
     private volatile bool _disposed;
     private volatile bool _invalidated;
     private bool _suspect;
+    private long _lastUsed;   // Environment.TickCount64 at the end of the last run
 
     public ScriptConnection(Session session)
     {
@@ -37,6 +38,12 @@ public sealed class ScriptConnection : IDisposable
     }
 
     public Session Session { get; }
+
+    /// <summary>
+    /// How long the held connection may sit idle before a run checks it first. The network (VPN, sleep, a NAT or firewall timeout)
+    /// can cut it silently: it still says Open, and the statement would go out on a dead socket and fail after a long wait.
+    /// </summary>
+    internal TimeSpan ProbeWhenIdleFor { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>True when the last run had to open a replacement for a connection that was lost, invalidated or unusable.</summary>
     public bool Reopened { get; private set; }
@@ -212,6 +219,7 @@ public sealed class ScriptConnection : IDisposable
             lock (_gate)
             {
                 _running = false;
+                _lastUsed = Environment.TickCount64;
                 if (_disposed || _connection is { State: not ConnectionState.Open }) DropConnection();
             }
         }
@@ -228,9 +236,9 @@ public sealed class ScriptConnection : IDisposable
         {
             DropConnection();   // closed, or its SSH tunnel dropped
         }
-        else if (_connection is not null && _suspect && !await ProbeAsync(_connection).ConfigureAwait(false))
+        else if (_connection is not null && (_suspect || IdleTooLong) && !await ProbeAsync(_connection).ConfigureAwait(false))
         {
-            DropConnection();
+            DropConnection();   // a dead socket: reopened below, and Reopened says the session state is gone
         }
         _suspect = false;
 
@@ -250,6 +258,10 @@ public sealed class ScriptConnection : IDisposable
         }
         return opened;
     }
+
+    // A local SQLite file is never cut by the network: its runs are not checked.
+    private bool IdleTooLong =>
+        Session.Driver.Kind != Model.DbKind.Sqlite && Environment.TickCount64 - _lastUsed >= ProbeWhenIdleFor.TotalMilliseconds;
 
     private async Task CheckAfterAbortAsync(DbConnection connection)
     {
