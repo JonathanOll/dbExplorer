@@ -38,6 +38,12 @@ jobs:
               if: ${{ github.ref == 'refs/heads/main' }}
               run: git tag v${{ steps.version.outputs.SemVer }} && git push origin v${{ steps.version.outputs.SemVer }}
 
+            # After the tag exists locally so the current release is part of the changelog; needs the full history and
+            # tags (fetch-depth: 0 above). The file is embedded in the app by the publish below.
+            - name: Generate changelog
+              shell: pwsh
+              run: ./scripts/generate-changelog.ps1
+
             - name: Install .NET
               uses: actions/setup-dotnet@v4
               with: 
