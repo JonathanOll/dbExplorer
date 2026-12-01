@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
@@ -452,6 +453,33 @@ public class ShortcutLabelsTests : ShellTestBase, IDisposable
     }
 
     // The views that show rebindable keys. Others name only fixed keys (the Claude panel's and the SQL preview's Ctrl+Enter, zooms).
+    [AvaloniaFact]
+    public void ABoundKeyCap_IsNotHeldByTheService_OnceDetached()
+    {
+        // The service lives as long as the settings; a closed tab's key caps must not live with it.
+        var window = new Window();
+        window.Show();
+        var cap = ShowBoundCap(window);
+        window.Content = null;
+        Settle();
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.False(cap.IsAlive);
+        window.Close();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference ShowBoundCap(Window window)
+    {
+        var text = Bound(new TextBlock(), TextBlock.TextProperty, new ShortcutKeyExtension("file.new-script"));
+        window.Content = text;
+        Settle();
+        Assert.Equal("Ctrl+N", text.Text);        return new WeakReference(text);
+    }
+
     private static readonly string[] BoundViews = ["MainWindow.axaml", "ScriptTabView.axaml", "TableTabView.axaml", "GroupSwitcher.axaml"];
 
     private static string ViewText(string file) => File.ReadAllText(Path.Combine(RepoRoot(), "src", "DbExplorer.App", "Views", file));
@@ -463,7 +491,9 @@ public class ShortcutLabelsTests : ShellTestBase, IDisposable
             .SelectMany(f => Regex.Matches(ViewText(f), @"\{views:Shortcut(?:Gesture|Text|Key|Has)\s+(?:'[^']*'\s*,\s*)?([^\s,}]+)\s*\}"))
             .Select(m => m.Groups[1].Value)
             .ToList();
+        var uses = BoundViews.Sum(f => Regex.Matches(ViewText(f), @"\{views:Shortcut(?:Gesture|Text|Key|Has)\b").Count);
 
+        Assert.Equal(uses, ids.Count);   // a use the pattern cannot read (an unquoted text) would escape the check
         Assert.True(ids.Count >= 40, $"only {ids.Count} bound shortcuts found");
         Assert.All(ids, id => Assert.True(ShortcutCatalogue.Find(id) is { Rebindable: true }, $"{id} is not a rebindable command"));
     }

@@ -50,7 +50,7 @@ public sealed class ShortcutHasExtension(string id) : MarkupExtension
 /// <summary>
 /// A binding to the service's label indexer (<c>Texts[id]</c>), which raises a change when the key bindings change, with the
 /// value shaped by a converter. Reflection binding with an explicit source: it does not depend on the DataContext or the
-/// x:DataType of the view, and the INPC subscription Avalonia makes is weak, so a closed view is not held by the service.
+/// x:DataType of the view, and a detached control is not held by the service (ShortcutLabelsTests.ABoundKeyCap_IsNotHeldByTheService_OnceDetached).
 /// </summary>
 internal static class ShortcutBinding
 {

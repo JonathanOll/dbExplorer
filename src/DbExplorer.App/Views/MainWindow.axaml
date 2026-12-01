@@ -727,7 +727,7 @@
                   <Button Grid.Column="6" Classes="close" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconClose}"
                           MinWidth="22" MinHeight="22" Padding="4" Margin="6,0,0,0"
                           Command="{Binding $parent[TabControl].((vm:MainViewModel)DataContext).CloseTabCommand}"
-                          CommandParameter="{Binding}" AutomationProperties.Name="Close tab" ToolTip.Tip="{views:ShortcutText Close, tab.close}" />
+                          CommandParameter="{Binding}" AutomationProperties.Name="Close tab" ToolTip.Tip="{views:ShortcutText 'Close', tab.close}" />
                   <Grid.ContextMenu>
                     <ContextMenu>
                       <MenuItem Header="Close" InputGesture="{views:ShortcutGesture tab.close}" Command="{Binding $parent[TabControl].((vm:MainViewModel)DataContext).CloseTabCommand}"
