@@ -820,7 +820,7 @@ internal static partial class Scenes
         await OpenTable(d, "customers");
         var cache = new MetadataCache(Path.Combine(d.Dir, "cache"));
         foreach (var node in d.AllConnectionNodes().Where(n => n.Config.Name is "Billing" or "Staging billing"))
-            cache.Save(node.Config.Id, SampleRoutineDriver.Tables);
+            cache.Save(node.Config, SampleRoutineDriver.Tables);
         if (everywhere) await d.Main.ShowAllTablesPickerAsync();
         else d.Main.ShowTablePicker();
         d.Main.QuickOpen!.Query = query;
