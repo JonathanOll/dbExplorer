@@ -212,6 +212,74 @@ public class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void KeyBindings_RoundTripThroughTheFile()
+    {
+        var store = new ConfigStore(ConfigPath, new ReversingProtector());
+        var config = AppConfig.Empty();
+        config.Settings = new AppSettings
+        {
+            KeyBindings = new() { Overrides = new() { ["go.table"] = ["Ctrl+P"], ["app.shortcuts"] = [] } },
+        };
+
+        store.Save(config);
+        var loaded = store.Load().Settings.KeyBindings;
+
+        Assert.Equal(2, loaded.Overrides.Count);
+        Assert.Equal(["Ctrl+P"], loaded.Overrides["go.table"]);
+        Assert.Empty(loaded.Overrides["app.shortcuts"]);   // "unbound" survives
+        Assert.Equal(config.Settings.KeyBindings, loaded);
+    }
+
+    [Fact]
+    public void OldConfigWithoutKeyBindings_LoadsNoOverrides()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(ConfigPath, """{ "Folders": [], "Connections": [], "VirtualKeys": {}, "Settings": { "Editor": { "TabSize": 2 } } }""");
+
+        var settings = new ConfigStore(ConfigPath, new ReversingProtector()).Load().Settings;
+
+        Assert.Empty(settings.KeyBindings.Overrides);
+        Assert.Equal(2, settings.Editor.TabSize);
+    }
+
+    [Theory]
+    [InlineData("""{ "Folders": [], "Connections": [], "VirtualKeys": {}, "Settings": { "KeyBindings": null } }""")]
+    [InlineData("""{ "Folders": [], "Connections": [], "VirtualKeys": {}, "Settings": { "KeyBindings": { "Overrides": null } } }""")]
+    public void ConfigWithNullKeyBindings_LoadsNoOverrides(string json)
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(ConfigPath, json);
+
+        var result = new ConfigStore(ConfigPath, new ReversingProtector()).LoadOrRecover();
+
+        Assert.Null(result.Warning);
+        Assert.Empty(result.Config.Settings.KeyBindings.Overrides);
+    }
+
+    [Fact]
+    public void SavingKeyBindings_DoesNotTouchTheOtherConfigFields()
+    {
+        var store = new ConfigStore(ConfigPath, new ReversingProtector());
+        var config = AppConfig.Empty();
+        config.Folders.Add("Prod");
+        config.DbUpdatePath = @"C:\dbupdate";
+        config.ShowGroups = false;
+        config.Settings = new AppSettings { Appearance = new() { Theme = ThemeChoice.Dark } };
+        store.Save(config);
+
+        var loaded = store.Load();
+        loaded.Settings.KeyBindings = new() { Overrides = new() { ["go.table"] = ["Ctrl+P"] } };
+        store.Save(loaded);
+        var again = store.Load();
+
+        Assert.Equal(["Prod"], again.Folders);
+        Assert.Equal(@"C:\dbupdate", again.DbUpdatePath);
+        Assert.False(again.ShowGroups);
+        Assert.Equal(ThemeChoice.Dark, again.Settings.Appearance.Theme);
+        Assert.Equal(["Ctrl+P"], again.Settings.KeyBindings.Overrides["go.table"]);
+    }
+
+    [Fact]
     [SupportedOSPlatform("windows")]
     public void DpapiProtector_RoundTrips()
     {

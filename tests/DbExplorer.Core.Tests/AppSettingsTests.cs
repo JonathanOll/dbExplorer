@@ -94,6 +94,81 @@ public class AppSettingsTests : IDisposable
     }
 
     [Fact]
+    public void KeyBindings_DefaultToNoOverrides()
+    {
+        var s = new AppSettings();
+
+        Assert.NotNull(s.KeyBindings);
+        Assert.Empty(s.KeyBindings.Overrides);
+    }
+
+    [Fact]
+    public void KeyBindings_Normalized_DropsUnknownIds_BadGestures_Duplicates_KeepsEmptyList()
+    {
+        var settings = new AppSettings
+        {
+            KeyBindings = new()
+            {
+                Overrides = new()
+                {
+                    ["go.table"] = ["ctrl+p", "Ctrl+P", "Shift+Ctrl+P", "not a gesture", "", "Ctrl+Ctrl+Q", null!],
+                    ["app.shortcuts"] = [],
+                    ["no.such.command"] = ["Ctrl+Q"],
+                    ["script.run-all"] = null!,
+                },
+            },
+        }.Normalized();
+
+        var overrides = settings.KeyBindings.Overrides;
+        Assert.Equal(["app.shortcuts", "go.table", "script.run-all"], overrides.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["Ctrl+P", "Ctrl+Shift+P"], overrides["go.table"]);   // canonical text, no duplicate
+        Assert.Empty(overrides["app.shortcuts"]);                          // "unbound" is kept
+        Assert.Empty(overrides["script.run-all"]);
+        Assert.False(overrides.ContainsKey("GO.TABLE"));                   // ordinal keys
+    }
+
+    [Fact]
+    public void KeyBindings_Normalized_ToleratesNullSectionAndNullDictionary()
+    {
+        Assert.Empty(new AppSettings { KeyBindings = null! }.Normalized().KeyBindings.Overrides);
+        Assert.Empty(new AppSettings { KeyBindings = new() { Overrides = null! } }.Normalized().KeyBindings.Overrides);
+    }
+
+    [Fact]
+    public void KeyBindings_Normalized_ReturnsACopy_TheSourceIsNotMutated()
+    {
+        var source = new KeyBindingSettings { Overrides = new() { ["go.table"] = ["ctrl+p"], ["bogus"] = ["Ctrl+Q"] } };
+
+        var normalized = source.Normalized();
+
+        Assert.NotSame(source.Overrides, normalized.Overrides);
+        Assert.Equal(2, source.Overrides.Count);
+        Assert.Equal(["ctrl+p"], source.Overrides["go.table"]);
+    }
+
+    [Fact]
+    public void KeyBindings_Equality_IsByContent()
+    {
+        KeyBindingSettings Make(params (string Id, string[] Gestures)[] items) =>
+            new() { Overrides = items.ToDictionary(i => i.Id, i => i.Gestures) };
+
+        var a = Make(("go.table", ["Ctrl+P"]), ("app.shortcuts", []));
+        var b = Make(("app.shortcuts", []), ("go.table", ["Ctrl+P"]));
+
+        Assert.True(a == b);
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+        Assert.True(new AppSettings { KeyBindings = a } == new AppSettings { KeyBindings = b });
+        Assert.True(new KeyBindingSettings() == new KeyBindingSettings());
+
+        Assert.False(a == Make(("go.table", ["Ctrl+O"]), ("app.shortcuts", [])));
+        Assert.False(a == Make(("go.table", ["Ctrl+P"])));
+        Assert.False(a == Make(("go.table", ["Ctrl+P", "Ctrl+O"]), ("app.shortcuts", [])));
+        Assert.False(a == Make(("go.table", ["Ctrl+P"]), ("app.shortcuts", ["F1"])));
+        Assert.False(a == Make(("go.table", ["Ctrl+P"]), ("other", [])));
+        Assert.False(a.Equals(null));
+    }
+
+    [Fact]
     public void ConfigStore_RoundTripsTheSettings()
     {
         var store = new ConfigStore(ConfigPath, new PlainProtector());

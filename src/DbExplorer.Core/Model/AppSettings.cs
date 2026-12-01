@@ -1,3 +1,5 @@
+using DbExplorer.Core.Shortcuts;
+
 namespace DbExplorer.Core.Model;
 
 public enum ThemeChoice { System, Light, Dark }
@@ -89,6 +91,66 @@ public sealed record ResultsSettings
 }
 
 /// <summary>
+/// Shortcut overrides: command id to its gestures as text (<c>Ctrl+Shift+P</c>). A command absent from the map keeps its
+/// default; a present command with an empty list is deliberately unbound.
+/// </summary>
+/// <remarks>
+/// Equality is by content: a record compares a dictionary and its arrays by reference, and the settings service tells "changed"
+/// from "same" with <c>==</c>, so saving an unchanged copy must not raise a change.
+/// </remarks>
+public sealed record KeyBindingSettings
+{
+    public Dictionary<string, string[]> Overrides { get; set; } = new();
+
+    /// <summary>
+    /// A new, safe copy for a hand-edited file: null dictionary or lists become empty, unknown command ids, malformed gestures
+    /// and duplicates are dropped, gestures are rewritten in their canonical text. Empty lists stay (they mean "unbound").
+    /// </summary>
+    public KeyBindingSettings Normalized()
+    {
+        var overrides = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        foreach (var (id, texts) in Overrides ?? [])
+        {
+            if (id is null || !ShortcutCatalogue.IsKnown(id)) continue;
+
+            var seen = new HashSet<Gesture>();
+            var gestures = new List<string>();
+            foreach (var text in texts ?? [])
+                if (Gesture.TryParse(text, out var gesture) && seen.Add(gesture)) gestures.Add(gesture.ToString());
+            overrides[id] = [.. gestures];
+        }
+        return new KeyBindingSettings { Overrides = overrides };
+    }
+
+    public bool Equals(KeyBindingSettings? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null) return false;
+
+        var mine = Overrides ?? [];
+        var theirs = other.Overrides ?? [];
+        if (mine.Count != theirs.Count) return false;
+        foreach (var (id, gestures) in mine)
+            if (!theirs.TryGetValue(id, out var otherGestures) || !(gestures ?? []).AsSpan().SequenceEqual(otherGestures ?? [])) return false;
+        return true;
+    }
+
+    public override int GetHashCode()
+    {
+        // Summed per entry so the order of the dictionary does not matter; the order of a gesture list does.
+        var hash = 0;
+        foreach (var (id, gestures) in Overrides ?? [])
+        {
+            var entry = new HashCode();
+            entry.Add(id, StringComparer.Ordinal);
+            foreach (var gesture in gestures ?? []) entry.Add(gesture, StringComparer.Ordinal);
+            hash += entry.ToHashCode();
+        }
+        return hash;
+    }
+}
+
+/// <summary>
 /// User settings of the Settings dialog. One section per page: another feature adds its own section property here (with a
 /// default) and copies it in <see cref="Normalized"/>. Missing sections of an old config file load as the defaults.
 /// </summary>
@@ -97,6 +159,7 @@ public sealed record AppSettings
     public AppearanceSettings Appearance { get; set; } = new();
     public EditorSettings Editor { get; set; } = new();
     public ResultsSettings Results { get; set; } = new();
+    public KeyBindingSettings KeyBindings { get; set; } = new();
 
     /// <summary>A copy that is safe to use: null sections (hand-edited file) become defaults and numbers are clamped.</summary>
     public AppSettings Normalized() => this with
@@ -104,5 +167,6 @@ public sealed record AppSettings
         Appearance = (Appearance ?? new()).Normalized(),
         Editor = (Editor ?? new()).Normalized(),
         Results = (Results ?? new()).Normalized(),
+        KeyBindings = (KeyBindings ?? new()).Normalized(),
     };
 }
