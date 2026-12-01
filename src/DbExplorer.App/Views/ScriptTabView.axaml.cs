@@ -506,6 +506,7 @@ public partial class ScriptTabView : UserControl
     // Tunnelling: runs before the editor sees the key, so Ctrl+Enter never inserts a line break.
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
+        SyncEditorKeys();   // before the editor's own key bindings see this key
         if (_vm is not { } vm) return;
         // The keys typed in the Claude panel are its own: Ctrl+Enter there must never run the script.
         if ((e.Source as Visual)?.FindAncestorOfType<ClaudePanelView>(includeSelf: true) is not null) return;

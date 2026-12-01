@@ -1,4 +1,6 @@
 using Avalonia.Input;
+using DbExplorer.App.Settings;
+using DbExplorer.Core.Shortcuts;
 
 namespace DbExplorer.App.Views;
 
@@ -111,55 +113,71 @@ public enum ScriptKeyAction
 public sealed record ScriptShortcut(string Label, string Keys);
 
 /// <summary>
-/// The key chords of the script tab as a pure mapping, so they can be tested without a window. Modifiers are compared for
+/// The key chords of the script tab as a pure mapping over the <see cref="KeyBindingService"/>, so they can be tested without a
+/// window. The Ctrl+K chords (<see cref="ResolveChord"/>) are fixed and never read the bindings. Modifiers are compared for
 /// equality: Ctrl+Shift+Enter (run on group) is not Ctrl+Enter (run here), Ctrl+Shift+F5 is not F5. The window-level shortcuts
 /// (<see cref="MainShortcuts"/>) never use Enter or F5 with Shift, so these chords reach the editor.
 /// </summary>
 public static class ScriptTabKeys
 {
-    public static ScriptKeyAction Resolve(Key key, KeyModifiers modifiers) => (key, modifiers) switch
+    // The rebindable editor commands of the catalogue (their default keys are there). The zoom commands are read by ZoomKeys
+    // and the result tab ones by ResultTabIndex.
+    private static readonly Dictionary<string, ScriptKeyAction> Actions = new(StringComparer.Ordinal)
     {
-        (Key.Enter, KeyModifiers.Control) => ScriptKeyAction.RunStatement,
-        (Key.Enter, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.RunStatementOnGroup,
-        (Key.F5, KeyModifiers.None) => ScriptKeyAction.RunScript,
-        (Key.F5, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.RunScriptOnGroup,
-        (Key.S, KeyModifiers.Control) => ScriptKeyAction.Save,
-        (Key.Cancel or Key.Pause, KeyModifiers.Control) => ScriptKeyAction.Cancel,
-        (Key.Escape, KeyModifiers.None) => ScriptKeyAction.CancelIfBusy,
-        (Key.OemQuestion or Key.Divide, KeyModifiers.Control) => ScriptKeyAction.ToggleComment,
-        (Key.F6, KeyModifiers.None) => ScriptKeyAction.SwitchPane,
-        (Key.Space, KeyModifiers.Control) => ScriptKeyAction.Complete,
-        (Key.L, KeyModifiers.Control) => ScriptKeyAction.EstimatedPlan,
-        (Key.M, KeyModifiers.Control) => ScriptKeyAction.ToggleActualPlan,
-        (Key.F, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.FormatSql,
-        (Key.K, KeyModifiers.Control) => ScriptKeyAction.StartChord,
-        (Key.A, KeyModifiers.Shift | KeyModifiers.Alt) => ScriptKeyAction.ToggleBlockComment,
-        (Key.Down, KeyModifiers.Shift | KeyModifiers.Alt) => ScriptKeyAction.DuplicateLinesDown,
-        (Key.Up, KeyModifiers.Shift | KeyModifiers.Alt) => ScriptKeyAction.DuplicateLinesUp,
-        (Key.Up, KeyModifiers.Alt) => ScriptKeyAction.MoveLinesUp,
-        (Key.Down, KeyModifiers.Alt) => ScriptKeyAction.MoveLinesDown,
-        (Key.D, KeyModifiers.Control) => ScriptKeyAction.DeleteLines,
-        (Key.F3, KeyModifiers.Control) => ScriptKeyAction.SelectNextOccurrence,
-        (Key.F3, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.SelectPreviousOccurrence,
-        (Key.L, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.SelectAllOccurrences,
-        // Not character keys: AltGr (Ctrl+Alt) layouts cannot type anything with them.
-        (Key.Up, KeyModifiers.Control | KeyModifiers.Alt) => ScriptKeyAction.AddCursorAbove,
-        (Key.Down, KeyModifiers.Control | KeyModifiers.Alt) => ScriptKeyAction.AddCursorBelow,
-        (Key.I, KeyModifiers.Shift | KeyModifiers.Alt) => ScriptKeyAction.CursorsAtLineEnds,
-        (Key.F12, KeyModifiers.None) => ScriptKeyAction.GoToDefinition,
-        // By virtual key, as VS Code on Windows: the [ and ] keys of US, the ")" and "^" keys of AZERTY (no AltGr). The
-        // numpad pair works on every layout.
-        (Key.OemOpenBrackets or Key.Subtract, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.Fold,
-        (Key.OemCloseBrackets or Key.Add, KeyModifiers.Control | KeyModifiers.Shift) => ScriptKeyAction.Unfold,
-        // Ctrl+= is the "+" key without Shift; Ctrl+Shift+= (Ctrl++) and the numpad keys too.
-        _ => ZoomKeys.Resolve(key, modifiers) switch
+        ["script.run-statement"] = ScriptKeyAction.RunStatement,
+        ["script.run-all"] = ScriptKeyAction.RunScript,
+        ["script.run-statement-group"] = ScriptKeyAction.RunStatementOnGroup,
+        ["script.run-all-group"] = ScriptKeyAction.RunScriptOnGroup,
+        ["file.save-script"] = ScriptKeyAction.Save,
+        ["script.stop"] = ScriptKeyAction.Cancel,
+        ["script.toggle-comment"] = ScriptKeyAction.ToggleComment,
+        ["script.switch-pane"] = ScriptKeyAction.SwitchPane,
+        ["script.complete"] = ScriptKeyAction.Complete,
+        ["script.estimated-plan"] = ScriptKeyAction.EstimatedPlan,
+        ["script.actual-plan"] = ScriptKeyAction.ToggleActualPlan,
+        ["script.format"] = ScriptKeyAction.FormatSql,
+        ["script.block-comment"] = ScriptKeyAction.ToggleBlockComment,
+        ["script.duplicate-down"] = ScriptKeyAction.DuplicateLinesDown,
+        ["script.duplicate-up"] = ScriptKeyAction.DuplicateLinesUp,
+        ["script.move-up"] = ScriptKeyAction.MoveLinesUp,
+        ["script.move-down"] = ScriptKeyAction.MoveLinesDown,
+        ["script.delete-lines"] = ScriptKeyAction.DeleteLines,
+        ["script.next-occurrence"] = ScriptKeyAction.SelectNextOccurrence,
+        ["script.previous-occurrence"] = ScriptKeyAction.SelectPreviousOccurrence,
+        ["script.all-occurrences"] = ScriptKeyAction.SelectAllOccurrences,
+        ["script.cursor-above"] = ScriptKeyAction.AddCursorAbove,
+        ["script.cursor-below"] = ScriptKeyAction.AddCursorBelow,
+        ["script.cursors-at-line-ends"] = ScriptKeyAction.CursorsAtLineEnds,
+        ["script.go-to-definition"] = ScriptKeyAction.GoToDefinition,
+        ["script.fold"] = ScriptKeyAction.Fold,
+        ["script.unfold"] = ScriptKeyAction.Unfold,
+    };
+
+    // script.result-tab-N -> N - 1.
+    private static readonly Dictionary<string, int> ResultTabs =
+        Enumerable.Range(1, 9).ToDictionary(n => $"script.result-tab-{n}", n => n - 1, StringComparer.Ordinal);
+
+    public static ScriptKeyAction Resolve(Key key, KeyModifiers modifiers) => Resolve(KeyBindingService.Current, key, modifiers);
+
+    /// <summary>
+    /// The same over the given bindings (tests pass their own). Esc and the Ctrl+K chord prefix are fixed; every other key is
+    /// looked up in the bindings, so a moved command answers on its new key only and an unassigned one on none.
+    /// </summary>
+    public static ScriptKeyAction Resolve(KeyBindingService bindings, Key key, KeyModifiers modifiers)
+    {
+        if (key == Key.Escape && modifiers == KeyModifiers.None) return ScriptKeyAction.CancelIfBusy;
+        if (key == Key.K && modifiers == KeyModifiers.Control) return ScriptKeyAction.StartChord;
+        var id = bindings.Resolve(ShortcutScope.ScriptEditor, key, modifiers);
+        if (id is null) return ScriptKeyAction.None;
+        if (Actions.TryGetValue(id, out var action)) return action;
+        return ZoomKeys.OfCommand(id) switch
         {
             ZoomKey.In => ScriptKeyAction.ZoomIn,
             ZoomKey.Out => ScriptKeyAction.ZoomOut,
             ZoomKey.Reset => ScriptKeyAction.ZoomReset,
             _ => ScriptKeyAction.None,
-        },
-    };
+        };
+    }
 
     /// <summary>The actions that only mean something while the editor has the focus (they edit the text or its font).</summary>
     public static bool IsEditorCommand(ScriptKeyAction action) => action is ScriptKeyAction.ToggleBlockComment
@@ -262,9 +280,12 @@ public static class ScriptTabKeys
         new("Command palette: run any command", "Ctrl+Shift+K"),
     ];
 
-    /// <summary>Ctrl+1 to Ctrl+9 select the 1st to 9th result tab: the 0-based index, or null for any other chord.</summary>
-    public static int? ResultTabIndex(Key key, KeyModifiers modifiers) =>
-        DigitOf(key, modifiers, KeyModifiers.Control) is >= 1 and var digit ? digit - 1 : null;
+    /// <summary>Ctrl+1 to Ctrl+9 (by default) select the 1st to 9th result tab: the 0-based index, or null for any other chord.</summary>
+    public static int? ResultTabIndex(Key key, KeyModifiers modifiers) => ResultTabIndex(KeyBindingService.Current, key, modifiers);
+
+    /// <summary>The same over the given bindings (<c>script.result-tab-1..9</c>).</summary>
+    public static int? ResultTabIndex(KeyBindingService bindings, Key key, KeyModifiers modifiers) =>
+        bindings.Resolve(ShortcutScope.ScriptEditor, key, modifiers) is { } id && ResultTabs.TryGetValue(id, out var index) ? index : null;
 
     /// <summary>
     /// The digit of a top-row or numpad digit key pressed with <paramref name="chord"/>, or null. The top-row key is also
