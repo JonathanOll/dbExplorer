@@ -7,7 +7,7 @@ namespace DbExplorer.App.ViewModels;
 public sealed class HistorySettingsPage : SettingsPageViewModel
 {
     public HistorySettingsPage(SettingsContext ctx)
-        : base("history", "Query history", "IconHistory", "The statements run from script tabs, kept in View > Query history (Ctrl+Shift+H).")
+        : base("history", "Query history", "IconHistory", "The statements run from script tabs, kept in View > Query history" + KeyHint.Suffix("go.history") + ".")
     {
         var record = Make.Toggle("Record query history",
             "Remember every statement run from a script tab, with its connection, duration and result. Turning it off keeps what is already stored.",

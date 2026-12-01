@@ -283,7 +283,7 @@ public partial class MainViewModel : ObservableObject
     {
         if (ScriptTarget() is not { } connection)
         {
-            Status.Info("Select a connection in the tree or open a tab first, then press Ctrl+N.");
+            Status.Info("Select a connection in the tree or open a tab first" + KeyHint.ThenPress("file.new-script"));
             return null;
         }
 
@@ -309,7 +309,7 @@ public partial class MainViewModel : ObservableObject
             }
             if (ScriptTarget() is not { } connection)
             {
-                Status.Info("Select a connection in the tree or open a tab first, then press Ctrl+O.");
+                Status.Info("Select a connection in the tree or open a tab first" + KeyHint.ThenPress("file.open-script"));
                 return;
             }
 
@@ -772,7 +772,7 @@ public partial class MainViewModel : ObservableObject
     {
         if (Tree.Config.Connections.Count == 0)
         {
-            Status.Info("No connection yet: add one with the + button of the navigator, then press Ctrl+T.");
+            Status.Info("No connection yet: add one with the + button of the navigator" + KeyHint.ThenPress("go.table"));
             return;
         }
         var picker = QuickOpenViewModel.ForConnections(Tree.Config.Connections, c => Tree.FindSession(c.Id) is not null,
@@ -828,7 +828,7 @@ public partial class MainViewModel : ObservableObject
         {
             if (ActiveTab is not TableTabViewModel tab)
             {
-                Status.Info("Open a table first, then press Ctrl+L to jump to one of its columns.");
+                Status.Info("Open a table first" + KeyHint.ThenPress("table.jump-column", " to jump to one of its columns"));
                 return;
             }
             if (tab.Columns.Count == 0)

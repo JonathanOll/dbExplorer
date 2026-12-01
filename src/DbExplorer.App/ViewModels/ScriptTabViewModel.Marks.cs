@@ -25,7 +25,7 @@ public sealed record RunMark(StatementResultViewModel Result, int Start, int End
 public sealed partial class ScriptTabViewModel
 {
     /// <summary>Tooltip (and accessible name) of the run glyph of the caret cue.</summary>
-    public const string RunCueTip = "Run this statement (Ctrl+Enter)";
+    public static string RunCueTip => "Run this statement" + KeyHint.Suffix("script.run-statement");
 
     private const int MaxTrackedChanges = 10_000;
 

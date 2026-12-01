@@ -10,7 +10,10 @@ namespace DbExplorer.App.ViewModels;
 /// <param name="Icon">Resource key of a vector icon (Styles/Icons.axaml).</param>
 public sealed record AppCommand(string Id, string Category, string Title, string Icon = "IconKeyboard")
 {
-    /// <summary>The keyboard shortcut as shown on the row, or null.</summary>
+    /// <summary>
+    /// The first key of the command as shown on the row (US text, the view localises it), or null when the command has none:
+    /// the built-in entries read it from the live key bindings by id, so a rebound or unassigned command is always right.
+    /// </summary>
     public string? Shortcut { get; init; }
 
     /// <summary>Other words that find the command (space separated).</summary>

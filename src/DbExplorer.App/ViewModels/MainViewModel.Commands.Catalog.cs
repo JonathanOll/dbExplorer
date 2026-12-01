@@ -34,9 +34,15 @@ public partial class MainViewModel
 
     // ---- helpers ----
 
+    // The key cap is the command's current first gesture, looked up by id (null when it has none, or no catalogue entry).
+    // noKey: the id is in the catalogue but the row does something else than its key (Ctrl+0 fits the plan, this row sets 100%).
     private static AppCommand Entry(string id, string category, string title, string icon, Func<Task> run,
-        string? disabled = null, string? shortcut = null, string? keywords = null, string? detail = null) =>
-        new(id, category, title, icon) { Run = run, DisabledReason = disabled, Shortcut = shortcut, Keywords = keywords, Detail = detail };
+        string? disabled = null, string? keywords = null, string? detail = null, bool noKey = false) =>
+        new(id, category, title, icon)
+        {
+            Run = run, DisabledReason = disabled, Keywords = keywords, Detail = detail,
+            Shortcut = noKey ? null : KeyBindingService.Current.Label(id),
+        };
 
     private static AppCommand Pick(string id, string category, string title, string icon, Func<IReadOnlyList<AppCommand>> choices,
         string? disabled = null, string? keywords = null) =>
@@ -62,14 +68,14 @@ public partial class MainViewModel
         var noGroup = none ?? (s!.HasGroupSwitch ? null : "This connection is not in a group with other databases");
 
         yield return Entry("script.run-statement", "Script", "Run statement", "IconPlay", () => s!.RunStatementAsync(), run,
-            "Ctrl+Enter", "execute query selection");
-        yield return Entry("script.run-all", "Script", "Run whole script", "IconPlayAll", () => s!.RunScriptAsync(), run, "F5", "execute all");
+            keywords: "execute query selection");
+        yield return Entry("script.run-all", "Script", "Run whole script", "IconPlayAll", () => s!.RunScriptAsync(), run, keywords: "execute all");
         yield return Entry("script.stop", "Script", "Stop the run", "IconStop", Do(() => s!.Cancel()),
-            none ?? (s!.IsBusy ? null : "Nothing is running"), "Esc", "cancel abort");
+            none ?? (s!.IsBusy ? null : "Nothing is running"), "cancel abort");
         yield return Entry("script.run-statement-group", "Script", "Run statement on the group", "IconGroup",
-            () => s!.RunStatementOnGroupAsync(), noGroup ?? run, "Ctrl+Shift+Enter", "all databases compare");
+            () => s!.RunStatementOnGroupAsync(), noGroup ?? run, "all databases compare");
         yield return Entry("script.run-all-group", "Script", "Run script on the group", "IconGroup",
-            () => s!.RunScriptOnGroupAsync(), noGroup ?? run, "Ctrl+Shift+F5", "all databases compare");
+            () => s!.RunScriptOnGroupAsync(), noGroup ?? run, "all databases compare");
         yield return Entry("script.close-group-run", "Script", "Close the group run panel", "IconClose", Do(() => s!.CloseGroupRunPanel()),
             none ?? (s!.GroupRun is null ? "No group run is shown" : s.IsGroupRunning ? "A group run is in progress" : null));
         var ask = none ?? s!.ClaudeDisabledReason;
@@ -81,15 +87,15 @@ public partial class MainViewModel
             () => s!.GenerateSqlAsync(), ask, keywords: "ai write create query natural language");
         yield return Entry("script.claude-plan", "Script", "Claude: analyse the execution plan", "IconConsole",
             () => s!.AnalysePlanAsync(),
-            ask ?? (s!.ResultTabs.OfType<PlanResultTab>().Any() ? null : "Show an execution plan first (Ctrl+L)"),
+            ask ?? (s!.ResultTabs.OfType<PlanResultTab>().Any() ? null : "Show an execution plan first" + KeyHint.Suffix("script.estimated-plan")),
             keywords: "ai analyze index operators cost");
         yield return Entry("script.format", "Script", "Format SQL", "IconFormat", Do(() => s!.FormatSql()), none,
-            "Ctrl+Shift+F", "beautify indent pretty");
+            "beautify indent pretty");
         yield return Entry("script.estimated-plan", "Script", "Show estimated execution plan", "IconSchema",
-            () => s!.ShowEstimatedPlanAsync(), run, "Ctrl+L", "explain");
+            () => s!.ShowEstimatedPlanAsync(), run, "explain");
         yield return Entry("script.actual-plan", "Script", "Include actual execution plan", "IconSchedule",
             Do(() => s!.ActualPlanEnabled = !s.ActualPlanEnabled),
-            none ?? (s!.CanUseActualPlan ? null : "SQLite only has an estimated plan"), "Ctrl+M", "explain analyze toggle",
+            none ?? (s!.CanUseActualPlan ? null : "SQLite only has an estimated plan"), "explain analyze toggle",
             s is null ? null : OnOff(s.ActualPlanEnabled));
         yield return Entry("script.statistics", "Script", "Include execution statistics", "IconCount",
             Do(() => s!.StatisticsEnabled = !s.StatisticsEnabled),
@@ -102,7 +108,7 @@ public partial class MainViewModel
             none, "maximum rows");
         yield return Entry("script.reconnect", "Script", "Reconnect this script", "IconRefresh", () => s!.ReconnectAsync(),
             none ?? (s!.NeedsReconnect ? null : "The connection was not lost"));
-        yield return Entry("file.save-script", "Script", "Save script", "IconSave", () => s!.SaveAsync(), none, "Ctrl+S", "write file");
+        yield return Entry("file.save-script", "Script", "Save script", "IconSave", () => s!.SaveAsync(), none, "write file");
         yield return Entry("file.save-script-as", "Script", "Save script as…", "IconSave", () => s!.SaveAsAsync(), none, keywords: "export file copy");
     }
 
@@ -114,21 +120,21 @@ public partial class MainViewModel
         var none = t is null ? "Open a table first" : null;
         var pending = none ?? (t!.HasPendingEdits ? null : "No pending changes");
 
-        yield return Entry("table.reload", "Table", "Reload the data", "IconRefresh", () => RefreshActiveTableAsync(), none, "F5", "refresh");
+        yield return Entry("table.reload", "Table", "Reload the data", "IconRefresh", () => RefreshActiveTableAsync(), none, "refresh");
         yield return Entry("table.jump-column", "Table", "Go to column…", "IconColumn", Do(JumpToColumn),
-            none ?? (t!.Columns.Count == 0 ? "The columns are not loaded" : null), "Ctrl+L", "jump find");
+            none ?? (t!.Columns.Count == 0 ? "The columns are not loaded" : null), "jump find");
         yield return Entry("table.apply-filters", "Table", "Apply filters", "IconFilter", () => t!.ApplyFiltersAsync(), none, keywords: "where search");
         yield return Entry("table.clear-filters", "Table", "Clear all filters", "IconFilter", () => t!.ClearFiltersAsync(),
             none ?? (t!.HasActiveFilters ? null : "No filter is applied"), keywords: "remove reset where");
         yield return Entry("table.count", "Table", "Count rows", "IconCount", () => t!.CountAsync(), none, keywords: "total");
         yield return Entry("table.next-page", "Table", "Next page", "IconChevronRight", () => t!.NextPage(),
-            none ?? (t!.HasNextPage ? null : "This is the last page"), "Alt+Right");
+            none ?? (t!.HasNextPage ? null : "This is the last page"));
         yield return Entry("table.previous-page", "Table", "Previous page", "IconChevronLeft", () => t!.PrevPage(),
-            none ?? (t!.PageIndex > 0 ? null : "This is the first page"), "Alt+Left");
+            none ?? (t!.PageIndex > 0 ? null : "This is the first page"));
         yield return Entry("table.add-row", "Table", "Add a row", "IconAdd", Do(() => t!.AddRow()),
             none ?? (t!.CanInsert ? null : t.AddRowTip), keywords: "insert new");
         yield return Entry("table.review-save", "Table", "Review and save changes…", "IconSave", () => t!.ReviewAndSaveAsync(),
-            pending, "Ctrl+S", "apply commit edits");
+            pending, "apply commit edits");
         yield return Entry("table.revert", "Table", "Revert pending changes", "IconUndo", Do(() => t!.Revert()), pending, keywords: "discard undo");
         yield return Entry("table.define-key", "Table", "Define a key…", "IconKey", () => t!.DefineKeyAsync(),
             none ?? (t!.CanDefineKey ? null : "Only for a table without primary key, on a writable connection"), keywords: "virtual primary");
@@ -145,11 +151,11 @@ public partial class MainViewModel
         var noDialogs = none ?? (grid!.HasExportDialogs ? null : "Not available for this grid");
 
         yield return Entry("grid.copy", category, "Copy", "IconCopy", () => grid!.CopyAsync(header: false),
-            none ?? (grid!.HasCurrentCellOrSelection ? null : "Select cells or rows first"), "Ctrl+C", "clipboard value selection");
+            none ?? (grid!.HasCurrentCellOrSelection ? null : "Select cells or rows first"), "clipboard value selection");
         yield return Entry("grid.copy-headers", category, "Copy with headers", "IconCopy", () => grid!.CopyAsync(header: true),
-            none, "Ctrl+Shift+C", "clipboard column names rows");
+            none, "clipboard column names rows");
         yield return Entry("grid.advanced-copy", category, "Advanced copy…", "IconCopy", () => grid!.AdvancedCopyAsync(),
-            noDialogs, "Ctrl+Alt+C", "clipboard delimiter quoting options");
+            noDialogs, "clipboard delimiter quoting options");
         yield return Pick("grid.copy-as", category, "Copy as…", "IconCopy",
             () => ResultFormats.CopyAs.Select(kind =>
             {
@@ -160,7 +166,7 @@ public partial class MainViewModel
             }).ToList(),
             none, "clipboard format csv tsv json markdown sql insert update in list column names");
         yield return Entry("grid.export", category, "Export to a file…", "IconSave", () => grid!.ExportAsync(),
-            noDialogs, "Ctrl+E", "save csv tsv json excel xlsx sql markdown");
+            noDialogs, "save csv tsv json excel xlsx sql markdown");
     }
 
     // ---- execution plan ----
@@ -170,9 +176,9 @@ public partial class MainViewModel
         var plan = ActiveScript?.SelectedResultTab as PlanResultTab;
         var none = plan is null ? "Show an execution plan first" : null;
 
-        yield return Entry("plan.zoom-in", "Plan", "Zoom the plan in", "IconAdd", Do(() => plan!.Zoom *= 1.2), none, "Ctrl++");
-        yield return Entry("plan.zoom-out", "Plan", "Zoom the plan out", "IconRemove", Do(() => plan!.Zoom /= 1.2), none, "Ctrl+-");
-        yield return Entry("plan.zoom-reset", "Plan", "Zoom the plan to 100%", "IconSearch", Do(() => plan!.Zoom = 1), none);
+        yield return Entry("plan.zoom-in", "Plan", "Zoom the plan in", "IconAdd", Do(() => plan!.Zoom *= 1.2), none);
+        yield return Entry("plan.zoom-out", "Plan", "Zoom the plan out", "IconRemove", Do(() => plan!.Zoom /= 1.2), none);
+        yield return Entry("plan.zoom-reset", "Plan", "Zoom the plan to 100%", "IconSearch", Do(() => plan!.Zoom = 1), none, noKey: true);
         yield return Entry("plan.side-panel", "Plan", "Show or hide the plan details panel", "IconInfo",
             Do(() => plan!.ShowSidePanel = !plan.ShowSidePanel), none, keywords: "properties issues toggle");
         yield return Entry("plan.pin", "Plan", "Pin this plan as the baseline", "IconCompare", Do(() => plan!.PinPlanCommand.Execute(null)),
@@ -211,18 +217,18 @@ public partial class MainViewModel
     private IEnumerable<AppCommand> NavigateCommands()
     {
         var noConnection = HasConnections ? null : "Add a connection first";
-        yield return Entry("go.table", "Go to", "Go to table…", "IconTable", Do(ShowTablePicker), noConnection, "Ctrl+T",
-            "open view procedure function quick");
+        yield return Entry("go.table", "Go to", "Go to table…", "IconTable", Do(ShowTablePicker), noConnection,
+            keywords: "open view procedure function quick");
         yield return Entry("go.table-anywhere", "Go to", "Go to table in all connections…", "IconDatabase",
-            () => ShowAllTablesPickerAsync(), noConnection, "Ctrl+Shift+P", "open everywhere quick");
+            () => ShowAllTablesPickerAsync(), noConnection, "open everywhere quick");
         yield return Entry("go.search", "Go to", "Search in scripts and data…", "IconSearch", Do(() => ShowSearch()),
-            shortcut: "Ctrl+Alt+F", keywords: "find");
+            keywords: "find");
         yield return Entry("go.search-scripts", "Go to", "Search in scripts…", "IconSearch", Do(() => ShowSearch(SearchScope.Scripts)),
             keywords: "find text");
         yield return Entry("go.search-data", "Go to", "Search in data…", "IconSearch", Do(() => ShowSearch(SearchScope.Data)),
             noConnection, keywords: "find value");
         yield return Entry("go.history", "Go to", "Query history…", "IconHistory", () => OpenHistoryAsync(),
-            _history is null ? "The history is not available" : null, "Ctrl+Shift+H", "past statements");
+            _history is null ? "The history is not available" : null, "past statements");
     }
 
     // ---- files ----
@@ -232,11 +238,11 @@ public partial class MainViewModel
         var noTarget = CurrentConnection is null ? "Select a connection in the navigator first" : null;
         var noLibrary = _library is null || _recent is null ? "No script library here" : null;
 
-        yield return Entry("file.new-script", "File", "New SQL script", "IconScript", Do(() => NewScript()), noTarget, "Ctrl+N", "query editor");
+        yield return Entry("file.new-script", "File", "New SQL script", "IconScript", Do(() => NewScript()), noTarget, "query editor");
         yield return Pick("file.new-script-on", "File", "New SQL script on…", "IconScript",
             () => Connections("file.new-script-on", "File", node => Do(() => Tree.NewScriptOn(node))),
             HasConnections ? null : "Add a connection first", "query editor connection");
-        yield return Entry("file.open-script", "File", "Open script file…", "IconFileOpen", () => OpenScriptFileAsync(), noTarget, "Ctrl+O");
+        yield return Entry("file.open-script", "File", "Open script file…", "IconFileOpen", () => OpenScriptFileAsync(), noTarget);
         yield return Pick("file.recent-script", "File", "Open recent script…", "IconFileOpen",
             () =>
             {
@@ -249,7 +255,7 @@ public partial class MainViewModel
         yield return Entry("file.library-folder", "File", "Open script library folder", "IconFolderOpen", Do(OpenLibraryFolderCommand),
             noLibrary, keywords: "explorer scripts");
         yield return Entry("file.exit", "File", "Exit dbExplorer", "IconExit", Do(() => ExitRequested?.Invoke()),
-            ExitRequested is null ? "Not available here" : null, "Alt+F4", "quit close application");
+            ExitRequested is null ? "Not available here" : null, "quit close application");
     }
 
     // ---- tabs ----
@@ -265,11 +271,11 @@ public partial class MainViewModel
                 detail: ReferenceEquals(t, ActiveTab) ? "current" : t.Connection.Name)
                 with { Environment = t.ConnectionEnvironment }).ToList(),
             none, "activate open");
-        yield return Entry("tab.close", "Tabs", "Close tab", "IconClose", () => CloseActiveTabAsync(), none, "Ctrl+W");
+        yield return Entry("tab.close", "Tabs", "Close tab", "IconClose", () => CloseActiveTabAsync(), none);
         yield return Entry("tab.reopen", "Tabs", "Reopen closed tab", "IconUndo", () => ReopenClosedTabAsync(),
-            ClosedTabCount > 0 ? null : "No tab was closed", "Ctrl+Shift+T", "restore undo");
-        yield return Entry("tab.next", "Tabs", "Next tab", "IconChevronRight", Do(NextTab), several, "Ctrl+Tab");
-        yield return Entry("tab.previous", "Tabs", "Previous tab", "IconChevronLeft", Do(PreviousTab), several, "Ctrl+Shift+Tab");
+            ClosedTabCount > 0 ? null : "No tab was closed", "restore undo");
+        yield return Entry("tab.next", "Tabs", "Next tab", "IconChevronRight", Do(NextTab), several);
+        yield return Entry("tab.previous", "Tabs", "Previous tab", "IconChevronLeft", Do(PreviousTab), several);
         yield return Entry("tab.close-others", "Tabs", "Close other tabs", "IconClose", () => CloseOtherTabsCommand.ExecuteAsync(tab),
             none ?? several);
         yield return Entry("tab.close-right", "Tabs", "Close tabs to the right", "IconClose",
@@ -284,9 +290,9 @@ public partial class MainViewModel
                 m.Id == tab.Connection.Id ? "This tab is already on it" : null) with { Environment = m.Environment }).ToList(),
             noGroup, "group member connection");
         yield return Entry("tab.next-database", "Tabs", "Next database of the group", "IconChevronRight", () => NextGroupMemberAsync(),
-            noGroup, "Ctrl+Alt+PageDown");
+            noGroup);
         yield return Entry("tab.previous-database", "Tabs", "Previous database of the group", "IconChevronLeft",
-            () => PreviousGroupMemberAsync(), noGroup, "Ctrl+Alt+PageUp");
+            () => PreviousGroupMemberAsync(), noGroup);
     }
 
     // ---- connections ----
@@ -433,7 +439,7 @@ public partial class MainViewModel
     private IEnumerable<AppCommand> ViewCommands()
     {
         yield return Entry("view.navigator", "View", "Show or hide the navigator", "IconSchema", Do(ToggleNavigator),
-            shortcut: "Ctrl+B", keywords: "sidebar tree toggle", detail: OnOff(IsNavigatorVisible));
+            keywords: "sidebar tree toggle", detail: OnOff(IsNavigatorVisible));
         yield return Entry("view.reveal", "View", "Show active item in navigator", "IconLocate", Do(RevealActiveTabCommand),
             ActiveTab is null ? "No tab is open" : null, keywords: "locate reveal");
         yield return Entry("view.filter-navigator", "View", "Filter the navigator", "IconFilter", Do(() =>
@@ -507,7 +513,7 @@ public partial class MainViewModel
         var noDialogs = _upgradeDialogs is null ? "Not available here" : null;
 
         yield return Entry("app.settings", category, "Settings…", "IconSettings", () => OpenOptionsCommand.ExecuteAsync(null),
-            noDialogs, "Ctrl+,", "options preferences");
+            noDialogs, "options preferences");
         yield return Pick("app.settings-page", category, "Open settings page…", "IconSettings",
             () => SettingsPageChoices.Where(p => (p.Id != "history" || _history is not null) && (p.Id != "claude" || _claude is not null))
                 .Select(p => Entry("app.settings-page." + p.Id, category, p.Title, p.Icon,
@@ -524,7 +530,7 @@ public partial class MainViewModel
         yield return Entry("app.claude-code", category, "Open in Claude Code", "IconConsole",
             () => OpenInClaudeCodeCommand.ExecuteAsync(null), _claude is null ? "Not available here" : null,
             keywords: "ai assistant mcp terminal anthropic");
-        yield return Entry("app.shortcuts", category, "Keyboard shortcuts", "IconKeyboard", Do(ShowShortcuts), shortcut: "F1",
+        yield return Entry("app.shortcuts", category, "Keyboard shortcuts", "IconKeyboard", Do(ShowShortcuts),
             keywords: "help keys");
         yield return Entry("help.whats-new", category, "What's new", "IconInfo", () => ShowWhatsNewCommand.ExecuteAsync(null),
             _whatsNew is null ? "Not available here" : null, keywords: "release notes changelog version help");

@@ -607,26 +607,11 @@ public class ScriptMultiCursorTests : IDisposable
         Assert.True(ScriptTabKeys.KeepsCursors(action));
     }
 
-    [Theory]
-    [InlineData("Ctrl+Shift+L")]
-    [InlineData("Ctrl+Alt+Up")]
-    [InlineData("Shift+Alt+I")]
-    [InlineData("Alt+click")]
-    [InlineData("middle-click")]
-    [InlineData("middle-drag")]
-    [InlineData("Ctrl+Shift+F3")]
-    public void TheCursorKeys_AreInTheThreeHelpLists(string keys)
-    {
-        Assert.Contains(ScriptTabKeys.Shortcuts, s => s.Keys.Contains(keys, StringComparison.Ordinal));
-        Assert.Contains(ShortcutCatalog.Sections.Single(s => s.Title == "Script").Items, s => s.Keys.Contains(keys, StringComparison.Ordinal));
-        Assert.Contains($"`{keys}`", File.ReadAllText(Path.Combine(RepoRoot(), "docs", "shortcuts.md")));
-    }
-
     [Fact]
     public void TheHelp_OffersAltClickAndAltDrag_ForTheKeysSomeDriversTake()
     {
-        Assert.Contains("Alt+click", ScriptTabKeys.Shortcuts.Single(s => s.Keys == "Ctrl+Alt+Up / Down").Label, StringComparison.Ordinal);
-        Assert.Contains("Alt+click", ShortcutCatalog.Sections.Single(s => s.Title == "Script").Items.Single(s => s.Keys == "Ctrl+Alt+Up / Down").Text, StringComparison.Ordinal);
+        Assert.Contains("Alt+click", ScriptTabKeys.Shortcuts.Single(s => s.Keys == "Ctrl+Alt+Up").Label, StringComparison.Ordinal);
+        Assert.Contains("Alt+click", ShortcutCatalog.Sections.Single(s => s.Title == "Script").Items.Single(s => s.Keys == "Ctrl+Alt+Up").Text, StringComparison.Ordinal);
         Assert.Contains("Some graphics drivers", File.ReadAllText(Path.Combine(RepoRoot(), "docs", "shortcuts.md")), StringComparison.Ordinal);
     }
 

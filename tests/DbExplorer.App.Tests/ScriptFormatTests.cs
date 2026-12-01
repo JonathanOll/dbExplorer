@@ -118,9 +118,6 @@ public class ScriptFormatTests : IDisposable
     {
         Assert.Equal(ScriptKeyAction.FormatSql, ScriptTabKeys.Resolve(Key.F, KeyModifiers.Control | KeyModifiers.Shift));
         Assert.Equal(ScriptKeyAction.None, ScriptTabKeys.Resolve(Key.F, KeyModifiers.Control));
-        Assert.Contains(ScriptTabKeys.Shortcuts, s => s.Keys == "Ctrl+Shift+F");
-        Assert.Contains(ShortcutCatalog.Sections.SelectMany(g => g.Items), s => s.Keys == "Ctrl+Shift+F");
-        Assert.Single(ShortcutCatalog.Sections.SelectMany(g => g.Items), s => s.Keys == "Ctrl+Shift+F");
     }
 
     // ------------------------------------------------------------------ editor

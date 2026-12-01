@@ -1338,7 +1338,7 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
         if (!ShouldPersist) return true;
         if (_hooks.Dialogs is not { } dialogs)
         {
-            _status.Error("This script has unsaved changes: save it first (Ctrl+S).");
+            _status.Error("This script has unsaved changes: save it first" + KeyHint.Suffix("file.save-script") + ".");
             return false;
         }
 

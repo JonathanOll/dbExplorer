@@ -151,7 +151,7 @@ public static class ShortcutCatalogue
     // The menu bar of MainWindow.axaml: Alt+letter opens a menu (mnemonics _File, _Connections, _View, _Script, _Tools, _Help).
     private static ShortcutCommand[] FixedGlobal() =>
     [
-        X(ShortcutScope.Global, "Menus", "app.exit", "Exit", "Close the window", "Alt+F4"),
+        X(ShortcutScope.Global, "Menus", "file.exit", "Exit", "Close the window", "Alt+F4"),
         X(ShortcutScope.Global, "Menus", "menu.file", "File menu", "Open the File menu", "Alt+F"),
         X(ShortcutScope.Global, "Menus", "menu.connections", "Connections menu", "Open the Connections menu", "Alt+C"),
         X(ShortcutScope.Global, "Menus", "menu.view", "View menu", "Open the View menu", "Alt+V"),
@@ -192,6 +192,8 @@ public static class ShortcutCatalogue
             T(S, "Script", "script.chord-unfold-all", "Unfold all", "Ctrl+K, Ctrl+J", "Unfold all"),
             T(S, "Script", "script.cursor-click", "Add or remove a cursor", "Alt+click / middle-click", "Add a cursor, or remove the one clicked"),
             T(S, "Script", "script.cursor-drag", "Cursor on every line of a column", "Alt+drag / middle-drag", "A cursor on every line of a column selection"),
+            T(S, "Script", "script.ctrl-click", "Open the data of a table or view", "Ctrl+click", "Open the data of a table or view; else same as F12"),
+            T(S, "Script", "script.right-click", "Editor menu", "Right-click", "Editor commands: run, plan, format, comment, clipboard"),
         ];
     }
 
@@ -201,7 +203,7 @@ public static class ShortcutCatalogue
         const ShortcutScope S = ShortcutScope.TableTab;
         return
         [
-            X(S, "Table", "table.save", "Save", "Save, or review the changes", "Ctrl+S"),
+            X(S, "Table", "table.review-save", "Save", "Save, or review the changes", "Ctrl+S"),
             X(S, "Table", "table.filter-where", "Filter with a WHERE clause", "Go to the WHERE box", "Ctrl+F"),
             X(S, "Table", "table.filter-columns", "Filter by column", "Go to the first column filter", "Ctrl+Shift+F"),
             X(S, "Table", "table.next-page", "Next page", "Next page", "Alt+Right"),
@@ -222,11 +224,12 @@ public static class ShortcutCatalogue
         return
         [
             X(S, Section, "grid.copy", "Copy", "Copy the cell or the selection", "Ctrl+C"),
-            X(S, Section, "grid.copy-with-header", "Copy with column names", "Copy with the column names", "Ctrl+Shift+C"),
-            X(S, Section, "grid.copy-advanced", "Advanced copy", "Advanced copy: delimiter, quotes, NULL, dates", "Ctrl+Alt+C"),
+            X(S, Section, "grid.copy-headers", "Copy with column names", "Copy with the column names", "Ctrl+Shift+C"),
+            X(S, Section, "grid.advanced-copy", "Advanced copy", "Advanced copy: delimiter, quotes, NULL, dates", "Ctrl+Alt+C"),
             X(S, Section, "grid.export", "Export", "Export to a file", "Ctrl+E"),
             X(S, Section, "grid.select-columns", "Select whole columns", "Select whole columns", "Ctrl+Space"),
             X(S, Section, "grid.view-value", "View value", "View the value of the cell", "Alt+Enter"),
+            T(S, Section, "grid.select-rectangle", "Select a rectangle of cells", "Drag / Alt+click / Shift+arrows", "Select a rectangle of cells"),
         ];
     }
 
@@ -257,6 +260,7 @@ public static class ShortcutCatalogue
             X(S, Section, "diagram.zoom-out", "Zoom out", "Zoom out (the numpad - too)", "Ctrl+OemMinus", "Ctrl+Subtract"),
             X(S, Section, "diagram.zoom-fit", "Fit the diagram", "Fit the whole diagram in the window", "Ctrl+D0", "Ctrl+NumPad0", "Ctrl+Shift+D0"),
             T(S, Section, "diagram.wheel-zoom", "Zoom with the wheel", "Mouse wheel", "Zoom around the cursor (with or without Ctrl)"),
+            T(S, Section, "diagram.drag", "Pan the canvas", "Drag", "Pan the canvas, or move a table (Shift+wheel pans sideways)"),
         ];
     }
 
@@ -271,6 +275,7 @@ public static class ShortcutCatalogue
             X(S, Section, "plan.zoom-out", "Zoom out", "Zoom out (the numpad - too)", "Ctrl+OemMinus", "Ctrl+Subtract"),
             X(S, Section, "plan.zoom-reset", "Fit the plan", "Fit the plan (or both compared plans) in the window", "Ctrl+D0", "Ctrl+NumPad0", "Ctrl+Shift+D0"),
             T(S, Section, "plan.wheel-zoom", "Zoom with the wheel", "Mouse wheel", "Zoom around the cursor (with or without Ctrl)"),
+            T(S, Section, "plan.drag", "Pan the plan", "Drag", "Pan the plan (Shift+wheel pans sideways)"),
         ];
     }
 

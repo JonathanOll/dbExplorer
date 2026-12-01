@@ -1,7 +1,8 @@
 # Keyboard shortcuts
 
-Every shortcut of the app. The same list is in the app (`F1`, and Settings > Shortcuts, which has a filter box and
-**Copy as markdown**).
+Every shortcut of the app, with its default key. The same list is in the app (`F1`, and Settings > Shortcuts, which has
+a filter box and **Copy as markdown**), written with the keys in force: this page shows the defaults, and every binding
+can be changed in Settings > Shortcuts.
 
 The keys are written for the US layout. A shortcut is bound to a key, not to the character it types, so on another
 layout a punctuation key keeps its place in the shortcut but prints another character: the app shows the character of
@@ -80,6 +81,13 @@ layout a punctuation key keeps its place in the shortcut but prints another char
 | `Ctrl+Shift+Tab` | anywhere | Previous tab |
 | `Ctrl+Alt+PageDown` | table / script tab on a connection in a group | Switch the tab to the next database of the group (wraps around) |
 | `Ctrl+Alt+PageUp` | table / script tab on a connection in a group | Switch the tab to the previous database of the group (wraps around; with several groups, the group picked in the selector) |
+| `Ctrl+B` | anywhere | Hide or show the navigator (View > Navigator) |
+| `Alt+F4` | anywhere | Close the window |
+| `Alt+F` / `Alt+C` / `Alt+V` / `Alt+S` / `Alt+T` / `Alt+H` | anywhere | Open the File / Connections / View / Script / Tools / Help menu |
+| `Alt+Right` / `Alt+Left` | table tab | Next / previous page |
+| `Insert` | table grid | Add a row and edit it |
+| `Alt+Enter` | result and table grids | View the value of the cell |
+| `Ctrl+Insert` | script editor | Copy the selection (same as `Ctrl+C`) |
 | `Esc` | quick open overlay | Close the overlay |
 | `Esc` | table tab | Discard staged edits: specified in the design, **not wired yet** (use the Revert button; in a cell editor Esc cancels that edit) |
 | `Ctrl+0` | table grid, cell selected | Set the cell to NULL (staged); with a cell or column selection, every selected cell |

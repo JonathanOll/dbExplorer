@@ -188,7 +188,6 @@ public class ScriptGoToDefinitionTests : IDisposable
     public void F12_IsGoToDefinition_InTheFlyoutToo()
     {
         Assert.Equal(ScriptKeyAction.GoToDefinition, ScriptTabKeys.Resolve(Key.F12, KeyModifiers.None));
-        Assert.Contains(ScriptTabKeys.Shortcuts, s => s.Keys.Contains("F12"));
     }
 
     // ---- the view ----

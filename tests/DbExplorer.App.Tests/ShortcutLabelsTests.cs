@@ -1,0 +1,289 @@
+using DbExplorer.App.Settings;
+using DbExplorer.App.Tests.Settings;
+using DbExplorer.App.ViewModels;
+using DbExplorer.App.Views;
+using DbExplorer.Core.Model;
+using DbExplorer.Core.Shortcuts;
+
+namespace DbExplorer.App.Tests;
+
+/// <summary>
+/// The shortcuts shown to the user (F1 card, welcome page, script flyout, palette, messages) are generated from the catalogue
+/// and the live key bindings. The class swaps the global settings, so it runs alone.
+/// </summary>
+[Collection(GlobalSettingsCollection.Name)]
+public class ShortcutLabelsTests : ShellTestBase, IDisposable
+{
+    private readonly SettingsService _previous = SettingsService.Instance;
+
+    public ShortcutLabelsTests() => SettingsService.Instance = new SettingsService(new AppSettings());
+
+    public new void Dispose()
+    {
+        SettingsService.Instance = _previous;
+        base.Dispose();
+    }
+
+    private static KeyBindingService NewService() => new(new SettingsService(new AppSettings()));
+
+    private static void Rebind(KeyBindingService bindings, string id, params string[] to)
+    {
+        foreach (var gesture in bindings.GesturesOf(id).ToList()) bindings.Remove(id, gesture);
+        foreach (var text in to) bindings.Add(id, Gesture.Parse(text));
+    }
+
+    private static string DocsText() => File.ReadAllText(Path.Combine(RepoRoot(), "docs", "shortcuts.md"));
+
+    private static string RepoRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName, "DbExplorer.sln"))) return dir.FullName;
+        throw new InvalidOperationException("repository root not found");
+    }
+
+    private static AppCommand Find(MainViewModel main, string id) => main.Registry.Snapshot().Single(c => c.Id == id);
+
+    private static bool HasRow(IEnumerable<ShortcutItem> rows, string description, IEnumerable<string> keys) =>
+        rows.Any(r => r.Text == description && keys.All(k => r.Keys.Split(" / ").Contains(k)));
+
+    private static List<ShortcutItem> Flyout(KeyBindingService bindings) =>
+        [.. ShortcutCatalog.FlyoutFor(bindings).Select(s => new ShortcutItem(s.Keys, s.Label))];
+
+    // ---- the one agreement test ----
+
+    [Fact]
+    public void GeneratedLists_ContainEveryDefault()
+    {
+        var bindings = NewService();
+        var card = ShortcutCatalog.SectionsFor(bindings).SelectMany(s => s.Items).ToList();
+        var flyout = Flyout(bindings);
+        var docs = DocsText();
+        var problems = new List<string>();
+
+        // Ctrl+1 to 9 is one row (see ResultTabs_AreOneRowWhileTheyKeepTheirDefaults).
+        foreach (var command in ShortcutCatalogue.All.Where(c => c.Display is null && c.Defaults.Count > 0
+                     && !c.Id.StartsWith("script.result-tab-", StringComparison.Ordinal)))
+        {
+            var description = command.Description ?? command.Title;
+            var keys = command.Defaults.Select(GestureKeys.UsText).ToList();
+            if (!HasRow(card, description, keys)) problems.Add($"{command.Id}: no F1 row '{description}' with {string.Join(", ", keys)}");
+            if (command.Scope == ShortcutScope.ScriptEditor && !HasRow(flyout, description, keys))
+                problems.Add($"{command.Id}: no flyout row '{description}' with {string.Join(", ", keys)}");
+            if (!docs.Contains($"`{keys[0]}`", StringComparison.Ordinal)) problems.Add($"{command.Id}: docs/shortcuts.md has no `{keys[0]}`");
+        }
+
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+    }
+
+    [Fact]
+    public void DisplayEntries_AreShownAsTheirText()
+    {
+        var bindings = NewService();
+        var card = ShortcutCatalog.SectionsFor(bindings).SelectMany(s => s.Items).ToList();
+        var flyout = Flyout(bindings);
+
+        foreach (var command in ShortcutCatalogue.All.Where(c => c.Display is not null))
+        {
+            Assert.Contains(card, r => r.Keys == command.Display && r.Text == command.Description);
+            if (command.Scope == ShortcutScope.ScriptEditor) Assert.Contains(flyout, r => r.Keys == command.Display && r.Text == command.Description);
+        }
+        Assert.Contains(card, r => r.Keys == "Ctrl+K, Ctrl+L");
+        Assert.Contains(card, r => r.Keys == "Mouse wheel");
+        Assert.Contains(card, r => r.Keys == "Right-click");
+    }
+
+    [Fact]
+    public void TheCard_KeepsTodaysSectionsInOrder()
+    {
+        var titles = ShortcutCatalog.SectionsFor(NewService()).Select(s => s.Title).ToList();
+
+        Assert.Equal(
+            ["Navigate", "Tabs", "Table", "Script", "Claude panel", "Execution plan", "ER diagram", "Result and data grids",
+             "Result comparison", "Linked databases", "Search box", "Command palette", "Help", "Menus"],
+            titles);
+    }
+
+    [Fact]
+    public void ResultTabs_AreOneRowWhileTheyKeepTheirDefaults()
+    {
+        var bindings = NewService();
+
+        var card = ShortcutCatalog.SectionsFor(bindings).SelectMany(s => s.Items).ToList();
+        Assert.Single(card, r => r.Keys == "Ctrl+1 to 9");
+        Assert.Single(ShortcutCatalog.FlyoutFor(bindings), s => s.Keys == "Ctrl+1 to 9");
+        Assert.DoesNotContain(card, r => r.Text == "Open result tab 3");
+
+        Rebind(bindings, "script.result-tab-3", "Ctrl+Alt+D3");
+
+        var rows = ShortcutCatalog.SectionsFor(bindings).SelectMany(s => s.Items).ToList();
+        Assert.DoesNotContain(rows, r => r.Keys == "Ctrl+1 to 9");
+        Assert.Contains(rows, r => r.Text == "Open result tab 3" && r.Keys == "Ctrl+Alt+3");
+        Assert.Equal(9, rows.Count(r => r.Text.StartsWith("Open result tab ", StringComparison.Ordinal)));
+    }
+
+    // ---- rebinding and unassigning ----
+
+    [Fact]
+    public void Rebound_ShowsInTheCardTheFlyoutAndThePalette()
+    {
+        var bindings = KeyBindingService.Current;
+        Rebind(bindings, "go.table", "Ctrl+P");
+        Rebind(bindings, "script.format", "Ctrl+Alt+J");
+        var main = NewMain();
+
+        Assert.Contains(ShortcutCatalog.Sections.SelectMany(s => s.Items), i => i.Keys == "Ctrl+P" && i.Text.Contains("table or object of the selected"));
+        Assert.Contains(ShortcutCatalog.Highlights, i => i.Keys == "Ctrl+P");
+        Assert.DoesNotContain(ShortcutCatalog.Highlights, i => i.Keys == "Ctrl+T");
+        Assert.Equal("Ctrl+P", Find(main, "go.table").Shortcut);
+
+        Assert.Contains(ScriptTabKeys.Shortcuts, s => s.Keys == "Ctrl+Alt+J" && s.Label.StartsWith("Format", StringComparison.Ordinal));
+        Assert.DoesNotContain(ScriptTabKeys.Shortcuts, s => s.Keys.Split(" / ").Contains("Ctrl+Shift+F"));
+        Assert.Equal("Ctrl+Alt+J", Find(main, "script.format").Shortcut);
+    }
+
+    [Fact]
+    public void Unassigned_IsOmittedFromTheCardAndFlyout_AndHasNoPaletteKeyCap()
+    {
+        var bindings = KeyBindingService.Current;
+        Rebind(bindings, "go.table");
+        Rebind(bindings, "script.format");
+        var main = NewMain();
+
+        var card = ShortcutCatalog.Sections.SelectMany(s => s.Items).ToList();
+        Assert.DoesNotContain(card, i => i.Text == "Go to a table or object of the selected connection");
+        Assert.DoesNotContain(card, i => i.Text == "Format the selection, or the whole script" && i.Keys.StartsWith("Ctrl+Shift", StringComparison.Ordinal));
+        Assert.DoesNotContain(ShortcutCatalog.Highlights, i => i.Text.Contains("selected connection"));
+        Assert.DoesNotContain(ScriptTabKeys.Shortcuts, s => s.Keys.Split(" / ").Contains("Ctrl+Shift+F"));
+        Assert.DoesNotContain(card, i => i.Keys.Length == 0);
+
+        Assert.Null(Find(main, "go.table").Shortcut);
+        Assert.Null(Find(main, "script.format").Shortcut);
+    }
+
+    [Fact]
+    public void UnassigningEveryCommandOfASection_DropsTheSection()
+    {
+        var bindings = NewService();
+        Rebind(bindings, "tab.next-database");
+        Rebind(bindings, "tab.previous-database");
+
+        Assert.DoesNotContain(ShortcutCatalog.SectionsFor(bindings), s => s.Title == "Linked databases");
+    }
+
+    [Fact]
+    public void Highlights_AreAllInTheFullList()
+    {
+        var all = ShortcutCatalog.Sections.SelectMany(s => s.Items).Select(i => i.Keys).ToHashSet();
+
+        Assert.Equal(6, ShortcutCatalog.Highlights.Count);
+        Assert.All(ShortcutCatalog.Highlights, h => Assert.Contains(h.Keys, all));
+    }
+
+    [Fact]
+    public void TheLists_FollowASettingsChange_AndASettingsSwap()
+    {
+        var first = KeyBindingService.Current;
+        var before = ShortcutCatalog.Sections;
+        Assert.Same(before, ShortcutCatalog.Sections);   // cached while nothing changes
+
+        Rebind(first, "go.table", "Ctrl+P");
+        Assert.NotSame(before, ShortcutCatalog.Sections);
+        Assert.Contains(ShortcutCatalog.Highlights, i => i.Keys == "Ctrl+P");
+
+        // A new settings instance (a test, or a reload) never reads the lists of the old one.
+        SettingsService.Instance = new SettingsService(new AppSettings());
+        Assert.Contains(ShortcutCatalog.Highlights, i => i.Keys == "Ctrl+T");
+        Assert.DoesNotContain(ShortcutCatalog.Highlights, i => i.Keys == "Ctrl+P");
+    }
+
+    // ---- the palette and the messages ----
+
+    [Theory]
+    [InlineData("file.exit", "Alt+F4")]
+    [InlineData("table.review-save", "Ctrl+S")]
+    [InlineData("grid.copy", "Ctrl+C")]
+    [InlineData("grid.copy-headers", "Ctrl+Shift+C")]
+    [InlineData("grid.advanced-copy", "Ctrl+Alt+C")]
+    [InlineData("grid.export", "Ctrl+E")]
+    [InlineData("table.next-page", "Alt+Right")]
+    [InlineData("script.stop", "Ctrl+Break")]
+    [InlineData("app.settings", "Ctrl+,")]
+    [InlineData("tab.reopen", "Ctrl+Shift+T")]
+    public void PaletteRows_ShowTheKeyOfTheirCatalogueEntry(string id, string key)
+    {
+        Assert.Equal(key, Find(NewMain(), id).Shortcut);
+    }
+
+    [Fact]
+    public void PaletteRows_WithoutACatalogueEntry_HaveNoKeyCap()
+    {
+        var main = NewMain();
+
+        Assert.Null(Find(main, "table.count").Shortcut);
+        Assert.Null(Find(main, "file.recent-script").Shortcut);
+        Assert.Null(Find(main, "plan.zoom-reset").Shortcut);   // Ctrl+0 fits the plan, this row sets 100%
+    }
+
+    [Fact]
+    public void EveryPaletteRowWithAKey_IsACatalogueCommand()
+    {
+        var main = NewMain();
+        var unknown = main.Registry.Snapshot().Where(c => c.Shortcut is not null && !ShortcutCatalogue.IsKnown(c.Id)).Select(c => c.Id);
+
+        Assert.Empty(unknown);
+    }
+
+    [Fact]
+    public void StatusMessages_DropTheParenthesis_WhenUnassigned()
+    {
+        var bindings = KeyBindingService.Current;
+        var main = NewMain();
+
+        Assert.EndsWith(" (Ctrl+Enter)", ScriptTabViewModel.RunCueTip);
+        main.JumpToColumn();
+        Assert.Equal("Open a table first, then press Ctrl+L to jump to one of its columns.", main.Status.Message);
+
+        Rebind(bindings, "script.run-statement");
+        Rebind(bindings, "table.jump-column");
+
+        Assert.Equal("Run this statement", ScriptTabViewModel.RunCueTip);
+        main.JumpToColumn();
+        Assert.Equal("Open a table first.", main.Status.Message);
+    }
+
+    [Fact]
+    public void KeyHint_WritesTheKeyOfTheCommand_OrNothing()
+    {
+        var bindings = NewService();
+
+        Assert.Equal(" (Ctrl+N)", KeyHint.Suffix(bindings, "file.new-script"));
+        Assert.Equal(", then press Ctrl+N.", KeyHint.ThenPress(bindings, "file.new-script"));
+        Assert.Equal(", then press Ctrl+N to start.", KeyHint.ThenPress(bindings, "file.new-script", " to start"));
+
+        Rebind(bindings, "file.new-script");
+
+        Assert.Equal("", KeyHint.Suffix(bindings, "file.new-script"));
+        Assert.Equal(".", KeyHint.ThenPress(bindings, "file.new-script", " to start"));
+        Assert.Equal("", KeyHint.Suffix(bindings, "no.such.command"));
+    }
+
+    // ---- the editor keys ----
+
+    [Fact]
+    public void EveryScriptEditorRebindableId_IsHandledByScriptTabKeys()
+    {
+        // A command added to the catalogue without a ScriptTabKeys mapping would resolve to None: its key would do nothing.
+        var bindings = NewService();
+        var unhandled = new List<string>();
+        foreach (var command in ShortcutCatalogue.Rebindable.Where(c => c.Scope == ShortcutScope.ScriptEditor))
+            foreach (var gesture in command.Defaults)
+            {
+                Assert.True(GestureKeys.TryToAvalonia(gesture, out var key, out var mods), $"{command.Id}: {gesture}");
+                var handled = ScriptTabKeys.Resolve(bindings, key, mods) != ScriptKeyAction.None
+                    || ScriptTabKeys.ResultTabIndex(bindings, key, mods) is not null;
+                if (!handled) unhandled.Add($"{command.Id}: {gesture}");
+            }
+
+        Assert.Empty(unhandled);
+    }
+}

@@ -178,13 +178,4 @@ public class ScriptChordTests : IDisposable
         window.Close();
     }
 
-    [Theory]
-    [InlineData("Ctrl+K, Ctrl+D")]
-    [InlineData("Ctrl+K, Ctrl+C")]
-    [InlineData("Ctrl+K, Ctrl+U")]
-    public void TheChords_AreInTheHelp(string keys)
-    {
-        Assert.Contains(ScriptTabKeys.Shortcuts, s => s.Keys == keys);
-        Assert.Single(ShortcutCatalog.Sections.SelectMany(g => g.Items), s => s.Keys == keys);
-    }
 }

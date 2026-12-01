@@ -243,27 +243,6 @@ public class ScriptFoldingTests : IDisposable
         window.Close();
     }
 
-    [Theory]
-    [InlineData("Ctrl+Shift+[ / ]")]
-    [InlineData("Ctrl+Shift+Num - / Num +")]
-    [InlineData("Ctrl+K, Ctrl+L")]
-    [InlineData("Ctrl+K, Ctrl+0")]
-    [InlineData("Ctrl+K, Ctrl+J")]
-    public void TheFoldKeys_AreInTheThreeHelpLists(string keys)
-    {
-        Assert.Contains(ScriptTabKeys.Shortcuts, s => s.Keys == keys);
-        Assert.Contains(ShortcutCatalog.Sections.Single(s => s.Title == "Script").Items, s => s.Keys == keys);
-        var doc = File.ReadAllText(Path.Combine(RepoRoot(), "docs", "shortcuts.md"));
-        string[] parts = keys switch
-        {
-            "Ctrl+Shift+[ / ]" => ["`Ctrl+Shift+[`", "`Ctrl+Shift+]`"],
-            "Ctrl+Shift+Num - / Num +" => ["`Ctrl+Shift+Num -`", "`Ctrl+Shift+Num +`"],
-            _ => ["`" + keys + "`"],
-        };
-        foreach (var part in parts)
-            Assert.Contains(part, doc);
-    }
-
     [Fact]
     public void TheFoldKeys_Resolve()
     {
@@ -272,12 +251,5 @@ public class ScriptFoldingTests : IDisposable
         Assert.Equal(ScriptKeyAction.FoldAll, ScriptTabKeys.ResolveChord(Key.D0, KeyModifiers.Control));
         Assert.Equal(ScriptKeyAction.UnfoldAll, ScriptTabKeys.ResolveChord(Key.J, KeyModifiers.Control));
         Assert.Equal(ScriptKeyAction.ZoomReset, ScriptTabKeys.Resolve(Key.D0, KeyModifiers.Control));   // outside the chord: unchanged
-    }
-
-    private static string RepoRoot()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-            if (File.Exists(Path.Combine(dir.FullName, "DbExplorer.sln"))) return dir.FullName;
-        throw new InvalidOperationException("repository root not found");
     }
 }

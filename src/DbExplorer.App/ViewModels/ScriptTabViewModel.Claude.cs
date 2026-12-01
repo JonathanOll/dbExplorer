@@ -179,7 +179,7 @@ public sealed partial class ScriptTabViewModel
         tab ??= SelectedResultTab as PlanResultTab ?? ResultTabs.OfType<PlanResultTab>().LastOrDefault();
         if (tab?.Selected is not { } selected)
         {
-            _status.Info("There is no execution plan to analyse: show one first (Ctrl+L).");
+            _status.Info("There is no execution plan to analyse: show one first" + KeyHint.Suffix("script.estimated-plan") + ".");
             return Task.CompletedTask;
         }
         if (_lastRunOnProduction || _lastRunConnection != Connection.Id || !ResultTabs.Contains(tab))

@@ -246,21 +246,6 @@ public class ScriptEditingTests : IDisposable
         Assert.True(ScriptTabKeys.IsEditorCommand(action));
     }
 
-    [Theory]
-    [InlineData("Shift+Alt+A")]
-    [InlineData("Ctrl+D")]
-    [InlineData("Alt+Up")]
-    [InlineData("Shift+Alt+Down")]
-    [InlineData("Ctrl+F3")]
-    [InlineData("Ctrl+=")]
-    [InlineData("Ctrl+0")]
-    public void TheNewKeys_AreInTheThreeHelpLists(string keys)
-    {
-        Assert.Contains(ScriptTabKeys.Shortcuts, s => s.Keys.Contains(keys, StringComparison.Ordinal));
-        Assert.Contains(ShortcutCatalog.Sections.Single(s => s.Title == "Script").Items, s => s.Keys.Contains(keys, StringComparison.Ordinal));
-        Assert.Contains($"`{keys}`", File.ReadAllText(Path.Combine(RepoRoot(), "docs", "shortcuts.md")));
-    }
-
     // ---- the key bindings (rebindable shortcuts) ----
 
     // A service over a throw-away settings object: the pure resolver tests touch no global state.
@@ -503,12 +488,5 @@ public class ScriptEditingTests : IDisposable
         }
         Assert.NotEmpty(tab.Results);
         window.Close();
-    }
-
-    private static string RepoRoot()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-            if (File.Exists(Path.Combine(dir.FullName, "DbExplorer.sln"))) return dir.FullName;
-        throw new InvalidOperationException("repository root not found");
     }
 }

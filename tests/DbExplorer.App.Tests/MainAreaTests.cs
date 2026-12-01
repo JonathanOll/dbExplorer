@@ -465,13 +465,6 @@ public class MainAreaTests : IDisposable
         Assert.False(Views.MainShortcuts.Handle(main, Avalonia.Input.Key.Escape, Avalonia.Input.KeyModifiers.None));   // Esc belongs to others otherwise
     }
 
-    [Fact]
-    public void ShortcutCatalog_ListsEveryHighlightInTheFullList()
-    {
-        var all = Views.ShortcutCatalog.Sections.SelectMany(s => s.Items).Select(i => i.Keys).ToHashSet();
-        Assert.All(Views.ShortcutCatalog.Highlights, h => Assert.Contains(h.Keys, all));
-    }
-
     private sealed class RecordingDialogs : IDialogService
     {
         public List<ConfirmRequest> Confirms { get; } = [];

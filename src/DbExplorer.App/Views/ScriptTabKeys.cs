@@ -228,57 +228,8 @@ public static class ScriptTabKeys
     public static bool IsModifier(Key key) =>
         key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin;
 
-    /// <summary>The chords shown by the shortcuts flyout of the toolbar.</summary>
-    public static IReadOnlyList<ScriptShortcut> Shortcuts { get; } =
-    [
-        new("Run the selection or the statement at the caret", "Ctrl+Enter"),
-        new("Run the whole script", "F5"),
-        new("Run the statement on the group", "Ctrl+Shift+Enter"),
-        new("Run the whole script on the group", "Ctrl+Shift+F5"),
-        new("Show the estimated execution plan (nothing runs)", "Ctrl+L"),
-        new("Include the actual execution plan in the next runs", "Ctrl+M"),
-        new("Zoom the execution plan (drag it to pan)", "Mouse wheel"),
-        new("Stop the run", "Esc"),
-        new("Save the script", "Ctrl+S"),
-        new("Open a script file", "Ctrl+O"),
-        new("Find in the script", "Ctrl+F"),
-        new("Comment or uncomment the selected lines", "Ctrl+/"),
-        new("Format the selection, or the whole script", "Ctrl+Shift+F"),
-        new("Format the selection, or the whole script", "Ctrl+K, Ctrl+D"),
-        new("Comment the selected lines", "Ctrl+K, Ctrl+C"),
-        new("Uncomment the selected lines", "Ctrl+K, Ctrl+U"),
-        new("Block comment /* */ on or off", "Shift+Alt+A"),
-        new("Move the lines up / down", "Alt+Up / Down"),
-        new("Duplicate the lines below / above", "Shift+Alt+Down / Up"),
-        new("Delete the lines", "Ctrl+D"),
-        new("Select the word, then add its next occurrence as a cursor", "Ctrl+F3"),
-        new("Drop the last cursor added (one cursor: previous occurrence)", "Ctrl+Shift+F3"),
-        new("A cursor on every occurrence of the word or selection", "Ctrl+Shift+L"),
-        new("Add a cursor / remove it", "Alt+click / middle-click"),
-        new("Add a cursor on the line above / below (taken by some graphics drivers: Alt+click or Alt+drag then)", "Ctrl+Alt+Up / Down"),
-        new("A cursor at the end of every selected line", "Shift+Alt+I"),
-        new("A cursor on every line (column selection)", "Alt+drag / middle-drag"),
-        new("Back to one cursor", "Esc"),
-        new("Fold / unfold the block at the caret", "Ctrl+Shift+[ / ]"),
-        new("Fold / unfold the block at the caret (numpad)", "Ctrl+Shift+Num - / Num +"),
-        new("Fold or unfold the block at the caret (any keyboard)", "Ctrl+K, Ctrl+L"),
-        new("Fold all", "Ctrl+K, Ctrl+0"),
-        new("Unfold all", "Ctrl+K, Ctrl+J"),
-        new("Close the signature card of a call", "Esc"),
-        new("Indent / outdent the selected lines", "Tab / Shift+Tab"),
-        new("Larger / smaller editor font (numpad + / - too)", "Ctrl+= / Ctrl+-"),
-        new("Default editor font size (Ctrl+wheel zooms too)", "Ctrl+0"),
-        new("More editor commands", "Right-click"),
-        new("Complete tables, columns and keywords (also while typing)", "Ctrl+Space"),
-        new("Go to the definition of a name: table data, view source, ...", "F12"),
-        new("Open the data of a table or view; else same as F12", "Ctrl+click"),
-        new("Open result tab 1 to 9", "Ctrl+1 to 9"),
-        new("Move between the editor and the results", "F6"),
-        new("Results: copy / with column names", "Ctrl+C / Ctrl+Shift+C"),
-        new("Results: advanced copy / export", "Ctrl+Alt+C / Ctrl+E"),
-        new("Next or previous database of the group", "Ctrl+Alt+PageDown / PageUp"),
-        new("Command palette: run any command", "Ctrl+Shift+K"),
-    ];
+    /// <summary>The keys shown by the shortcuts flyout of the toolbar: generated from the catalogue and the live bindings.</summary>
+    public static IReadOnlyList<ScriptShortcut> Shortcuts => ShortcutCatalog.FlyoutFor(KeyBindingService.Current);
 
     /// <summary>Ctrl+1 to Ctrl+9 (by default) select the 1st to 9th result tab: the 0-based index, or null for any other chord.</summary>
     public static int? ResultTabIndex(Key key, KeyModifiers modifiers) => ResultTabIndex(KeyBindingService.Current, key, modifiers);
