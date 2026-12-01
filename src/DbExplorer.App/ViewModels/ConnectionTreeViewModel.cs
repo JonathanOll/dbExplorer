@@ -614,6 +614,13 @@ public partial class ConnectionTreeViewModel : ObservableObject
         return SaveSetting();
     }
 
+    /// <summary>Stores the app version that last ran (for the What's new window); same contract as <see cref="SetAutoUpdateCheck"/>.</summary>
+    public bool SetLastSeenVersion(string version)
+    {
+        Config.LastSeenVersion = version;
+        return SaveSetting();
+    }
+
     /// <summary>
     /// Stores the dbupdate folder of the upgrade feature (null switches it off), with the same contract as
     /// <see cref="SetAutoUpdateCheck"/>: applied in memory, saved unless persistence is off, status-bar error when not saved.

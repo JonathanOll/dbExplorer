@@ -53,6 +53,9 @@ public record AppConfig(
     /// <summary>What the copy and export dialogs remember. Missing in old files: the defaults.</summary>
     public ExportPreferences Export { get; set; } = new();
 
+    /// <summary>The app version that last ran, to show what's new after an update. Missing in old files: null (first run).</summary>
+    public string? LastSeenVersion { get; set; }
+
     /// <summary>The Claude Code integration. Missing in old files: off, no connection allowed.</summary>
     public ClaudeSettings Claude { get; set; } = new();
 

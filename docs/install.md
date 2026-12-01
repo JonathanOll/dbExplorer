@@ -125,6 +125,17 @@ To turn it off: untick **Check for updates automatically** in Settings > Updates
 `config.json` as `AutoUpdateCheck`; a config without it means on), or start with `--no-update-check` /
 `DBEXPLORER_NO_UPDATE_CHECK=1` for one run. The check is also skipped when the config could not be read at startup.
 
+### What's new after an update
+
+The first start after an update opens a **What's new** window, once, listing what changed since the last version that ran
+(skipped versions included), grouped as New, Fixed and Faster. It needs no network: the release workflow generates
+`changelog.json` from the tags and the Conventional Commits (`feat`, `fix`, `perf`; a `Release-note:` trailer in a commit
+replaces its subject) and embeds it in the exe. It opens after the first paint, never on a first install, a development build
+(`1.0.0`) or a downgrade, and not when the versions between hold no `feat` / `fix` / `perf` commit. The version last run is
+saved in `config.json` as `LastSeenVersion` (a config without it is a first run). **Help > What's new** (or the palette's
+*What's new*) reopens the notes of the running version, or says "No release notes for this build". Long lists stop at 40
+entries and link to the GitHub releases page for the rest.
+
 Limits: the release zip is a plain self-contained `win-x64` publish made by CI (not by `publish.ps1`, and unsigned); only the
 latest release GitHub reports is considered; the only integrity check is the SHA-256 GitHub gives for the asset; there is no
 "check now" action. A build stamped `1.0.0` (the SDK default) is treated as "unknown": it never self-updates, and a `v1.0.0`

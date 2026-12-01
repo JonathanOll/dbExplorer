@@ -8,4 +8,7 @@ public interface IUpgradeDialogs
 
     /// <summary>Shows the Upgrade dialog and returns when it is closed.</summary>
     Task ShowUpgradeAsync(UpgradeViewModel viewModel);
+
+    /// <summary>Shows the What's new window and returns when it is closed.</summary>
+    Task ShowWhatsNewAsync(WhatsNewViewModel viewModel);
 }

@@ -386,6 +386,8 @@ internal static partial class Scenes
         ("group-run-differences", GroupRunDifferences),
         ("script-library", ScriptLibraryScene),
         ("save-script-dialog", SaveScriptDialogScene),
+        ("whats-new", WhatsNewScene),
+        ("whats-new-cap", d => WhatsNewScene(d, capped: true)),
         ("history", HistoryScene),
         ("search", SearchScripts),
         ("search-data", SearchData),
@@ -952,6 +954,42 @@ internal static partial class Scenes
         var dialog = new SaveScriptDialog(vm);
         dialog.Show(d.Window);
         await Settle();
+        return dialog;
+    }
+
+    // The What's new window after an update that skipped a few versions: the three groups with scope chips.
+    private static Task<Window?> WhatsNewScene(Demo d) => WhatsNewScene(d, capped: false);
+
+    // Same window with more than the cap: scrolled down to the "N older changes" link under the groups.
+    private static async Task<Window?> WhatsNewScene(Demo d, bool capped)
+    {
+        await Open(d);
+        DbExplorer.Core.Updates.ChangelogEntry E(string kind, string? scope, string text) => new(kind, scope, text);
+        var latest = new DbExplorer.Core.Updates.ChangelogRelease("1.0.52", "2026-12-01",
+        [
+            E("feat", "editor", "Ctrl+click on a view opens its data, F12 keeps its definition"),
+            E("feat", "grid", "A double click on a column border fits the column to its content"),
+            E("feat", "claude", "A tab opened by Claude Code comes to the front, with the window"),
+            E("feat", "shortcuts", "Keyboard shortcuts can be rebound in Settings"),
+            E("fix", "grid", "Column borders are easier to grab"),
+            E("fix", "plan", "The estimated plan of a script with several statements shows every statement"),
+            E("fix", "tree", "Renaming a folder keeps the connections it holds in their order"),
+            E("perf", "tree", "Large schemas open faster in the navigator"),
+            E("perf", "grid", "Scrolling a result with many wide columns is smoother"),
+        ]);
+        var releases = new List<DbExplorer.Core.Updates.ChangelogRelease> { latest };
+        if (capped)
+            releases.Add(new("1.0.51", "2026-11-28",
+                Enumerable.Range(1, 40).Select(i => E("feat", "misc", $"Older change number {i} that is still in the list")).ToList()));
+        var vm = new WhatsNewViewModel(releases, "JonathanOll/dbExplorer", from: "1.0.44");
+        var dialog = new WhatsNewDialog { DataContext = vm };
+        dialog.Show(d.Window);
+        await Settle();
+        if (capped)
+        {
+            dialog.FindControl<ScrollViewer>("Scroller")!.ScrollToEnd();
+            await Settle();
+        }
         return dialog;
     }
 

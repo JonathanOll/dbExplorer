@@ -12,6 +12,7 @@ native ADO.NET drivers. Start-up speed and a calm, consistent UI are product fea
   is timing-sensitive: if it fails only in the full run, rerun it alone before concluding anything.
 - Look at the result of UI work: `dotnet run --project tools/UiShots -- <outDir> <scene>[,scene] [light|dark]` renders
   headless PNGs (scenes are in `tools/UiShots/Program.cs`). Open the PNG, light and dark. Final shots go to `docs/ui/after/`.
+- A user-facing sentence can go in a `Release-note:` commit trailer: it replaces the subject in the in-app What's new window.
 - Files are LF. Windows + Git Bash: write long multi-line scripts to a file instead of a heredoc with quotes.
 
 ## Orchestration: develop through sub-agents

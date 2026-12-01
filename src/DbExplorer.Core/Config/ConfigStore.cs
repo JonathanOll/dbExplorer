@@ -30,6 +30,7 @@ public class ConfigStore(string path, ISecretProtector protector)
             ShowGroups = config.ShowGroups,
             ShowScripts = config.ShowScripts,
             DbUpdatePath = config.DbUpdatePath,
+            LastSeenVersion = config.LastSeenVersion,
             RecordHistory = config.RecordHistory,
             QuickOpenHidden = config.QuickOpenHidden,
             RecentCommands = (config.RecentCommands ?? new()).Where(id => !string.IsNullOrWhiteSpace(id))

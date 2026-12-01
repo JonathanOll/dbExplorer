@@ -173,6 +173,9 @@
             <MenuItem Header="_Keyboard shortcuts" Command="{Binding ShowShortcutsCommand}" InputGesture="F1">
               <MenuItem.Icon><PathIcon Data="{StaticResource IconKeyboard}" /></MenuItem.Icon>
             </MenuItem>
+            <MenuItem Header="_What's new" Command="{Binding ShowWhatsNewCommand}">
+              <MenuItem.Icon><PathIcon Data="{StaticResource IconInfo}" /></MenuItem.Icon>
+            </MenuItem>
             <Separator />
             <MenuItem Header="Check for _updates automatically" ToggleType="CheckBox" IsChecked="{Binding Update.AutoCheckEnabled, Mode=TwoWay}" />
           </MenuItem>

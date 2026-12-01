@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DbExplorer.Core.Updates;
 using DbExplorer.Core.Upgrade;
 
 namespace DbExplorer.App.ViewModels;
@@ -14,6 +15,26 @@ public partial class MainViewModel
 
     /// <summary>Installs the dialog service of the Options and Upgrade windows.</summary>
     public void UseUpgrade(IUpgradeDialogs dialogs) => _upgradeDialogs = dialogs;
+
+    private WhatsNewCoordinator? _whatsNew;
+
+    /// <summary>Installs the What's new window (Help menu and palette); without it the entries are unavailable.</summary>
+    public void UseWhatsNew(WhatsNewCoordinator whatsNew) => _whatsNew = whatsNew;
+
+    /// <summary>Help > What's new: the running version's notes, or a status message when this build has none.</summary>
+    [RelayCommand]
+    private async Task ShowWhatsNewAsync()
+    {
+        try
+        {
+            if (_whatsNew is not { } whatsNew) return;
+            if (!await whatsNew.ShowCurrentAsync()) Status.Info("No release notes for this build");
+        }
+        catch (Exception ex)
+        {
+            Status.Error($"Could not open the release notes: {ErrorText.Describe(ex)}");
+        }
+    }
 
     /// <summary>
     /// True once the configured dbupdate folder was validated. Starts false and stays false until

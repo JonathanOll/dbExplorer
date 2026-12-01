@@ -1,0 +1,52 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DbExplorer.App.ViewModels"
+        xmlns:views="using:DbExplorer.App.Views"
+        x:Class="DbExplorer.App.Views.WhatsNewDialog"
+        x:DataType="vm:WhatsNewViewModel"
+        Title="What's new"
+        Width="560" SizeToContent="Height" MinWidth="440" MinHeight="260" MaxHeight="680"
+        WindowStartupLocation="CenterOwner">
+
+  <DockPanel>
+    <views:DialogFooter DockPanel.Dock="Bottom">
+      <Button x:Name="CloseButton" Content="Close" Classes="accent" IsDefault="True" IsCancel="True" MinWidth="88" HorizontalAlignment="Right"
+              HorizontalContentAlignment="Center" Click="OnCloseClick" ToolTip.Tip="Close (Esc)" />
+    </views:DialogFooter>
+
+    <views:DialogHeader DockPanel.Dock="Top" Icon="{StaticResource IconInfo}" Title="{Binding Header}" Subtitle="{Binding Subtitle}" />
+
+    <ScrollViewer x:Name="Scroller" Background="{DynamicResource DbxContentBg}" HorizontalScrollBarVisibility="Disabled"
+                  AutomationProperties.Name="Changes">
+      <StackPanel Margin="24,6,24,18">
+        <ItemsControl ItemsSource="{Binding Groups}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:WhatsNewGroup">
+              <StackPanel>
+                <TextBlock Classes="section" Text="{Binding Title}" Margin="0,14,0,6" />
+                <ItemsControl ItemsSource="{Binding Items}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:WhatsNewItem">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,0,7">
+                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                        <!-- Muted scope chip: neutral badge with dim text, so it never competes with the sentence -->
+                        <Border Grid.Column="1" Classes="badge" VerticalAlignment="Top" IsVisible="{Binding HasScope}">
+                          <TextBlock Classes="dim" Text="{Binding Scope}" />
+                        </Border>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Button Classes="ghost link" Margin="-8,12,0,0" Padding="8,2" MinHeight="26" HorizontalAlignment="Left"
+                IsVisible="{Binding ShowOlderLink}" Content="{Binding OlderText}" Click="OnOlderClick"
+                ToolTip.Tip="Open the release list on GitHub" AutomationProperties.Name="Older changes on GitHub" />
+        <TextBlock Classes="dim" Margin="0,12,0,0" Text="{Binding OlderText}" IsVisible="{Binding ShowOlderPlain}" />
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

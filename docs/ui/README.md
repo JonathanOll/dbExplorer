@@ -277,6 +277,7 @@ current-cell frame: 2 px accent, inside the cell).
   segmented chips or a combo box, number = spin box that clamps) built with `Make.Toggle` / `Make.Choice` / `Make.Number`, which
   read and write through `SettingsService`. A generic page needs no XAML; a page with its own layout adds a `DataTemplate` before the
   generic one in `SettingsDialog.axaml`. The persisted values are sections of `AppSettings` (Core). Do not add an empty page.
+- **What's new window** (`WhatsNewDialog`, opened through `IUpgradeDialogs.ShowWhatsNewAsync`, after an update and from Help > What's new): header band with the version, a scrollable list under the group titles New / Fixed / Faster (empty groups hidden), each entry a sentence with its scope as a muted `Border.badge` on the right, an "N older changes" ghost link line after 40 entries, one accent "Close" button (`Enter` / `Esc`, has the focus; arrows, `PageUp` / `PageDown`, `Home` / `End` scroll). Scenes: `whats-new`, `whats-new-cap`.
 - **Dialogs**: shared `DialogHeader` / `DialogFooter` (`DialogParts.cs`): icon tile, title, subtitle; footer with verb buttons
   ("Add connection", "Create group", "Save"). Inline field errors (`TextBox.error` + `TextBlock.fielderror`). Destructive
   confirmations use `ConfirmRequest` with `DialogTone.Danger`: a red verb button, a red icon, Cancel is the default and focused.

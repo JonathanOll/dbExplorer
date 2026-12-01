@@ -191,6 +191,27 @@ public class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void SaveThenLoad_RoundTripsLastSeenVersion()
+    {
+        var store = new ConfigStore(ConfigPath, new ReversingProtector());
+        var config = new AppConfig(new(), new(), new()) { LastSeenVersion = "1.0.48" };
+
+        store.Save(config);
+
+        Assert.Equal("1.0.48", store.Load().LastSeenVersion);
+    }
+
+    [Fact]
+    public void Load_OldConfigWithoutLastSeenVersion_HasNull()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(ConfigPath, """{ "Folders": [], "Connections": [], "VirtualKeys": {} }""");
+        var store = new ConfigStore(ConfigPath, new ReversingProtector());
+
+        Assert.Null(store.Load().LastSeenVersion);
+    }
+
+    [Fact]
     [SupportedOSPlatform("windows")]
     public void DpapiProtector_RoundTrips()
     {

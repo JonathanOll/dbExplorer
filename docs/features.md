@@ -262,5 +262,6 @@ opened as an empty dirty tab: its copy stays on disk, or it opens empty and unli
 
 - **Linked database groups**: link databases that share one schema (dev, preprod, customer copies) into a named group, switch a tab between them with one key press, run the same read-only query on all of them at once and see where the results differ, or compare their schemas. Details, shortcuts and limits: [Linked database groups](groups.md).
 - **Database upgrade**: play the dbupdate scripts of one sprint of the repository on the current database or on a whole group, with a preview, warnings (index creation, long-running statements) and a confirmation. Gear menu: **Settings...** and **Upgrade database...**. Details: [Database upgrade](database-upgrade.md).
+- **What's new**: after an update a window lists the changes since the version you last ran, once; **Help > What's new** reopens the current version's notes. Details: [Install and update](install.md#whats-new-after-an-update).
 - **Safety**: nothing is written without an explicit save; passwords are stored encrypted with Windows DPAPI (current user); SQL Server connections expose `encrypt` and `trustServerCertificate`.
 - Light/dark theme follows Windows (or the choice made in [Settings](settings.md)).

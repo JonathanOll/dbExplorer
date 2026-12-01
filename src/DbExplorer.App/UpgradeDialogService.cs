@@ -12,4 +12,7 @@ public sealed class UpgradeDialogService(Window owner) : IUpgradeDialogs
 
     public Task ShowUpgradeAsync(UpgradeViewModel viewModel) =>
         new UpgradeDialog { DataContext = viewModel }.ShowDialog(owner);
+
+    public Task ShowWhatsNewAsync(WhatsNewViewModel viewModel) =>
+        new WhatsNewDialog { DataContext = viewModel }.ShowDialog(owner);
 }

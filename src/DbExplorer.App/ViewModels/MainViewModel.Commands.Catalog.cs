@@ -526,6 +526,8 @@ public partial class MainViewModel
             keywords: "ai assistant mcp terminal anthropic");
         yield return Entry("app.shortcuts", category, "Keyboard shortcuts", "IconKeyboard", Do(ShowShortcuts), shortcut: "F1",
             keywords: "help keys");
+        yield return Entry("help.whats-new", category, "What's new", "IconInfo", () => ShowWhatsNewCommand.ExecuteAsync(null),
+            _whatsNew is null ? "Not available here" : null, keywords: "release notes changelog version help");
         yield return Entry("app.auto-update", category, "Check for updates automatically", "IconRefresh",
             Do(() => Update.AutoCheckEnabled = !Update.AutoCheckEnabled), keywords: "toggle version",
             detail: OnOff(Update.AutoCheckEnabled));

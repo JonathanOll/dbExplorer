@@ -87,6 +87,9 @@ public class App : Application
             var launchArgs = desktop.Args ?? [];
             Updates.UpdateStartup.Wire(window, main, launchArgs, startup.Config.AutoUpdateCheck,
                 AppPaths.UpdateCheckDisabled(launchArgs) || !startup.PersistenceEnabled, enabled => tree.SetAutoUpdateCheck(enabled));
+            // The What's new window opens after the first paint, once per update (see WhatsNewStartup); a dev build or a first run shows nothing.
+            Updates.WhatsNewStartup.Wire(window, main, startup.Config.LastSeenVersion, startup.PersistenceEnabled,
+                version => tree.SetLastSeenVersion(version));
             window.RestorePlacement(paths.WindowStateFile);
             window.DataContext = main;
             StartupTrace.Mark("data-context");
