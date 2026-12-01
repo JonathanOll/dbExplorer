@@ -3,8 +3,11 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using DbExplorer.App.Settings;
 using DbExplorer.App.ViewModels;
 using DbExplorer.App.Views;
+using DbExplorer.Core.Model;
+using DbExplorer.Core.Shortcuts;
 
 namespace DbExplorer.App.Tests;
 
@@ -321,5 +324,110 @@ public class ShortcutTests : ShellTestBase
         MainShortcuts.Handle(main, Key.T, KeyModifiers.Control, Commit);
         Assert.Equal(5, commits);
         Assert.NotNull(other);
+    }
+
+    // ---- rebound gestures ----
+
+    // A service over a throw-away settings object: no global state, so these tests do not depend on SettingsService.Instance.
+    private static KeyBindingService NewBindings() => new(new SettingsService(new AppSettings()));
+
+    private static void Rebind(KeyBindingService bindings, string id, string from, string to)
+    {
+        bindings.Remove(id, Gesture.Parse(from));
+        bindings.Add(id, Gesture.Parse(to));
+    }
+
+    [Fact]
+    public async Task MainShortcuts_Rebound_RunsTheCommandOnTheNewGesture_AndNotTheOld()
+    {
+        var main = NewMain();
+        await AddTable(main, "orders");
+        var bindings = NewBindings();
+        Rebind(bindings, "tab.close", "Ctrl+W", "Ctrl+F4");
+
+        Assert.False(MainShortcuts.Handle(bindings, main, Key.W, KeyModifiers.Control));
+        Assert.Single(main.Tabs);
+        Assert.True(MainShortcuts.Handle(bindings, main, Key.F4, KeyModifiers.Control));
+        Assert.Empty(main.Tabs);
+    }
+
+    [Fact]
+    public void MainShortcuts_Unassigned_ReturnsFalse()
+    {
+        var main = NewMain();
+        var bindings = NewBindings();
+        bindings.Remove("file.new-script", Gesture.Parse("Ctrl+N"));
+
+        Assert.False(MainShortcuts.Handle(bindings, main, Key.N, KeyModifiers.Control));
+        Assert.Empty(main.Tabs);
+    }
+
+    [Fact]
+    public async Task MainShortcuts_TwoGesturesOnOneCommand_BothWork()
+    {
+        var main = NewMain();
+        var a = await AddTable(main, "orders");
+        var b = await AddTable(main, "customers");
+        main.ActiveTab = a;
+        var bindings = NewBindings();
+        bindings.Add("tab.next", Gesture.Parse("Ctrl+F6"));
+
+        Assert.True(MainShortcuts.Handle(bindings, main, Key.Tab, KeyModifiers.Control));
+        Assert.Same(b, main.ActiveTab);
+        Assert.True(MainShortcuts.Handle(bindings, main, Key.F6, KeyModifiers.Control));
+        Assert.Same(a, main.ActiveTab);
+    }
+
+    [Fact]
+    public async Task MainShortcuts_KeepsItsGuards_WhenRebound()
+    {
+        var main = NewMain();
+        var table = await AddTable(main, "orders");
+        var bindings = NewBindings();
+        Rebind(bindings, "tab.close", "Ctrl+W", "Ctrl+F4");
+        Rebind(bindings, "table.reload", "F5", "Ctrl+R");
+
+        // the quick-open overlay is up: the rebound chords do nothing, as the defaults did not
+        main.JumpToColumnCommand.Execute(null);
+        Assert.NotNull(main.QuickOpen);
+        Assert.False(MainShortcuts.Handle(bindings, main, Key.F4, KeyModifiers.Control));
+        Assert.False(MainShortcuts.Handle(bindings, main, Key.R, KeyModifiers.Control));
+        Assert.Same(table, Assert.Single(main.Tabs));
+
+        // without the overlay the same chords run
+        main.QuickOpen = null;
+        Assert.True(MainShortcuts.Handle(bindings, main, Key.R, KeyModifiers.Control));
+        Assert.True(MainShortcuts.Handle(bindings, main, Key.F4, KeyModifiers.Control));
+        Assert.Empty(main.Tabs);
+
+        // a script tab: table.reload is the table tab's, the key is left to the editor
+        AddScript(main, "SELECT 1", persisted: false);
+        Assert.False(MainShortcuts.Handle(bindings, main, Key.R, KeyModifiers.Control));
+    }
+
+    [Fact]
+    public async Task MainShortcuts_ReboundReload_RunsInATableTab()
+    {
+        var main = NewMain();
+        await AddTable(main, "customers");
+        var bindings = NewBindings();
+        Rebind(bindings, "table.reload", "F5", "Ctrl+R");
+        T.Log.Clear();
+
+        Assert.False(MainShortcuts.Handle(bindings, main, Key.F5, KeyModifiers.None));
+        Assert.True(MainShortcuts.Handle(bindings, main, Key.R, KeyModifiers.Control));
+    }
+
+    [Fact]
+    public void MainShortcuts_ReboundJumpToColumn_StillLeavesAScriptTabToTheEditor()
+    {
+        var main = NewMain();
+        var bindings = NewBindings();
+        Rebind(bindings, "table.jump-column", "Ctrl+L", "Ctrl+J");
+
+        Assert.False(MainShortcuts.Handle(bindings, main, Key.L, KeyModifiers.Control));
+        Assert.True(MainShortcuts.Handle(bindings, main, Key.J, KeyModifiers.Control));   // no table tab: sets the status message, as Ctrl+L did
+        AddScript(main, "SELECT 1", persisted: false);
+        Assert.False(MainShortcuts.Handle(bindings, main, Key.J, KeyModifiers.Control));
     }
 }

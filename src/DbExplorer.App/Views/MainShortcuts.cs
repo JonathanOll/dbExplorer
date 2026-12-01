@@ -1,91 +1,107 @@
 using Avalonia.Input;
+using DbExplorer.App.Settings;
 using DbExplorer.App.ViewModels;
+using DbExplorer.Core.Shortcuts;
 
 namespace DbExplorer.App.Views;
 
 /// <summary>
-/// The window-level keyboard shortcuts, as a pure key-to-command mapping so it can be tested without a window. Modifiers
-/// are compared for equality, so Ctrl+Shift+T does not also fire Ctrl+T (and Ctrl+Alt+PageDown is not Ctrl+PageDown). Every
-/// shortcut is a Ctrl chord or F5, so typing in a text box or the editor is never affected.
+/// The window-level keyboard shortcuts, as a pure key-to-command mapping so it can be tested without a window. A key press is
+/// resolved to a command id by the <see cref="KeyBindingService"/> (the defaults with the user's overrides), then run by the
+/// switch below, which keeps the guard of each command. Modifiers are compared for equality, so Ctrl+Shift+T does not also fire
+/// Ctrl+T. The gestures a user may bind are checked when they are assigned (the validator), not here: whatever resolves runs.
 /// </summary>
 public static class MainShortcuts
 {
     /// <summary>
     /// Runs the command bound to the key and returns true (the key is then handled), or returns false when the key has no
-    /// meaning here. F5 only belongs to the window in a table tab (refresh): in a script tab it is the editor's "run
-    /// script" and must reach it. Ctrl+W, Ctrl+Tab and F5 do nothing while the quick-open overlay is showing.
+    /// meaning here, or the command's guard says no (the key then reaches the focused control). Table-tab commands belong to
+    /// the window only outside a script tab: there the key is the editor's (F5 is "run script", Ctrl+L "estimated plan"). The
+    /// commands that leave or close the tab do nothing while the quick-open overlay is showing.
     /// </summary>
     /// <param name="commitOpenEdit">Ends a cell edit in progress (so its text is staged, and prompted about, before the
-    /// chord leaves the tab); false when the text was refused. Called only for the chords that leave the tab or reload it
-    /// (Ctrl+W, Ctrl+Tab, F5); a refused commit swallows the chord and does nothing.</param>
-    public static bool Handle(MainViewModel main, Key key, KeyModifiers modifiers, Func<bool>? commitOpenEdit = null)
+    /// command leaves the tab); false when the text was refused. Called only for the commands that leave the tab or reload it
+    /// (close, next / previous tab or database, reload) and the command palette; a refused commit swallows the key and does nothing.</param>
+    public static bool Handle(MainViewModel main, Key key, KeyModifiers modifiers, Func<bool>? commitOpenEdit = null) =>
+        Handle(KeyBindingService.Current, main, key, modifiers, commitOpenEdit);
+
+    /// <summary>The same over the given bindings (tests pass their own, so they need no global settings).</summary>
+    public static bool Handle(KeyBindingService bindings, MainViewModel main, Key key, KeyModifiers modifiers, Func<bool>? commitOpenEdit = null)
     {
+        // Fixed, never rebound: Escape closes the shortcuts card while it is shown.
+        if (key == Key.Escape && modifiers == KeyModifiers.None && main.IsShortcutsVisible)
+        {
+            main.HideShortcutsCommand.Execute(null);
+            return true;
+        }
+
+        var id = bindings.Resolve(ShortcutScope.Global, key, modifiers);
+        if (id is null && main.ActiveTab is not ScriptTabViewModel) id = bindings.Resolve(ShortcutScope.TableTab, key, modifiers);
+        if (id is null) return false;
+
         var overlay = main.QuickOpen is not null || main.SearchOverlay is not null || main.CommandPalette is not null;
         bool Ready() => commitOpenEdit?.Invoke() ?? true;
-        switch (key, modifiers)
+        switch (id)
         {
             // The command palette (also closes it). A cell edit is staged first: the command may leave or reload the tab.
-            case (Key.K, KeyModifiers.Control | KeyModifiers.Shift):
+            case "app.command-palette":
                 if (main.CommandPalette is not null || Ready()) main.ToggleCommandPaletteCommand.Execute(null);
                 return true;
-            case (Key.B, KeyModifiers.Control):
+            case "view.navigator":
                 main.ToggleNavigatorCommand.Execute(null);
                 return true;
-            case (Key.F1, KeyModifiers.None):
+            case "app.shortcuts":
                 main.ShowShortcutsCommand.Execute(null);
                 return true;
-            case (Key.Escape, KeyModifiers.None) when main.IsShortcutsVisible:
-                main.HideShortcutsCommand.Execute(null);
-                return true;
-            case (Key.OemComma, KeyModifiers.Control):
+            case "app.settings":
                 main.OpenOptionsCommand.Execute(null);
                 return true;
-            case (Key.T, KeyModifiers.Control):
+            case "go.table":
                 main.ShowTablePickerCommand.Execute(null);
                 return true;
-            case (Key.T, KeyModifiers.Control | KeyModifiers.Shift):
+            case "tab.reopen":
                 main.ReopenClosedTabCommand.Execute(null);
                 return true;
-            case (Key.P, KeyModifiers.Control | KeyModifiers.Shift):
+            case "go.table-anywhere":
                 main.ShowAllTablesPickerCommand.Execute(null);
                 return true;
-            case (Key.H, KeyModifiers.Control | KeyModifiers.Shift):
+            case "go.history":
                 main.OpenHistoryCommand.Execute(null);
                 return true;
-            // Ctrl+Shift+F is the SQL formatter; Ctrl+Alt+F opens the search of scripts and data (also while the overlay is open: it refocuses).
-            case (Key.F, KeyModifiers.Control | KeyModifiers.Alt):
+            // Also while the overlay is open: it refocuses.
+            case "go.search":
                 main.ShowSearchCommand.Execute(null);
                 return true;
-            case (Key.N, KeyModifiers.Control):
+            case "file.new-script":
                 main.NewScriptTabCommand.Execute(null);
                 return true;
-            case (Key.O, KeyModifiers.Control):
+            case "file.open-script":
                 main.OpenScriptFileCommand.Execute(null);
                 return true;
-            // In a script tab Ctrl+L is "estimated plan": it belongs to the editor, which sees the key first.
-            case (Key.L, KeyModifiers.Control) when main.ActiveTab is not ScriptTabViewModel:
+            // In a script tab the jump key belongs to the editor (Ctrl+L is "estimated plan"), which sees the key first.
+            case "table.jump-column" when main.ActiveTab is not ScriptTabViewModel:
                 main.JumpToColumnCommand.Execute(null);
                 return true;
-            case (Key.W, KeyModifiers.Control) when !overlay && main.ActiveTab is not null:
+            case "tab.close" when !overlay && main.ActiveTab is not null:
                 if (Ready()) main.CloseActiveTabCommand.Execute(null);
                 return true;
-            case (Key.Tab, KeyModifiers.Control) when !overlay && main.Tabs.Count > 0:
+            case "tab.next" when !overlay && main.Tabs.Count > 0:
                 if (Ready()) main.NextTabCommand.Execute(null);
                 return true;
-            case (Key.Tab, KeyModifiers.Control | KeyModifiers.Shift) when !overlay && main.Tabs.Count > 0:
+            case "tab.previous" when !overlay && main.Tabs.Count > 0:
                 if (Ready()) main.PreviousTabCommand.Execute(null);
                 return true;
-            // Next / previous database of the tab's group. Ctrl+Alt+PageDown/PageUp: PageDown is no character key (so AltGr
-            // typing is unaffected), and the plain / Ctrl / Shift variants stay with the grid and the editor.
-            case (Key.PageDown, KeyModifiers.Control | KeyModifiers.Alt) when !overlay && main.ActiveTab is not null:
+            // Next / previous database of the tab's group.
+            case "tab.next-database" when !overlay && main.ActiveTab is not null:
                 if (Ready()) main.NextGroupMemberCommand.Execute(null);
                 return true;
-            case (Key.PageUp, KeyModifiers.Control | KeyModifiers.Alt) when !overlay && main.ActiveTab is not null:
+            case "tab.previous-database" when !overlay && main.ActiveTab is not null:
                 if (Ready()) main.PreviousGroupMemberCommand.Execute(null);
                 return true;
-            case (Key.F5, KeyModifiers.None) when !overlay && main.ActiveTab is TableTabViewModel:
+            case "table.reload" when !overlay && main.ActiveTab is TableTabViewModel:
                 if (Ready()) main.RefreshActiveTableCommand.Execute(null);
                 return true;
+            // Everything else that resolves is a fixed key handled elsewhere (menus, the editor, a control).
             default:
                 return false;
         }
