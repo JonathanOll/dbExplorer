@@ -401,6 +401,5 @@ public class ScriptUxTests : IDisposable
         Assert.Contains("Ctrl+Enter", keys);
         Assert.Contains("F5", keys);
         Assert.Contains("Esc", keys);
-        Assert.Contains("Ctrl+F", keys);
     }
 }

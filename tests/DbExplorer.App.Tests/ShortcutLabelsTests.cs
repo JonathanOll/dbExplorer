@@ -60,14 +60,15 @@ public class ShortcutLabelsTests : ShellTestBase, IDisposable
         var docs = DocsText();
         var problems = new List<string>();
 
-        // Ctrl+1 to 9 is one row (see ResultTabs_AreOneRowWhileTheyKeepTheirDefaults).
+        // Ctrl+1 to 9 is one row (see ResultTabs_AreOneRowWhileTheyKeepTheirDefaults); a fixed key that only reserves itself
+        // (Ctrl+Z, the menu mnemonics) is not on the card (see TheCard_UnderDefaults_HasNoEditingKeys), but docs/shortcuts.md has it.
         foreach (var command in ShortcutCatalogue.All.Where(c => c.Display is null && c.Defaults.Count > 0
                      && !c.Id.StartsWith("script.result-tab-", StringComparison.Ordinal)))
         {
             var description = command.Description ?? command.Title;
             var keys = command.Defaults.Select(GestureKeys.UsText).ToList();
-            if (!HasRow(card, description, keys)) problems.Add($"{command.Id}: no F1 row '{description}' with {string.Join(", ", keys)}");
-            if (command.Scope == ShortcutScope.ScriptEditor && !HasRow(flyout, description, keys))
+            if (command.InCard && !HasRow(card, description, keys)) problems.Add($"{command.Id}: no F1 row '{description}' with {string.Join(", ", keys)}");
+            if (command.InCard && command.Scope == ShortcutScope.ScriptEditor && !HasRow(flyout, description, keys))
                 problems.Add($"{command.Id}: no flyout row '{description}' with {string.Join(", ", keys)}");
             if (!docs.Contains($"`{keys[0]}`", StringComparison.Ordinal)) problems.Add($"{command.Id}: docs/shortcuts.md has no `{keys[0]}`");
         }
@@ -82,7 +83,7 @@ public class ShortcutLabelsTests : ShellTestBase, IDisposable
         var card = ShortcutCatalog.SectionsFor(bindings).SelectMany(s => s.Items).ToList();
         var flyout = Flyout(bindings);
 
-        foreach (var command in ShortcutCatalogue.All.Where(c => c.Display is not null))
+        foreach (var command in ShortcutCatalogue.All.Where(c => c.Display is not null && c.InCard))
         {
             Assert.Contains(card, r => r.Keys == command.Display && r.Text == command.Description);
             if (command.Scope == ShortcutScope.ScriptEditor) Assert.Contains(flyout, r => r.Keys == command.Display && r.Text == command.Description);
@@ -99,8 +100,54 @@ public class ShortcutLabelsTests : ShellTestBase, IDisposable
 
         Assert.Equal(
             ["Navigate", "Tabs", "Table", "Script", "Claude panel", "Execution plan", "ER diagram", "Result and data grids",
-             "Result comparison", "Linked databases", "Search box", "Command palette", "Help", "Menus"],
+             "Result comparison", "Linked databases", "Search box", "Command palette", "Help"],
             titles);
+    }
+
+    [Fact]
+    public void TheCard_UnderDefaults_HasNoEditingKeys_AndKeepsTodaysOrder()
+    {
+        var bindings = NewService();
+        var sections = ShortcutCatalog.SectionsFor(bindings);
+        var card = sections.SelectMany(s => s.Items).ToList();
+        var flyout = Flyout(bindings);
+
+        // Keys every editor or menu bar has are reserved, not listed.
+        foreach (var keys in new[] { "Ctrl+Z", "Ctrl+X", "Ctrl+V", "Ctrl+A", "Ctrl+Insert", "Ctrl+Backspace", "Ctrl+Home", "Ctrl+K", "Alt+F4", "Alt+F", "Alt+Right", "Alt+Enter", "Insert" })
+        {
+            Assert.DoesNotContain(card, r => r.Keys == keys);
+            Assert.DoesNotContain(flyout, r => r.Keys == keys);
+        }
+        Assert.DoesNotContain(card, r => r.Text.StartsWith("First key of the two-key chords", StringComparison.Ordinal));
+        Assert.DoesNotContain(sections, s => s.Title == "Menus");
+        Assert.Contains(card, r => r.Keys == "Tab / Shift+Tab" && r.Text == "Indent or outdent the selected lines");
+
+        // The first rows of a section read as before.
+        string First(string title) => sections.Single(s => s.Title == title).Items[0].Keys;
+        Assert.Equal("Ctrl+Shift+K", First("Navigate"));
+        Assert.Equal("Ctrl+N", First("Tabs"));
+        Assert.Equal("F5", First("Table"));
+        Assert.Equal("Ctrl+Enter", First("Script"));
+        Assert.Equal("Mouse wheel", First("Execution plan"));
+        Assert.Equal("Mouse wheel", First("ER diagram"));
+        Assert.Equal("Drag / Alt+click / Shift+arrows", First("Result and data grids"));
+        Assert.Equal("Ctrl+,", First("Help"));
+        Assert.Equal(["F5", "Ctrl+L", "F2"], sections.Single(s => s.Title == "Table").Items.Take(3).Select(i => i.Keys.Split(" / ")[0]));
+    }
+
+    [Fact]
+    public void StopTheRun_ShowsOneBreakKey_AndStillMentionsEsc()
+    {
+        var bindings = NewService();
+
+        var card = ShortcutCatalog.SectionsFor(bindings).SelectMany(s => s.Items).Single(r => r.Text.StartsWith("Stop the run", StringComparison.Ordinal) && r.Keys != "Esc");
+        var flyout = Flyout(bindings).Single(r => r.Text.StartsWith("Stop the run", StringComparison.Ordinal) && r.Keys != "Esc");
+
+        Assert.Equal("Ctrl+Break", card.Keys);   // Ctrl+Pause and Ctrl+Cancel are the same key cap
+        Assert.Equal("Ctrl+Break", flyout.Keys);
+        Assert.Contains("Esc", card.Text, StringComparison.Ordinal);
+        Assert.Contains("Esc", flyout.Text, StringComparison.Ordinal);
+        Assert.Equal("Ctrl+Break", Find(NewMain(), "script.stop").Shortcut);   // the first gesture; Esc is a fixed key of the editor
     }
 
     [Fact]

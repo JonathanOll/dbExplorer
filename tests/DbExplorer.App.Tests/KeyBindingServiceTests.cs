@@ -58,7 +58,7 @@ public class KeyBindingServiceTests : IDisposable
         Assert.Equal("Ctrl+Break", _service.Label("script.stop"));
         Assert.Equal("Ctrl+0", _service.Label("script.zoom-reset"));
         Assert.Equal("Ctrl+Shift+K", _service.Label("app.command-palette"));
-        Assert.Equal(["Ctrl+Break", "Ctrl+Cancel"], _service.Labels("script.stop"));
+        Assert.Equal(["Ctrl+Break", "Ctrl+Break"], _service.Labels("script.stop"));   // Ctrl+Pause and Ctrl+Cancel are one key cap
         Assert.Null(_service.Label("no.such.command"));
     }
 

@@ -87,7 +87,7 @@ public sealed class KeyLabels
         Key.Back => "Backspace",
         Key.Delete => "Delete",
         Key.Insert => "Insert",
-        Key.Pause => "Break",
+        Key.Pause or Key.Cancel => "Break",
         >= Key.D0 and <= Key.D9 => ((char)('0' + (key - Key.D0))).ToString(),
         >= Key.NumPad0 and <= Key.NumPad9 => "Num " + (key - Key.NumPad0),
         Key.Add => "Num +",

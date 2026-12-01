@@ -228,6 +228,19 @@ public partial class ShortcutCatalogueTests
     }
 
     [Fact]
+    public void OnlyFixedEntries_AreLeftOutOfTheCard()
+    {
+        var hidden = ShortcutCatalogue.All.Where(c => !c.InCard).ToList();
+
+        Assert.All(hidden, c => Assert.False(c.Rebindable, c.Id));
+        Assert.All(ShortcutCatalogue.Rebindable, c => Assert.True(c.InCard, c.Id));
+        foreach (var id in new[] { "script.undo", "script.chord-prefix", "script.find", "file.exit", "menu.file", "table.insert-row" })
+            Assert.False(ShortcutCatalogue.Find(id)!.InCard, id);
+        foreach (var id in new[] { "script.escape", "navigator.refresh", "table.set-null", "grid.copy", "script.indent-outdent", "script.chord-format" })
+            Assert.True(ShortcutCatalogue.Find(id)!.InCard, id);
+    }
+
+    [Fact]
     public void Find_IsCaseSensitive_AndNullForUnknown()
     {
         Assert.NotNull(ShortcutCatalogue.Find("go.table"));

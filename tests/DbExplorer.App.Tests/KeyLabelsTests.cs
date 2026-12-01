@@ -55,6 +55,8 @@ public class KeyLabelsTests
     [InlineData(Key.Enter, KeyModifiers.Control, "Ctrl+Enter", "Ctrl+Enter")]
     [InlineData(Key.Subtract, KeyModifiers.Control | KeyModifiers.Shift, "Ctrl+Shift+Num -", "Ctrl+Shift+Num -")]
     [InlineData(Key.A, KeyModifiers.Shift | KeyModifiers.Alt, "Shift+Alt+A", "Shift+Alt+A")]
+    [InlineData(Key.Pause, KeyModifiers.Control, "Ctrl+Break", "Ctrl+Break")]
+    [InlineData(Key.Cancel, KeyModifiers.Control, "Ctrl+Break", "Ctrl+Break")]   // Ctrl+Break reaches the app as Cancel
     public void AGesture_IsShownWithTheKeyCaps(Key key, KeyModifiers modifiers, string onUs, string onAzerty)
     {
         var us = KeyLabels.UsText(new KeyGesture(key, modifiers));

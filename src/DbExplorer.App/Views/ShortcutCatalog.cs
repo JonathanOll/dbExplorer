@@ -19,7 +19,7 @@ public static class ShortcutCatalog
     private static readonly string[] SectionOrder =
     [
         "Navigate", "Tabs", "Table", "Script", "Claude panel", "Execution plan", "ER diagram", "Result and data grids",
-        "Result comparison", "Linked databases", "Search box", "Command palette", "Help", "Menus",
+        "Result comparison", "Linked databases", "Search box", "Command palette", "Help",
     ];
 
     private static readonly string[] HighlightIds =
@@ -55,7 +55,7 @@ public static class ShortcutCatalog
         Cached(ref _sections, bindings, map =>
         {
             var bySection = new Dictionary<string, List<ShortcutItem>>(StringComparer.Ordinal);
-            foreach (var (command, item) in Rows(map, ShortcutCatalogue.All))
+            foreach (var (command, item) in Rows(map, ShortcutCatalogue.All.Where(c => c.InCard)))
             {
                 if (!bySection.TryGetValue(command.Section, out var items)) bySection[command.Section] = items = [];
                 items.Add(item);
@@ -70,7 +70,7 @@ public static class ShortcutCatalog
     internal static IReadOnlyList<ScriptShortcut> FlyoutFor(KeyBindingService bindings) =>
         Cached(ref _flyout, bindings, map =>
         {
-            var commands = ShortcutCatalogue.All.Where(c => c.Scope == ShortcutScope.ScriptEditor)
+            var commands = ShortcutCatalogue.All.Where(c => c.InCard && c.Scope == ShortcutScope.ScriptEditor)
                 .Concat(FlyoutExtraIds.Select(id => ShortcutCatalogue.Find(id)!));
             return [.. Rows(map, commands).Select(r => new ScriptShortcut(r.Item.Text, r.Item.Keys))];
         });
@@ -105,7 +105,7 @@ public static class ShortcutCatalog
         var text = command.Description ?? command.Title;
         if (command.Display is { } display) return new ShortcutItem(display, text);
         var gestures = map.GesturesOf(command.Id);
-        return gestures.Count == 0 ? null : new ShortcutItem(string.Join(" / ", gestures.Select(GestureKeys.UsText)), text);
+        return gestures.Count == 0 ? null : new ShortcutItem(string.Join(" / ", gestures.Select(GestureKeys.UsText).Distinct()), text);
     }
 
     private const string ResultTabPrefix = "script.result-tab-";

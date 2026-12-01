@@ -51,7 +51,28 @@ public static class ShortcutCatalogue
         return gestures;
     }
 
-    private static ShortcutCommand[] Build() =>
+    // Fixed entries kept off the F1 card and the script flyout: they are listed so no binding can take them (and the settings page
+    // shows them), but they are what every editor or menu bar does, not a cheat sheet. Everything the old card listed stays on it.
+    private static string[] NotInCardIds() =>
+    [
+        "file.exit", "menu.file", "menu.connections", "menu.view", "menu.script", "menu.tools", "menu.help",
+        "script.find", "script.copy", "script.cut", "script.paste", "script.undo", "script.redo", "script.select-all",
+        "script.copy-insert", "script.delete-word-left", "script.delete-word-right", "script.document-start", "script.document-end",
+        "script.indent", "script.outdent", "script.chord-prefix",
+        "table.filter-where", "table.filter-columns", "table.next-page", "table.previous-page", "table.delete-row", "table.insert-row",
+        "grid.view-value",
+    ];
+
+    private static ShortcutCommand[] Build()
+    {
+        var all = BuildAll();
+        var hidden = new HashSet<string>(NotInCardIds(), StringComparer.Ordinal);
+        var named = all.Where(c => hidden.Contains(c.Id)).ToList();
+        if (named.Count != hidden.Count || named.Any(c => c.Rebindable)) throw new InvalidOperationException("NotInCard names an unknown or a rebindable shortcut.");
+        return [.. all.Select(c => hidden.Contains(c.Id) ? c with { InCard = false } : c)];
+    }
+
+    private static ShortcutCommand[] BuildAll() =>
     [
         .. GlobalCommands(),
         .. TableTabCommands(),
@@ -74,27 +95,27 @@ public static class ShortcutCatalogue
     private static ShortcutCommand[] GlobalCommands() =>
     [
         R(ShortcutScope.Global, "Navigate", "app.command-palette", "Command palette", "Command palette: run any command", "Ctrl+Shift+K"),
-        R(ShortcutScope.Global, "Navigate", "view.navigator", "Show or hide the navigator", "Hide or show the navigator", "Ctrl+B"),
-        R(ShortcutScope.Global, "Help", "app.shortcuts", "Keyboard shortcuts", "This list", "F1"),
-        R(ShortcutScope.Global, "Help", "app.settings", "Settings", "Open the settings", "Ctrl+OemComma"),
         R(ShortcutScope.Global, "Navigate", "go.table", "Go to table", "Go to a table or object of the selected connection", "Ctrl+T"),
         R(ShortcutScope.Global, "Navigate", "go.table-anywhere", "Go to table in all connections", "Go to a table or object in any connection", "Ctrl+Shift+P"),
-        R(ShortcutScope.Global, "Tabs", "go.history", "Query history", "Query history: search, re-open or re-run past statements", "Ctrl+Shift+H"),
         R(ShortcutScope.Global, "Navigate", "go.search", "Search in scripts and data", "Search in scripts and in the data of a database", "Ctrl+Alt+F"),
-        R(ShortcutScope.Global, "Tabs", "tab.reopen", "Reopen closed tab", "Reopen the last closed tab", "Ctrl+Shift+T"),
+        R(ShortcutScope.Global, "Navigate", "view.navigator", "Show or hide the navigator", "Hide or show the navigator", "Ctrl+B"),
         R(ShortcutScope.Global, "Tabs", "file.new-script", "New SQL script", "New SQL script", "Ctrl+N"),
         R(ShortcutScope.Global, "Tabs", "file.open-script", "Open script file", "Open a script file", "Ctrl+O"),
         R(ShortcutScope.Global, "Tabs", "tab.close", "Close tab", "Close the tab", "Ctrl+W"),
         R(ShortcutScope.Global, "Tabs", "tab.next", "Next tab", "Next tab", "Ctrl+Tab"),
         R(ShortcutScope.Global, "Tabs", "tab.previous", "Previous tab", "Previous tab", "Ctrl+Shift+Tab"),
+        R(ShortcutScope.Global, "Tabs", "tab.reopen", "Reopen closed tab", "Reopen the last closed tab", "Ctrl+Shift+T"),
+        R(ShortcutScope.Global, "Tabs", "go.history", "Query history", "Query history: search, re-open or re-run past statements", "Ctrl+Shift+H"),
+        R(ShortcutScope.Global, "Help", "app.settings", "Settings", "Open the settings", "Ctrl+OemComma"),
+        R(ShortcutScope.Global, "Help", "app.shortcuts", "Keyboard shortcuts", "This list", "F1"),
         R(ShortcutScope.Global, "Linked databases", "tab.next-database", "Next database of the group", "Next database of the group", "Ctrl+Alt+PageDown"),
         R(ShortcutScope.Global, "Linked databases", "tab.previous-database", "Previous database of the group", "Previous database of the group", "Ctrl+Alt+PageUp"),
     ];
 
     private static ShortcutCommand[] TableTabCommands() =>
     [
-        R(ShortcutScope.TableTab, "Table", "table.jump-column", "Jump to column", "Jump to a column", "Ctrl+L"),
         R(ShortcutScope.TableTab, "Table", "table.reload", "Reload table", "Reload", "F5"),
+        R(ShortcutScope.TableTab, "Table", "table.jump-column", "Jump to column", "Jump to a column", "Ctrl+L"),
     ];
 
     private static ShortcutCommand[] ScriptEditorCommands()
@@ -107,19 +128,17 @@ public static class ShortcutCatalogue
             R(S, "Script", "script.run-all", "Run whole script", "Run the script", "F5"),
             R(S, "Script", "script.run-statement-group", "Run statement on the group", "Run the statement on the whole group", "Ctrl+Shift+Enter"),
             R(S, "Script", "script.run-all-group", "Run script on the group", "Run the script on the group", "Ctrl+Shift+F5"),
-            R(S, "Script", "file.save-script", "Save script", "Save the script", "Ctrl+S"),
-            R(S, "Script", "script.stop", "Stop the run", "Stop the run", "Ctrl+Pause", "Ctrl+Cancel"),
-            R(S, "Script", "script.toggle-comment", "Comment or uncomment lines", "Comment or uncomment the selected lines", "Ctrl+OemQuestion", "Ctrl+Divide"),
-            R(S, "Script", "script.switch-pane", "Switch between editor and results", "Move between the editor and the results", "F6"),
             R(S, "Script", "script.complete", "Complete", "Complete tables, columns and keywords", "Ctrl+Space"),
+            R(S, "Script", "script.go-to-definition", "Go to definition", "Go to the definition of the name: table data, view source, column, routine, alias or CTE declaration", "F12"),
             R(S, "Script", "script.estimated-plan", "Show estimated execution plan", "Show the estimated execution plan (nothing runs)", "Ctrl+L"),
             R(S, "Script", "script.actual-plan", "Include actual execution plan", "Include the actual execution plan in the runs", "Ctrl+M"),
             R(S, "Script", "script.format", "Format SQL", "Format the selection, or the whole script", "Ctrl+Shift+F"),
+            R(S, "Script", "script.toggle-comment", "Comment or uncomment lines", "Comment or uncomment the selected lines", "Ctrl+OemQuestion", "Ctrl+Divide"),
             R(S, "Script", "script.block-comment", "Block comment", "Block comment /* */ on or off", "Shift+Alt+A"),
-            R(S, "Script", "script.duplicate-down", "Duplicate lines down", "Duplicate the lines below", "Shift+Alt+Down"),
-            R(S, "Script", "script.duplicate-up", "Duplicate lines up", "Duplicate the lines above", "Shift+Alt+Up"),
             R(S, "Script", "script.move-up", "Move lines up", "Move the lines up", "Alt+Up"),
             R(S, "Script", "script.move-down", "Move lines down", "Move the lines down", "Alt+Down"),
+            R(S, "Script", "script.duplicate-down", "Duplicate lines down", "Duplicate the lines below", "Shift+Alt+Down"),
+            R(S, "Script", "script.duplicate-up", "Duplicate lines up", "Duplicate the lines above", "Shift+Alt+Up"),
             R(S, "Script", "script.delete-lines", "Delete lines", "Delete the lines", "Ctrl+D"),
             R(S, "Script", "script.next-occurrence", "Add next occurrence as a cursor", "Select the word, then add its next occurrence as one more cursor", "Ctrl+F3"),
             R(S, "Script", "script.previous-occurrence", "Drop the last cursor", "Drop the last cursor added (with one cursor: the previous occurrence)", "Ctrl+Shift+F3"),
@@ -127,12 +146,14 @@ public static class ShortcutCatalogue
             R(S, "Script", "script.cursor-above", "Add cursor above", "Add a cursor on the line above" + Cursors, "Ctrl+Alt+Up"),
             R(S, "Script", "script.cursor-below", "Add cursor below", "Add a cursor on the line below" + Cursors, "Ctrl+Alt+Down"),
             R(S, "Script", "script.cursors-at-line-ends", "Cursors at line ends", "A cursor at the end of every selected line", "Shift+Alt+I"),
-            R(S, "Script", "script.go-to-definition", "Go to definition", "Go to the definition of the name: table data, view source, column, routine, alias or CTE declaration", "F12"),
             R(S, "Script", "script.fold", "Fold block", "Fold the block at the caret (or click the chevron in the gutter)", "Ctrl+Shift+OemOpenBrackets", "Ctrl+Shift+Subtract"),
             R(S, "Script", "script.unfold", "Unfold block", "Unfold the block at the caret", "Ctrl+Shift+OemCloseBrackets", "Ctrl+Shift+Add"),
             R(S, "Script", "script.zoom-in", "Larger editor font", "Larger editor font (Ctrl+wheel and the numpad + too)", "Ctrl+OemPlus", "Ctrl+Add", "Ctrl+Shift+OemPlus"),
             R(S, "Script", "script.zoom-out", "Smaller editor font", "Smaller editor font (Ctrl+wheel and the numpad - too)", "Ctrl+OemMinus", "Ctrl+Subtract"),
             R(S, "Script", "script.zoom-reset", "Default editor font size", "Default editor font size", "Ctrl+D0", "Ctrl+NumPad0", "Ctrl+Shift+D0"),
+            R(S, "Script", "file.save-script", "Save script", "Save the script", "Ctrl+S"),
+            R(S, "Script", "script.stop", "Stop the run", "Stop the run (Esc too, while it runs)", "Ctrl+Pause", "Ctrl+Cancel"),
+            R(S, "Script", "script.switch-pane", "Switch between editor and results", "Move between the editor and the results", "F6"),
         ];
     }
 
@@ -181,6 +202,7 @@ public static class ShortcutCatalogue
             X(S, "Script", "script.document-end", "Go to the end", "Go to the end of the script", "Ctrl+End"),
             X(S, "Script", "script.indent", "Indent", "Indent the selected lines", "Tab"),
             X(S, "Script", "script.outdent", "Outdent", "Outdent the selected lines", "Shift+Tab"),
+            T(S, "Script", "script.indent-outdent", "Indent or outdent", "Tab / Shift+Tab", "Indent or outdent the selected lines"),
             X(S, "Script", "script.escape", "Escape", "Stop the run, go back to one cursor, or close the signature card of a call", "Escape"),
             // The first key of the chords below: no user gesture may take it, or the chords could not start.
             X(S, "Script", "script.chord-prefix", "Chord prefix", "First key of the two-key chords (Ctrl+K, then Ctrl+D, C, U, L, 0 or J)", "Ctrl+K"),
@@ -203,14 +225,14 @@ public static class ShortcutCatalogue
         const ShortcutScope S = ShortcutScope.TableTab;
         return
         [
+            X(S, "Table", "table.edit-cell", "Edit cell", "Edit the cell", "F2"),
+            // Ctrl+Shift+0 and the numpad 0 too, as the grid accepts them (ScriptTabKeys.DigitOf).
+            X(S, "Table", "table.set-null", "Set the cell to NULL", "Set the cell to NULL", "Ctrl+D0", "Ctrl+Shift+D0", "Ctrl+NumPad0"),
             X(S, "Table", "table.review-save", "Save", "Save, or review the changes", "Ctrl+S"),
             X(S, "Table", "table.filter-where", "Filter with a WHERE clause", "Go to the WHERE box", "Ctrl+F"),
             X(S, "Table", "table.filter-columns", "Filter by column", "Go to the first column filter", "Ctrl+Shift+F"),
             X(S, "Table", "table.next-page", "Next page", "Next page", "Alt+Right"),
             X(S, "Table", "table.previous-page", "Previous page", "Previous page", "Alt+Left"),
-            X(S, "Table", "table.edit-cell", "Edit cell", "Edit the cell", "F2"),
-            // Ctrl+Shift+0 and the numpad 0 too, as the grid accepts them (ScriptTabKeys.DigitOf).
-            X(S, "Table", "table.set-null", "Set the cell to NULL", "Set the cell to NULL", "Ctrl+D0", "Ctrl+Shift+D0", "Ctrl+NumPad0"),
             X(S, "Table", "table.delete-row", "Delete the selected rows", "Delete the selected rows", "Delete"),
             X(S, "Table", "table.insert-row", "Add a row", "Add a row and edit it", "Insert"),
         ];
@@ -223,13 +245,13 @@ public static class ShortcutCatalogue
         const string Section = "Result and data grids";
         return
         [
+            T(S, Section, "grid.select-rectangle", "Select a rectangle of cells", "Drag / Alt+click / Shift+arrows", "Select a rectangle of cells"),
+            X(S, Section, "grid.select-columns", "Select whole columns", "Select whole columns", "Ctrl+Space"),
             X(S, Section, "grid.copy", "Copy", "Copy the cell or the selection", "Ctrl+C"),
             X(S, Section, "grid.copy-headers", "Copy with column names", "Copy with the column names", "Ctrl+Shift+C"),
             X(S, Section, "grid.advanced-copy", "Advanced copy", "Advanced copy: delimiter, quotes, NULL, dates", "Ctrl+Alt+C"),
             X(S, Section, "grid.export", "Export", "Export to a file", "Ctrl+E"),
-            X(S, Section, "grid.select-columns", "Select whole columns", "Select whole columns", "Ctrl+Space"),
             X(S, Section, "grid.view-value", "View value", "View the value of the cell", "Alt+Enter"),
-            T(S, Section, "grid.select-rectangle", "Select a rectangle of cells", "Drag / Alt+click / Shift+arrows", "Select a rectangle of cells"),
         ];
     }
 
@@ -240,10 +262,10 @@ public static class ShortcutCatalogue
         return
         [
             X(S, "Navigate", "navigator.filter", "Filter the navigator", "Filter the navigator (while it has the focus)", "Ctrl+F"),
-            X(S, "Navigate", "navigator.refresh", "Refresh schema", "Refresh schema (navigator focused)", "F5"),
+            X(S, "Navigate", "navigator.open", "Open the node", "Connect, open the selected table, or the definition of a routine", "Enter"),
             X(S, "Navigate", "navigator.edit", "Edit or rename the node", "Edit or rename the selected node", "F2"),
             X(S, "Navigate", "navigator.delete", "Delete the node", "Delete the selected node", "Delete"),
-            X(S, "Navigate", "navigator.open", "Open the node", "Connect, open the selected table, or the definition of a routine", "Enter"),
+            X(S, "Navigate", "navigator.refresh", "Refresh schema", "Refresh schema (navigator focused)", "F5"),
         ];
     }
 
@@ -254,13 +276,13 @@ public static class ShortcutCatalogue
         const string Section = "ER diagram";
         return
         [
-            X(S, Section, "diagram.find", "Find a table", "Find a table (Enter: next match)", "Ctrl+F"),
-            X(S, Section, "diagram.open-table", "Open the table", "Open the data of the selected table", "Enter"),
+            T(S, Section, "diagram.wheel-zoom", "Zoom with the wheel", "Mouse wheel", "Zoom around the cursor (with or without Ctrl)"),
+            T(S, Section, "diagram.drag", "Pan the canvas", "Drag", "Pan the canvas, or move a table (Shift+wheel pans sideways)"),
             X(S, Section, "diagram.zoom-in", "Zoom in", "Zoom in (the numpad + too)", "Ctrl+OemPlus", "Ctrl+Add", "Ctrl+Shift+OemPlus"),
             X(S, Section, "diagram.zoom-out", "Zoom out", "Zoom out (the numpad - too)", "Ctrl+OemMinus", "Ctrl+Subtract"),
             X(S, Section, "diagram.zoom-fit", "Fit the diagram", "Fit the whole diagram in the window", "Ctrl+D0", "Ctrl+NumPad0", "Ctrl+Shift+D0"),
-            T(S, Section, "diagram.wheel-zoom", "Zoom with the wheel", "Mouse wheel", "Zoom around the cursor (with or without Ctrl)"),
-            T(S, Section, "diagram.drag", "Pan the canvas", "Drag", "Pan the canvas, or move a table (Shift+wheel pans sideways)"),
+            X(S, Section, "diagram.find", "Find a table", "Find a table (Enter: next match)", "Ctrl+F"),
+            X(S, Section, "diagram.open-table", "Open the table", "Open the data of the selected table", "Enter"),
         ];
     }
 
@@ -271,11 +293,11 @@ public static class ShortcutCatalogue
         const string Section = "Execution plan";
         return
         [
+            T(S, Section, "plan.wheel-zoom", "Zoom with the wheel", "Mouse wheel", "Zoom around the cursor (with or without Ctrl)"),
+            T(S, Section, "plan.drag", "Pan the plan", "Drag", "Pan the plan (Shift+wheel pans sideways)"),
             X(S, Section, "plan.zoom-in", "Zoom in", "Zoom in (the numpad + too)", "Ctrl+OemPlus", "Ctrl+Add", "Ctrl+Shift+OemPlus"),
             X(S, Section, "plan.zoom-out", "Zoom out", "Zoom out (the numpad - too)", "Ctrl+OemMinus", "Ctrl+Subtract"),
             X(S, Section, "plan.zoom-reset", "Fit the plan", "Fit the plan (or both compared plans) in the window", "Ctrl+D0", "Ctrl+NumPad0", "Ctrl+Shift+D0"),
-            T(S, Section, "plan.wheel-zoom", "Zoom with the wheel", "Mouse wheel", "Zoom around the cursor (with or without Ctrl)"),
-            T(S, Section, "plan.drag", "Pan the plan", "Drag", "Pan the plan (Shift+wheel pans sideways)"),
         ];
     }
 
