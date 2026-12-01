@@ -1,3 +1,12 @@
+using System.Text.RegularExpressions;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Data;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using DbExplorer.App.Settings;
 using DbExplorer.App.Tests.Settings;
 using DbExplorer.App.ViewModels;
@@ -312,6 +321,181 @@ public class ShortcutLabelsTests : ShellTestBase, IDisposable
         Assert.Equal("", KeyHint.Suffix(bindings, "file.new-script"));
         Assert.Equal(".", KeyHint.ThenPress(bindings, "file.new-script", " to start"));
         Assert.Equal("", KeyHint.Suffix(bindings, "no.such.command"));
+    }
+
+    // ---- the views: menus, tooltips and key caps follow the bindings while they are shown ----
+
+    private static void Settle() => Dispatcher.UIThread.RunJobs();
+
+    private static T Bound<T>(T target, AvaloniaProperty property, MarkupExtension extension) where T : AvaloniaObject
+    {
+        var value = extension.ProvideValue(null!);
+        if (value is IBinding binding) target.Bind(property, binding);
+        else target.SetValue(property, value);
+        return target;
+    }
+
+    private static string? Shown(MenuItem item) =>
+        item.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "PART_InputGestureText").Text;
+
+    private static Window ShowMenu(params MenuItem[] items)
+    {
+        var target = new Border { ContextMenu = new ContextMenu { ItemsSource = items } };
+        var window = new Window { Content = target, Width = 400, Height = 300 };
+        window.Show();
+        target.ContextMenu.Open(target);
+        Settle();
+        return window;
+    }
+
+    [AvaloniaFact]
+    public void TheDottedIndexer_BindsAndRefreshes()
+    {
+        // The question the extensions rest on: a "." inside the indexer argument, and a refresh on PropertyChanged("Item")
+        // (Avalonia ignores WPF's "Item[]").
+        var bindings = KeyBindingService.Current;
+        var text = new TextBlock();
+        text.Bind(TextBlock.TextProperty, new Binding("Texts[file.new-script]") { Source = bindings });
+        var window = new Window { Content = text };
+        window.Show();
+        Settle();
+        Assert.Equal("Ctrl+N", text.Text);
+
+        Rebind(bindings, "file.new-script", "Ctrl+Shift+N");
+        Settle();
+
+        Assert.Equal("Ctrl+Shift+N", text.Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void MenuItem_ShowsTheCurrentGesture_AndUpdatesLive()
+    {
+        var window = new MainWindow { DataContext = NewMain(), Width = 1200, Height = 700 };
+        window.Show();
+        Settle();
+        var file = window.FindControl<Menu>("MainMenu")!.Items.OfType<MenuItem>().First();
+        file.Open();
+        Settle();
+        var item = file.Items.OfType<MenuItem>().Single(i => i.Header as string == "_New SQL script");
+        Assert.Equal(KeyLabels.Show("Ctrl+N"), Shown(item));
+
+        Rebind(KeyBindingService.Current, "file.new-script", "Ctrl+Shift+N");
+        Settle();
+
+        Assert.Equal(KeyLabels.Show("Ctrl+Shift+N"), Shown(item));   // the open menu repaints, no reopen
+        file.Close();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void MenuItem_WithSeveralGestures_ShowsTheFirst()
+    {
+        var item = Bound(new MenuItem { Header = "Toggle line comment" }, MenuItem.InputGestureProperty, new ShortcutGestureExtension("script.toggle-comment"));
+        var window = ShowMenu(item);
+
+        Assert.Equal(new KeyGesture(Key.OemQuestion, KeyModifiers.Control), item.InputGesture);
+        // Not the numpad one. The text is the menu template's own: its TemplateBinding outranks the layout-aware style.
+        Assert.Equal("Ctrl+/", Shown(item));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void MenuItem_Unassigned_ShowsNoGestureText()
+    {
+        var bindings = KeyBindingService.Current;
+        Rebind(bindings, "file.new-script");
+        var item = Bound(new MenuItem { Header = "New SQL script" }, MenuItem.InputGestureProperty, new ShortcutGestureExtension("file.new-script"));
+        var window = ShowMenu(item);
+
+        Assert.Null(item.InputGesture);
+        Assert.True(string.IsNullOrEmpty(Shown(item)));
+
+        Rebind(bindings, "file.new-script", "Ctrl+N");
+        Settle();
+        Assert.Equal(new KeyGesture(Key.N, KeyModifiers.Control), item.InputGesture);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void ToolTip_Unassigned_HasNoParentheses()
+    {
+        var button = Bound(new Button(), ToolTip.TipProperty, new ShortcutTextExtension("New SQL script", "file.new-script"));
+        var window = new Window { Content = button };
+        window.Show();
+        Settle();
+        Assert.Equal("New SQL script (Ctrl+N)", ToolTip.GetTip(button));
+
+        Rebind(KeyBindingService.Current, "file.new-script");
+        Settle();
+
+        Assert.Equal("New SQL script", ToolTip.GetTip(button));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void KbdHint_Unassigned_IsHidden()
+    {
+        var text = Bound(new TextBlock(), TextBlock.TextProperty, new ShortcutKeyExtension("app.settings"));
+        var chip = Bound(new Border { Child = text }, Visual.IsVisibleProperty, new ShortcutHasExtension("app.settings"));
+        var window = new Window { Content = chip };
+        window.Show();
+        Settle();
+        Assert.True(chip.IsVisible);
+        Assert.Equal(KeyLabels.Show("Ctrl+,"), text.Text);
+
+        Rebind(KeyBindingService.Current, "app.settings");
+        Settle();
+
+        Assert.False(chip.IsVisible);
+        window.Close();
+    }
+
+    // The views that show rebindable keys. Others name only fixed keys (the Claude panel's and the SQL preview's Ctrl+Enter, zooms).
+    private static readonly string[] BoundViews = ["MainWindow.axaml", "ScriptTabView.axaml", "TableTabView.axaml", "GroupSwitcher.axaml"];
+
+    private static string ViewText(string file) => File.ReadAllText(Path.Combine(RepoRoot(), "src", "DbExplorer.App", "Views", file));
+
+    [Fact]
+    public void EveryBoundId_ExistsInTheCatalogue()
+    {
+        var ids = BoundViews
+            .SelectMany(f => Regex.Matches(ViewText(f), @"\{views:Shortcut(?:Gesture|Text|Key|Has)\s+(?:'[^']*'\s*,\s*)?([^\s,}]+)\s*\}"))
+            .Select(m => m.Groups[1].Value)
+            .ToList();
+
+        Assert.True(ids.Count >= 40, $"only {ids.Count} bound shortcuts found");
+        Assert.All(ids, id => Assert.True(ShortcutCatalogue.Find(id) is { Rebindable: true }, $"{id} is not a rebindable command"));
+    }
+
+    [Fact]
+    public void NoRebindableDefault_RemainsALiteralInTheViews()
+    {
+        var rebindable = ShortcutCatalogue.Rebindable.SelectMany(c => c.Defaults).Select(GestureKeys.UsText).ToHashSet(StringComparer.Ordinal);
+        var problems = new List<string>();
+
+        foreach (var file in BoundViews)
+        {
+            var lines = ViewText(file).Split('\n');
+            for (var i = 0; i < lines.Length; i++)
+            {
+                // F5 also refreshes the navigator's schema: a fixed key, written as a literal next to the word "Refresh".
+                var fixedRefresh = lines[i].Contains("Refresh", StringComparison.Ordinal) || (i > 0 && lines[i - 1].Contains("Refresh", StringComparison.Ordinal));
+
+                foreach (Match m in Regex.Matches(lines[i], "InputGesture=\"([^\"{]+)\""))
+                {
+                    var shown = KeyLabels.UsText(KeyGesture.Parse(m.Groups[1].Value));
+                    if (rebindable.Contains(shown) && !(fixedRefresh && shown == "F5")) problems.Add($"{file}:{i + 1}: InputGesture {m.Groups[1].Value}");
+                }
+                foreach (Match m in Regex.Matches(lines[i], "\\bText=\"([^\"{]+)\""))
+                    if (rebindable.Contains(m.Groups[1].Value) && !(fixedRefresh && m.Groups[1].Value == "F5")) problems.Add($"{file}:{i + 1}: Text {m.Groups[1].Value}");
+                foreach (Match m in Regex.Matches(lines[i], "ToolTip\\.Tip=\"[^\"{]*\\(([^\")]+)\\)\""))
+                    foreach (var key in Regex.Split(m.Groups[1].Value, " or | and "))
+                        if (rebindable.Contains(key)) problems.Add($"{file}:{i + 1}: tooltip key {key}");
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
     }
 
     // ---- the editor keys ----

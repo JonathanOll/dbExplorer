@@ -71,7 +71,7 @@ public class KeyBindingServiceTests : IDisposable
         Assert.Equal("Ctrl+B", _service.Texts["view.navigator"]);
         _service.Add("view.navigator", Gesture.Parse("Ctrl+Alt+B"));
 
-        Assert.Equal(["Item[]"], raised);
+        Assert.Equal(["Item"], raised);   // the name an Avalonia indexer binding listens to
         Assert.Equal("Ctrl+B", _service.Texts["view.navigator"]);
         Assert.Equal(["Ctrl+B", "Ctrl+Alt+B"], _service.Labels("view.navigator"));
     }

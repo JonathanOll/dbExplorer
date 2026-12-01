@@ -96,7 +96,7 @@
             <Grid ColumnDefinitions="*,Auto">
               <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Button Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconRefresh}" Command="{Binding RefreshCommand}"
-                        ToolTip.Tip="Reload this page (F5)" AutomationProperties.Name="Reload this page" />
+                        ToolTip.Tip="{views:ShortcutText 'Reload this page', table.reload}" AutomationProperties.Name="Reload this page" />
                 <ToggleButton x:Name="FilterToggle" Classes="segment" IsChecked="{Binding FiltersVisible}" Margin="4,0,0,0" MinHeight="28" MinWidth="116"
                               ToolTip.Tip="Show or hide the filter boxes and the WHERE row (Ctrl+F focuses the WHERE box)"
                               AutomationProperties.Name="Show the filters">

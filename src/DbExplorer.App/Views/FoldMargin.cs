@@ -108,8 +108,15 @@ public sealed class FoldMargin : AbstractMargin
         }
     }
 
-    private static string TipFor(FoldingSection fold) =>
-        KeyLabels.Show(fold.IsFolded ? "Unfold (Ctrl+Shift+] or Ctrl+Shift+Num +)" : "Fold (Ctrl+Shift+[ or Ctrl+Shift+Num -)");
+    private static string TipFor(FoldingSection fold) => TipFor(fold.IsFolded, Settings.KeyBindingService.Current);
+
+    // Read on each hover, so a changed binding shows at once. Every gesture is named: "[" moves between layouts, the numpad one does not.
+    internal static string TipFor(bool folded, Settings.KeyBindingService bindings)
+    {
+        var keys = bindings.Labels(folded ? "script.unfold" : "script.fold");
+        var verb = folded ? "Unfold" : "Fold";
+        return keys.Count == 0 ? verb : KeyLabels.Show($"{verb} ({string.Join(" or ", keys)})");
+    }
 
     private FoldingSection? HitTest(Point p)
     {

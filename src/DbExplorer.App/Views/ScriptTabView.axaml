@@ -24,9 +24,6 @@
       <Setter Property="Background" Value="{DynamicResource DbxAccentSoft}" />
       <Setter Property="BorderBrush" Value="{DynamicResource DbxAccent}" />
     </Style>
-    <!-- Avalonia prints the "/" key as "OemQuestion" and Enter as "Return": the menu says what the key cap says -->
-    <Style Selector="MenuItem#MenuLineComment /template/ TextBlock#PART_InputGestureText"><Setter Property="Text" Value="{views:KeyLabel Ctrl+/}" /></Style>
-    <Style Selector="MenuItem#MenuRun /template/ TextBlock#PART_InputGestureText"><Setter Property="Text" Value="Ctrl+Enter" /></Style>
     <!-- Two-key chords: an InputGesture holds one key -->
     <Style Selector="MenuItem#MenuFoldAll /template/ TextBlock#PART_InputGestureText"><Setter Property="Text" Value="Ctrl+K, Ctrl+0" /></Style>
     <Style Selector="MenuItem#MenuUnfoldAll /template/ TextBlock#PART_InputGestureText"><Setter Property="Text" Value="Ctrl+K, Ctrl+J" /></Style>
@@ -275,7 +272,9 @@
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock Text="Run the selection, or the statement at the caret" IsVisible="{Binding CanRun}" />
                 <TextBlock Text="{Binding RunDisabledReason}" IsVisible="{Binding !CanRun}" />
-                <Border Classes="kbd" IsVisible="{Binding CanRun}"><TextBlock Text="Ctrl+Enter" /></Border>
+                <Panel IsVisible="{Binding CanRun}">
+                  <Border Classes="kbd" IsVisible="{views:ShortcutHas script.run-statement}"><TextBlock Text="{views:ShortcutKey script.run-statement}" /></Border>
+                </Panel>
               </StackPanel>
             </ToolTip.Tip>
           </Button>
@@ -286,7 +285,9 @@
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock Text="Run the whole script, statement by statement" IsVisible="{Binding CanRun}" />
                 <TextBlock Text="{Binding RunDisabledReason}" IsVisible="{Binding !CanRun}" />
-                <Border Classes="kbd" IsVisible="{Binding CanRun}"><TextBlock Text="F5" /></Border>
+                <Panel IsVisible="{Binding CanRun}">
+                  <Border Classes="kbd" IsVisible="{views:ShortcutHas script.run-all}"><TextBlock Text="{views:ShortcutKey script.run-all}" /></Border>
+                </Panel>
               </StackPanel>
             </ToolTip.Tip>
           </Button>
@@ -308,8 +309,8 @@
             </StackPanel>
             <DropDownButton.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                <MenuItem Header="Run statement on group" InputGesture="Ctrl+Shift+Enter" Click="OnRunStatementOnGroupMenu" />
-                <MenuItem Header="Run script on group" InputGesture="Ctrl+Shift+F5" Click="OnRunScriptOnGroupMenu" />
+                <MenuItem Header="Run statement on group" InputGesture="{views:ShortcutGesture script.run-statement-group}" Click="OnRunStatementOnGroupMenu" />
+                <MenuItem Header="Run script on group" InputGesture="{views:ShortcutGesture script.run-all-group}" Click="OnRunScriptOnGroupMenu" />
               </MenuFlyout>
             </DropDownButton.Flyout>
           </DropDownButton>
@@ -353,7 +354,9 @@
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock Text="Show the estimated plan of the selection or the statement at the caret. Nothing is run." IsVisible="{Binding CanRun}" />
                 <TextBlock Text="{Binding RunDisabledReason}" IsVisible="{Binding !CanRun}" />
-                <Border Classes="kbd" IsVisible="{Binding CanRun}"><TextBlock Text="Ctrl+L" /></Border>
+                <Panel IsVisible="{Binding CanRun}">
+                  <Border Classes="kbd" IsVisible="{views:ShortcutHas script.estimated-plan}"><TextBlock Text="{views:ShortcutKey script.estimated-plan}" /></Border>
+                </Panel>
               </StackPanel>
             </ToolTip.Tip>
           </Button>
@@ -385,7 +388,7 @@
             <ToolTip.Tip>
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock Text="Format the selection, or the whole script" />
-                <Border Classes="kbd"><TextBlock Text="Ctrl+Shift+F" /></Border>
+                <Border Classes="kbd" IsVisible="{views:ShortcutHas script.format}"><TextBlock Text="{views:ShortcutKey script.format}" /></Border>
               </StackPanel>
             </ToolTip.Tip>
           </Button>
@@ -395,7 +398,7 @@
             <ToolTip.Tip>
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock Text="Open a script file in a new tab" />
-                <Border Classes="kbd"><TextBlock Text="Ctrl+O" /></Border>
+                <Border Classes="kbd" IsVisible="{views:ShortcutHas file.open-script}"><TextBlock Text="{views:ShortcutKey file.open-script}" /></Border>
               </StackPanel>
             </ToolTip.Tip>
           </Button>
@@ -404,7 +407,7 @@
             <ToolTip.Tip>
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock Text="Save the script to a file" />
-                <Border Classes="kbd"><TextBlock Text="Ctrl+S" /></Border>
+                <Border Classes="kbd" IsVisible="{views:ShortcutHas file.save-script}"><TextBlock Text="{views:ShortcutKey file.save-script}" /></Border>
               </StackPanel>
             </ToolTip.Tip>
           </Button>
@@ -422,7 +425,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <TextBlock Text="Stop the running script or group run" />
                   <Border Classes="kbd"><TextBlock Text="Esc" /></Border>
-                  <Border Classes="kbd"><TextBlock Text="Ctrl+Break" /></Border>
+                  <Border Classes="kbd" IsVisible="{views:ShortcutHas script.stop}"><TextBlock Text="{views:ShortcutKey script.stop}" /></Border>
                 </StackPanel>
               </ToolTip.Tip>
             </Button>
@@ -579,15 +582,15 @@
                          AutomationProperties.Name="SQL editor">
             <ae:TextEditor.ContextMenu>
               <ContextMenu x:Name="EditorMenu" Opening="OnEditorMenuOpening" Closed="OnEditorMenuClosed">
-                <MenuItem x:Name="MenuRun" Header="Run statement" InputGesture="Ctrl+Enter" Command="{Binding RunStatementCommand}"
+                <MenuItem x:Name="MenuRun" Header="Run statement" InputGesture="{views:ShortcutGesture script.run-statement}" Command="{Binding RunStatementCommand}"
                           IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding RunDisabledReason}">
                   <MenuItem.Icon><PathIcon Data="{StaticResource IconPlay}" Foreground="{DynamicResource DbxRun}" /></MenuItem.Icon>
                 </MenuItem>
-                <MenuItem Header="Run all" InputGesture="F5" Command="{Binding RunScriptCommand}"
+                <MenuItem Header="Run all" InputGesture="{views:ShortcutGesture script.run-all}" Command="{Binding RunScriptCommand}"
                           IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding RunDisabledReason}">
                   <MenuItem.Icon><PathIcon Data="{StaticResource IconPlayAll}" /></MenuItem.Icon>
                 </MenuItem>
-                <MenuItem x:Name="MenuPlan" Header="Explain plan" InputGesture="Ctrl+L" Command="{Binding ShowEstimatedPlanCommand}"
+                <MenuItem x:Name="MenuPlan" Header="Explain plan" InputGesture="{views:ShortcutGesture script.estimated-plan}" Command="{Binding ShowEstimatedPlanCommand}"
                           IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding RunDisabledReason}">
                   <MenuItem.Icon><PathIcon Data="{StaticResource IconSchema}" /></MenuItem.Icon>
                 </MenuItem>
@@ -595,14 +598,14 @@
                           ToolTip.Tip="Edit the values this tab remembers for the script's parameters">
                   <MenuItem.Icon><PathIcon Data="{StaticResource IconParameter}" /></MenuItem.Icon>
                 </MenuItem>
-                <MenuItem x:Name="MenuGoToDefinition" Header="Go to definition" InputGesture="F12" Click="OnMenuGoToDefinition"
+                <MenuItem x:Name="MenuGoToDefinition" Header="Go to definition" InputGesture="{views:ShortcutGesture script.go-to-definition}" Click="OnMenuGoToDefinition"
                           ToolTip.ShowOnDisabled="True" />
                 <Separator />
-                <MenuItem Header="Format SQL" InputGesture="Ctrl+Shift+F" Command="{Binding FormatSqlCommand}">
+                <MenuItem Header="Format SQL" InputGesture="{views:ShortcutGesture script.format}" Command="{Binding FormatSqlCommand}">
                   <MenuItem.Icon><PathIcon Data="{StaticResource IconFormat}" /></MenuItem.Icon>
                 </MenuItem>
-                <MenuItem x:Name="MenuLineComment" Header="Toggle line comment" InputGesture="Ctrl+OemQuestion" Click="OnMenuToggleComment" />
-                <MenuItem Header="Toggle block comment" InputGesture="Shift+Alt+A" Click="OnMenuBlockComment" />
+                <MenuItem x:Name="MenuLineComment" Header="Toggle line comment" InputGesture="{views:ShortcutGesture script.toggle-comment}" Click="OnMenuToggleComment" />
+                <MenuItem Header="Toggle block comment" InputGesture="{views:ShortcutGesture script.block-comment}" Click="OnMenuBlockComment" />
                 <Separator />
                 <MenuItem x:Name="MenuFoldAll" Header="Fold all" InputGesture="Ctrl+K" Click="OnMenuFoldAll"
                           ToolTip.ShowOnDisabled="True" ToolTip.Tip="Nothing to fold: no statement, block or comment spans several lines" />
@@ -619,7 +622,7 @@
                 <Separator />
                 <MenuItem x:Name="MenuSelectAll" Header="Select all" InputGesture="Ctrl+A" Click="OnMenuSelectAll"
                           ToolTip.ShowOnDisabled="True" ToolTip.Tip="The script is empty" />
-                <MenuItem x:Name="MenuSelectOccurrences" Header="Select all occurrences" InputGesture="Ctrl+Shift+L" Click="OnMenuSelectAllOccurrences"
+                <MenuItem x:Name="MenuSelectOccurrences" Header="Select all occurrences" InputGesture="{views:ShortcutGesture script.all-occurrences}" Click="OnMenuSelectAllOccurrences"
                           ToolTip.ShowOnDisabled="True" ToolTip.Tip="The script is empty" />
               </ContextMenu>
             </ae:TextEditor.ContextMenu>
@@ -637,7 +640,7 @@
           <StackPanel x:Name="EditorHint" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                       Margin="0,0,20,12" IsHitTestVisible="False"
                       IsVisible="{Binding Text, Converter={x:Static StringConverters.IsNullOrEmpty}}">
-            <Border Classes="kbd"><TextBlock Text="Ctrl+Space" /></Border>
+            <Border Classes="kbd" IsVisible="{views:ShortcutHas script.complete}"><TextBlock Text="{views:ShortcutKey script.complete}" /></Border>
             <TextBlock Classes="faint small" Text="complete tables and columns" VerticalAlignment="Center" />
             <TextBlock Classes="faint small" Text="·" Margin="4,0" VerticalAlignment="Center" />
             <Border Classes="kbd"><TextBlock Text="Right-click" /></Border>
@@ -660,14 +663,18 @@
               <TextBlock Classes="h2" Text="Run a query to see its results" />
               <TextBlock Classes="dim" Text="Select some text to run just that part." />
               <Grid ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto" HorizontalAlignment="Center" Margin="0,8,0,0">
-                <Border Grid.Row="0" Classes="kbd" HorizontalAlignment="Right" Margin="0,3,12,3"><TextBlock Text="Ctrl+Enter" /></Border>
+                <Border Grid.Row="0" Classes="kbd" HorizontalAlignment="Right" Margin="0,3,12,3" IsVisible="{views:ShortcutHas script.run-statement}"><TextBlock Text="{views:ShortcutKey script.run-statement}" /></Border>
                 <TextBlock Grid.Row="0" Grid.Column="1" Classes="dim" Text="Run the statement at the caret or the selection" VerticalAlignment="Center" TextAlignment="Left" />
-                <Border Grid.Row="1" Classes="kbd" HorizontalAlignment="Right" Margin="0,3,12,3"><TextBlock Text="F5" /></Border>
+                <Border Grid.Row="1" Classes="kbd" HorizontalAlignment="Right" Margin="0,3,12,3" IsVisible="{views:ShortcutHas script.run-all}"><TextBlock Text="{views:ShortcutKey script.run-all}" /></Border>
                 <TextBlock Grid.Row="1" Grid.Column="1" Classes="dim" Text="Run the whole script" VerticalAlignment="Center" TextAlignment="Left" />
-                <Border Grid.Row="2" Classes="kbd" HorizontalAlignment="Right" Margin="0,3,12,3" IsVisible="{Binding HasGroupSwitch}"><TextBlock Text="Ctrl+Shift+Enter" /></Border>
+                <Panel Grid.Row="2" HorizontalAlignment="Right" Margin="0,3,12,3" IsVisible="{Binding HasGroupSwitch}">
+                  <Border Classes="kbd" IsVisible="{views:ShortcutHas script.run-statement-group}"><TextBlock Text="{views:ShortcutKey script.run-statement-group}" /></Border>
+                </Panel>
                 <TextBlock Grid.Row="2" Grid.Column="1" Classes="dim" Text="Run on every database of the group (read-only)" VerticalAlignment="Center"
                            TextAlignment="Left" IsVisible="{Binding HasGroupSwitch}" />
-                <Border Grid.Row="3" Classes="kbd" HorizontalAlignment="Right" Margin="0,3,12,3" IsVisible="{Binding HasGroupSwitch}"><TextBlock Text="Ctrl+Shift+F5" /></Border>
+                <Panel Grid.Row="3" HorizontalAlignment="Right" Margin="0,3,12,3" IsVisible="{Binding HasGroupSwitch}">
+                  <Border Classes="kbd" IsVisible="{views:ShortcutHas script.run-all-group}"><TextBlock Text="{views:ShortcutKey script.run-all-group}" /></Border>
+                </Panel>
                 <TextBlock Grid.Row="3" Grid.Column="1" Classes="dim" Text="Run the whole script on the group" VerticalAlignment="Center"
                            TextAlignment="Left" IsVisible="{Binding HasGroupSwitch}" />
               </Grid>
@@ -734,8 +741,15 @@
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                       <Button Theme="{StaticResource DbxToolButton}" Classes="stop" Tag="{StaticResource IconStop}" Content="Cancel all"
-                              Command="{Binding CancelAllCommand}" IsVisible="{Binding IsRunning}"
-                              ToolTip.Tip="Cancel the group run on every database (Esc or Ctrl+Break)" />
+                              Command="{Binding CancelAllCommand}" IsVisible="{Binding IsRunning}">
+                        <ToolTip.Tip>
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="Cancel the group run on every database" />
+                            <Border Classes="kbd"><TextBlock Text="Esc" /></Border>
+                            <Border Classes="kbd" IsVisible="{views:ShortcutHas script.stop}"><TextBlock Text="{views:ShortcutKey script.stop}" /></Border>
+                          </StackPanel>
+                        </ToolTip.Tip>
+                      </Button>
                       <Button Theme="{StaticResource DbxToolButton}" Classes="close" Tag="{StaticResource IconClose}" IsVisible="{Binding !IsRunning}"
                               Command="{Binding $parent[views:ScriptTabView].((vm:ScriptTabViewModel)DataContext).CloseGroupRunPanelCommand}"
                               ToolTip.Tip="Close the group results" AutomationProperties.Name="Close the group results" />

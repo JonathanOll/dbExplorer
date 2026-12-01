@@ -149,9 +149,12 @@ public sealed class KeyBindingService
         return new Lookup(map, byScope);
     }
 
-    /// <summary>An indexer by command id that raises <c>Item[]</c> when the bindings change, so an <c>[id]</c> binding refreshes.</summary>
+    /// <summary>An indexer by command id that says when the bindings change, so an <c>[id]</c> binding refreshes.</summary>
     public sealed class LabelSource : INotifyPropertyChanged
     {
+        // "Item", not WPF's "Item[]": an Avalonia indexer binding ignores the latter (ShortcutLabelsTests.TheDottedIndexer_BindsAndRefreshes).
+        private static readonly PropertyChangedEventArgs ItemArgs = new("Item");
+
         private readonly KeyBindingService _owner;
 
         internal LabelSource(KeyBindingService owner) => _owner = owner;
@@ -160,6 +163,6 @@ public sealed class KeyBindingService
 
         public string? this[string id] => _owner.Label(id);
 
-        internal void Refresh() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
+        internal void Refresh() => PropertyChanged?.Invoke(this, ItemArgs);
     }
 }

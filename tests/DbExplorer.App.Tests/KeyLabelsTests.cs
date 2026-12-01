@@ -3,7 +3,10 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using DbExplorer.App.Settings;
 using DbExplorer.App.Views;
+using DbExplorer.Core.Model;
+using DbExplorer.Core.Shortcuts;
 
 namespace DbExplorer.App.Tests;
 
@@ -107,6 +110,21 @@ public class KeyLabelsTests
         Assert.Equal(ScriptKeyAction.Unfold, ScriptTabKeys.Resolve(Key.Add, KeyModifiers.Control | KeyModifiers.Shift));
         Assert.Equal(ScriptKeyAction.ToggleFold, ScriptTabKeys.ResolveChord(Key.L, KeyModifiers.Control));
         Assert.Equal(ScriptKeyAction.ZoomIn, ScriptTabKeys.Resolve(Key.Add, KeyModifiers.Control));   // without Shift: zoom, as before
+    }
+
+    [Fact]
+    public void FoldMarginTip_ReadsTheFoldBindings()
+    {
+        var bindings = new KeyBindingService(new SettingsService(new AppSettings()));
+
+        Assert.Equal(KeyLabels.Show("Fold (Ctrl+Shift+[ or Ctrl+Shift+Num -)"), FoldMargin.TipFor(folded: false, bindings));
+        Assert.Equal(KeyLabels.Show("Unfold (Ctrl+Shift+] or Ctrl+Shift+Num +)"), FoldMargin.TipFor(folded: true, bindings));
+
+        foreach (var gesture in bindings.GesturesOf("script.fold").ToList()) bindings.Remove("script.fold", gesture);
+        bindings.Add("script.unfold", Gesture.Parse("Ctrl+Alt+U"));
+
+        Assert.Equal("Fold", FoldMargin.TipFor(folded: false, bindings));
+        Assert.Equal(KeyLabels.Show("Unfold (Ctrl+Shift+] or Ctrl+Shift+Num + or Ctrl+Alt+U)"), FoldMargin.TipFor(folded: true, bindings));
     }
 
     [AvaloniaFact]

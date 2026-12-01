@@ -18,7 +18,7 @@
       </ComboBox.ItemTemplate>
     </ComboBox>
     <Button x:Name="PrevButton" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconChevronLeft}" Click="OnPreviousClick" AutomationProperties.Name="Previous database of the group"
-            ToolTip.Tip="Previous database of the group (Ctrl+Alt+PageUp)" />
+            ToolTip.Tip="{views:ShortcutText 'Previous database of the group', tab.previous-database}" />
     <ComboBox x:Name="MemberBox" MinWidth="120" MinHeight="26" Padding="8,0" AutomationProperties.Name="Database of the group"
               ToolTip.Tip="Switch this tab to another database of the group. A table reloads with the same filters and sort; a script keeps its text and results and runs on the new database from the next run (an open transaction on the old one is rolled back).">
       <ComboBox.ItemTemplate>
@@ -34,6 +34,6 @@
       </ComboBox.ItemTemplate>
     </ComboBox>
     <Button x:Name="NextButton" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconChevronRight}" Click="OnNextClick" AutomationProperties.Name="Next database of the group"
-            ToolTip.Tip="Next database of the group (Ctrl+Alt+PageDown)" />
+            ToolTip.Tip="{views:ShortcutText 'Next database of the group', tab.next-database}" />
   </StackPanel>
 </UserControl>

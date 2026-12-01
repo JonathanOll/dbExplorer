@@ -29,6 +29,12 @@ no real window and no input). See "Screenshots" below.
 3. **Buttons**: one primary per dialog or toolbar (`Classes="accent"` or `primary`), the rest secondary (default), `subtle` or
    `ghost`; toolbars use `Theme="{StaticResource DbxToolButton}"` with `Tag="{StaticResource IconX}"` (icon) and optional
    `Content`. Every icon-only button has a tooltip that includes its shortcut. Destructive confirmation = `Classes="danger"`.
+   A rebindable shortcut is never written as a literal: it comes from the key bindings (`Views/ShortcutExtensions.cs`), so a
+   change in Settings repaints what is open. `InputGesture="{views:ShortcutGesture file.new-script}"` on a menu item,
+   `ToolTip.Tip="{views:ShortcutText 'New SQL script', file.new-script}"` ("New SQL script (Ctrl+N)", no parentheses when
+   unassigned), and a key cap `<Border Classes="kbd" IsVisible="{views:ShortcutHas id}"><TextBlock Text="{views:ShortcutKey id}" />`
+   (hidden when unassigned; wrap it in a `Panel` that keeps any other visibility condition). Fixed keys (`F2`, `Delete`,
+   `Enter`, `Esc`, `Alt+F4`, the grid and chord keys, `F5` of the navigator) stay literal. Test: `ShortcutLabelsTests`.
    Default / cancel buttons are never changed by styling.
 4. **Disabled means dimmed + a tooltip that says why** (`ToolTip.ShowOnDisabled="True"`).
 5. **Status is coloured and has an icon**: banners use `Border.banner` + `error` / `warn` / `info` / `success` and a `PathIcon.bi`.
