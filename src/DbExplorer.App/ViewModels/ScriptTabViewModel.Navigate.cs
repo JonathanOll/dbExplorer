@@ -4,7 +4,7 @@ using DbExplorer.Core.Sessions;
 
 namespace DbExplorer.App.ViewModels;
 
-/// <summary>Where go to definition (F12, Ctrl+click) opens what the script names: wired to the main window's tabs.</summary>
+/// <summary>Where go to definition (F12, Ctrl+click) opens what the script names: wired to the main window's tabs. Ctrl+click opens a view's data, F12 its source.</summary>
 /// <param name="OpenTable">Opens the data of a table in a tab.</param>
 /// <param name="OpenColumn">Opens the table and scrolls to the column.</param>
 /// <param name="OpenViewDefinition">Reads a view's source and shows it in a script tab.</param>
@@ -40,7 +40,9 @@ public sealed partial class ScriptTabViewModel
     /// Goes to what the name at <paramref name="offset"/> stands for: an alias or a CTE to its declaration in the script, a table
     /// to its data, a column to its table, a view or a routine to its source. What cannot be gone to is said in the status bar.
     /// </summary>
-    public async Task GoToDefinitionAsync(int offset)
+    /// <param name="offset">A character offset inside the name.</param>
+    /// <param name="preferData">Ctrl+click: a view opens its data like a table, not its source (F12 and the menu keep the source).</param>
+    public async Task GoToDefinitionAsync(int offset, bool preferData = false)
     {
         var symbol = SymbolAt(offset);
         var reason = DisabledReason(symbol);
@@ -85,7 +87,8 @@ public sealed partial class ScriptTabViewModel
                 await navigation.OpenColumn(session, owner.Ref, column.Name);
                 break;
             case { Table: { IsView: true } view }:
-                await navigation.OpenViewDefinition(session, view.Ref);
+                if (preferData) await navigation.OpenTable(session, view.Ref);
+                else await navigation.OpenViewDefinition(session, view.Ref);
                 break;
             case { Table: { } table }:
                 await navigation.OpenTable(session, table.Ref);

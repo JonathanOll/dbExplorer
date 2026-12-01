@@ -273,10 +273,11 @@ public partial class ScriptTabView
         if (_vm is not { } vm || SymbolAtPoint(at) is not { } symbol || vm.GoToDefinitionDisabledReason(symbol.Start) is not null) return;
         e.Handled = true;   // not AvaloniaEdit's Ctrl+click (a word selection)
         ClearLink();
-        GoToDefinition(vm, symbol.Start);
+        GoToDefinition(vm, symbol.Start, preferData: true);
     }
 
-    private static void GoToDefinition(ScriptTabViewModel vm, int offset) => _ = RunSafe(vm, () => vm.GoToDefinitionAsync(offset));
+    private static void GoToDefinition(ScriptTabViewModel vm, int offset, bool preferData = false) =>
+        _ = RunSafe(vm, () => vm.GoToDefinitionAsync(offset, preferData));
 
     // ---- the menu item ----
 

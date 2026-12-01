@@ -68,7 +68,8 @@ layout a punctuation key keeps its place in the shortcut but prints another char
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0`, `Ctrl+wheel` | script editor | Larger / smaller / default editor font (10 to 24 px; the same setting as Settings > Editor > Font size). `Ctrl++` and the numpad `+` / `-` / `0` work too |
 | `Ctrl+1` ... `Ctrl+9` | script tab | Open result tab 1 to 9 (top-row digits with or without `Shift`, or the numpad) |
 | `F6` | script tab | Move between the editor and the results |
-| `F12` / `Ctrl+click` | script editor | Go to what the name stands for: a table opens its data, a column its table, a view or a routine its definition, an alias or a CTE puts the cursor on its declaration. While `Ctrl` is held, a name that can be gone to is underlined. Resting the pointer on a name shows a card (columns and keys of a table, type of a column, signature of a function) |
+| `F12` | script editor | Go to the definition of the name: a table opens its data, a column its table, a view or a routine its source, an alias or a CTE puts the cursor on its declaration. Resting the pointer on a name shows a card (columns and keys of a table, type of a column, signature of a function) |
+| `Ctrl+click` | script editor | Open the data of a table or view; any other name goes where `F12` goes. While `Ctrl` is held, a name that can be gone to is underlined |
 | right-click | script editor | Editor menu: run, run all, explain plan, go to definition, format, comment, cut / copy / paste, select all |
 | `Esc` / `Enter` | script tab, "no WHERE" band | Do not run the UPDATE / DELETE without WHERE (the focused, safe choice) |
 | `Ctrl+Shift+Enter` | script tab on a connection in a group | Run the statement under the cursor / the selection on **every database of the group** (read-only, see [Linked database groups](groups.md)); in a script tab that is not in a group the status bar only says so (no ordinary run) |

@@ -233,9 +233,9 @@ current-cell frame: 2 px accent, inside the cell).
   a table lists its first 12 columns with types, the key icon and `→ target` of foreign keys; a column its type, nullability,
   keys and table; an alias or a CTE what it stands for; a function its signature. On the red underline of a failed statement
   the card shows the error first (no second tooltip). Moving off the name, scrolling or typing hides it. While `Ctrl` is held a
-  name that can be gone to is underlined in `DbxLink` with a hand cursor; `Ctrl+click`, `F12` and the menu's "Go to definition"
-  (disabled with the reason) open the table, the column's table, a view's or routine's definition, or select an alias's or
-  CTE's declaration. Scene: `script-hover`.
+  name that can be gone to is underlined in `DbxLink` with a hand cursor; `Ctrl+click` opens the data of a table or view, `F12` and
+  the menu's "Go to definition" (disabled with the reason) open the table, the column's table, a view's or routine's
+  definition, or select an alias's or CTE's declaration (`Ctrl+click` goes there too for all but views). Scene: `script-hover`.
 - **Claude panel** (`ClaudePanelView`, 400 px right of the editor and results, 380 in the Upgrade dialog; only while the
   integration is on): title and access level, close; the request box (Generate), or what will be sent with its exact text
   (first question of a connection), then the proposed change (removed on error tint, added on success tint) above the answer.

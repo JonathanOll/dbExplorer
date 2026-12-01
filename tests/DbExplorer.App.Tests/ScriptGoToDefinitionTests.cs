@@ -7,6 +7,7 @@ using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
+using AvaloniaEdit.Rendering;
 using DbExplorer.App.Settings;
 using DbExplorer.App.Tests.Settings;
 using DbExplorer.App.ViewModels;
@@ -94,6 +95,33 @@ public class ScriptGoToDefinitionTests : IDisposable
         var tab = await Tab(sql);
         await tab.GoToDefinitionAsync(At(sql, "big_orders"));
         Assert.Equal(["view big_orders"], _opened);
+    }
+
+    [Fact]
+    public async Task View_WithPreferData_OpensItsData()
+    {
+        const string sql = "SELECT * FROM big_orders";
+        var tab = await Tab(sql);
+        await tab.GoToDefinitionAsync(At(sql, "big_orders"), preferData: true);
+        Assert.Equal(["table big_orders"], _opened);
+    }
+
+    [Fact]
+    public async Task View_ByDefault_StillOpensItsDefinition()
+    {
+        const string sql = "SELECT * FROM big_orders";
+        var tab = await Tab(sql);
+        await tab.GoToDefinitionAsync(At(sql, "big_orders"), preferData: false);
+        Assert.Equal(["view big_orders"], _opened);
+    }
+
+    [Fact]
+    public async Task Column_WithPreferData_StillOpensItsTableOnTheColumn()
+    {
+        const string sql = "SELECT o.total FROM orders o";
+        var tab = await Tab(sql);
+        await tab.GoToDefinitionAsync(At(sql, "total"), preferData: true);
+        Assert.Equal(["column orders.total"], _opened);
     }
 
     [Fact]
@@ -234,6 +262,65 @@ public class ScriptGoToDefinitionTests : IDisposable
 
         view.CtrlHoverAt(1);
         Assert.Null(view.LinkRange);
+        window.Close();
+    }
+
+    private static Point PointOf(Window window, TextEditor editor, int offset)
+    {
+        var view = editor.TextArea.TextView;
+        view.EnsureVisualLines();
+        var location = editor.Document.GetLocation(offset);
+        var p = view.GetVisualPosition(new TextViewPosition(location), VisualYPosition.LineMiddle) - view.ScrollOffset;
+        return view.TranslatePoint(p, window)!.Value;
+    }
+
+    private static void CtrlClick(Window window, Point at)
+    {
+        window.MouseDown(at, MouseButton.Left, RawInputModifiers.Control);
+        window.MouseUp(at, MouseButton.Left, RawInputModifiers.Control);
+        Pump();
+    }
+
+    [AvaloniaFact]
+    public async Task CtrlClick_OnATable_OpensItsData()
+    {
+        const string sql = "SELECT * FROM orders";
+        var (window, editor, _) = await Open(sql);
+
+        CtrlClick(window, PointOf(window, editor, At(sql, "orders")));
+
+        Assert.Equal(["table orders"], _opened);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task CtrlClick_OnAView_OpensItsData_WhileF12KeepsItsDefinition()
+    {
+        const string sql = "SELECT * FROM big_orders";
+        var (window, editor, _) = await Open(sql);
+
+        CtrlClick(window, PointOf(window, editor, At(sql, "big_orders")));
+        Assert.Equal(["table big_orders"], _opened);
+
+        _opened.Clear();
+        editor.CaretOffset = At(sql, "big_orders");
+        Pump();
+        window.KeyPressQwerty(PhysicalKey.F12, RawInputModifiers.None);
+        window.KeyReleaseQwerty(PhysicalKey.F12, RawInputModifiers.None);
+        Pump();
+        Assert.Equal(["view big_orders"], _opened);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task CtrlClick_OnAKeyword_DoesNotNavigate()
+    {
+        const string sql = "SELECT * FROM orders";
+        var (window, editor, _) = await Open(sql);
+
+        CtrlClick(window, PointOf(window, editor, 2));
+
+        Assert.Empty(_opened);
         window.Close();
     }
 

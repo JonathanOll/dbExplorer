@@ -51,7 +51,7 @@ internal static class SqlHoverCard
                 Title(panel, table.IsView ? "IconView" : "IconTable", table.Ref.ToString(), table.IsView ? "view" : "table");
                 Body(panel, Count(table.Columns.Count, "column"));
                 Columns(panel, table);
-                Hint(panel, table.IsView ? "F12 or Ctrl+click: open its definition" : "F12 or Ctrl+click: open its data");
+                Hint(panel, table.IsView ? "Ctrl+click: open its data. F12: open its definition" : "F12 or Ctrl+click: open its data");
                 break;
             case { Kind: SqlSymbolKind.Column, Table: { } owner, Column: { } column }:
                 Title(panel, column.IsPrimaryKey ? "IconKey" : "IconColumn", column.Name, "column");
