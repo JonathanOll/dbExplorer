@@ -67,6 +67,7 @@ public partial class ResultGrid : UserControl
     public ResultGrid()
     {
         InitializeComponent();
+        ColumnEdgeResizer.Attach(Grid);
         Grid.AddHandler(PointerPressedEvent, OnGridPointerPressed, RoutingStrategies.Tunnel);
         Grid.AddHandler(PointerPressedEvent, OnPanPressed, RoutingStrategies.Tunnel);
         Grid.AddHandler(PointerMovedEvent, OnPanMoved, RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
