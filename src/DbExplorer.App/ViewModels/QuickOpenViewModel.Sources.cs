@@ -110,7 +110,7 @@ public sealed partial class QuickOpenViewModel
         foreach (var config in configs)
         {
             var scope = QuickOpenScope.For(config, groups);
-            var tables = cache.Load(config.Id);
+            var tables = cache.Load(config);
             var routines = objects is null ? [] : cache.LoadRoutines(config.Id);
             if (tables.Count == 0 && routines.Count == 0)
             {

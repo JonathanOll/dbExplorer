@@ -18,6 +18,10 @@ What dbExplorer does not do, and the edges of what it does. Linked groups and th
   view) are an accepted gap.
 - No background schema refresh: the schema and the metadata cache behind `Ctrl+Shift+P` are reloaded when a connection is
   (re)opened or on the tree's Refresh action, never while a connection just stays open.
+- Names from the cache: a script tab whose connection is not open completes, hovers and goes to definition on the table, view
+  and column names cached at the last connect (no types, keys or comments, no routines, no join suggestions). The cache can lag
+  behind changes made elsewhere: Ctrl+click / F12 connects first and says when the table or column is gone. A connection edited
+  to another server or database, or never opened since the cache got its fingerprint, offers no cached names until it connects.
 - SQL Server read-only mode is a statement guard plus a rolled-back transaction, not a database-enforced read-only session.
   PostgreSQL uses a `READ ONLY` transaction, MySQL and MariaDB a read-only session and transaction. SQLite read-only is enforced by the database: the file is opened read-only
   (SQLite is not pooled, so toggling the flag applies to the next connection opened, and a script tab reconnects at its

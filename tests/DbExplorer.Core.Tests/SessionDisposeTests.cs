@@ -134,13 +134,13 @@ public class SessionDisposeTests : IDisposable
         var cfg = SqliteConfig(CreateSqliteFile());
         await manager.GetOrOpenAsync(cfg, CancellationToken.None);
         await manager.RefreshSchemaAsync(cfg.Id, CancellationToken.None);
-        Assert.NotEmpty(cache.Load(cfg.Id));
+        Assert.NotEmpty(cache.Load(cfg));
 
         manager.Remove(cfg.Id);
 
-        Assert.Empty(cache.Load(cfg.Id));
+        Assert.Empty(cache.Load(cfg));
         await manager.RefreshSchemaAsync(cfg.Id, CancellationToken.None);   // closed: does not write the cache again
-        Assert.Empty(cache.Load(cfg.Id));
+        Assert.Empty(cache.Load(cfg));
     }
 
     private sealed class PassThroughProtector : ISecretProtector

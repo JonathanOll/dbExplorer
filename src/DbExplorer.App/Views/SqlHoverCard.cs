@@ -55,7 +55,9 @@ internal static class SqlHoverCard
                 break;
             case { Kind: SqlSymbolKind.Column, Table: { } owner, Column: { } column }:
                 Title(panel, column.IsPrimaryKey ? "IconKey" : "IconColumn", column.Name, "column");
-                var lines = new List<string> { (column.DataType.Length > 0 ? column.DataType + " · " : "") + (column.Nullable ? "nullable" : "not null") };
+                // No type text means the type is unknown (names read from the cache): say nothing about it or nullability.
+                var lines = new List<string>();
+                if (column.DataType.Length > 0) lines.Add(column.DataType + " · " + (column.Nullable ? "nullable" : "not null"));
                 if (column.IsPrimaryKey) lines.Add("primary key");
                 if (Reference(owner, column.Name) is { } target) lines.Add("references " + target);
                 lines.Add((symbol.IsVirtual ? "of " : "in ") + owner.Ref);
@@ -141,7 +143,7 @@ internal static class SqlHoverCard
             var c = shown[i];
             if (c.IsPrimaryKey) Cell(grid, Icon("IconKey"), i, 0);
             Cell(grid, Text(c.Name, "hoverName"), i, 1);
-            Cell(grid, Text(c.DataType, "hoverType"), i, 2);
+            if (c.DataType.Length > 0) Cell(grid, Text(c.DataType, "hoverType"), i, 2);
             if (Reference(table, c.Name) is { } target) Cell(grid, Text("→ " + target, "hoverRef"), i, 3);
         }
         panel.Children.Add(grid);

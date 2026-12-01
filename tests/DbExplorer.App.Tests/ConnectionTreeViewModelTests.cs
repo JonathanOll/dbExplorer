@@ -384,14 +384,14 @@ public class ConnectionTreeViewModelTests : IDisposable
         var c = Conn("Lite", database: _fx.CreateSqliteFile());
         var tree = _fx.CreateTree(Config([], c));
         await tree.ConnectAsync(NodeOf(tree, "Lite"));
-        Assert.NotEmpty(_fx.Cache.Load(c.Id));
+        Assert.NotEmpty(_fx.Cache.Load(c));
 
         tree.DeleteConnection(c);
 
         Assert.Empty(tree.Nodes);
         Assert.Empty(_fx.Store.Load().Connections);
         Assert.Empty(_fx.Sessions.Open);
-        Assert.Empty(_fx.Cache.Load(c.Id));
+        Assert.Empty(_fx.Cache.Load(c));
     }
 
     [Fact]

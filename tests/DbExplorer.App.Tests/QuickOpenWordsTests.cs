@@ -36,7 +36,7 @@ public class QuickOpenWordsTests : IDisposable
 
     private ConnectionConfig Cached(ConnectionConfig config, params TableInfo[] tables)
     {
-        _fx.Cache.Save(config.Id, tables);
+        _fx.Cache.Save(config, tables);
         return config;
     }
 

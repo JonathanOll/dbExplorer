@@ -336,7 +336,7 @@ public class MainAreaTests : IDisposable
     {
         var cfg = TreeFixture.Conn("Billing");
         var cache = _fx.Cache;
-        cache.Save(cfg.Id, [new TableInfo(new TableRef(null, "invoices"), false, [], [], [])]);
+        cache.Save(cfg, [new TableInfo(new TableRef(null, "invoices"), false, [], [], [])]);
 
         var vm = QuickOpenViewModel.ForAllConnections(cache, [cfg], _ => Task.FromResult<DbExplorer.Core.Sessions.Session?>(null), (_, _) => Task.CompletedTask);
 

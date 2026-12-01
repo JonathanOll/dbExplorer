@@ -10,8 +10,8 @@ public static partial class SqlCompletion
     {
         var sb = new StringBuilder();
         sb.Append(table.Ref).Append('.').Append(c.Name).Append('\n');
-        if (c.DataType.Length > 0) sb.Append(c.DataType).Append(" · ");
-        sb.Append(c.Nullable ? "nullable" : "not null");
+        // No type text means the type is unknown (names read from the cache): nullability is unknown too.
+        if (c.DataType.Length > 0) sb.Append(c.DataType).Append(" · ").Append(c.Nullable ? "nullable" : "not null");
         if (c.Comment is { Length: > 0 } comment) sb.Append('\n').Append(comment);
         if (c.IsPrimaryKey) sb.Append("\nprimary key");
         foreach (var fk in table.ForeignKeys)
@@ -19,7 +19,7 @@ public static partial class SqlCompletion
             var at = IndexOf(fk.Columns, c.Name);
             if (at >= 0 && at < fk.RefColumns.Count) sb.Append("\nreferences ").Append(fk.RefTable).Append('.').Append(fk.RefColumns[at]);
         }
-        return sb.ToString();
+        return sb.ToString().TrimEnd('\n');
     }
 
     private static int IndexOf(IReadOnlyList<string> names, string name)

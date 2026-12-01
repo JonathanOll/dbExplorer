@@ -6,33 +6,48 @@ namespace DbExplorer.Core.Metadata;
 /// <summary>Lightweight searchable snapshot of a table or view: name and column names only.</summary>
 public record CachedTable(TableRef Ref, bool IsView, string[] Columns);
 
-/// <summary>Persists one JSON file per connection id so searches work without connecting.</summary>
+//// <summary>Persists one JSON file per connection id so searches work without connecting.</summary>
 public class MetadataCache(string dir)
 {
+    /// <summary>The format of the tables file: bumped when it changes, so an older or newer file is ignored, never misread.</summary>
+    internal const int FormatVersion = 1;
+
     private static readonly JsonSerializerOptions Options = new();
 
-    public void Save(Guid connectionId, IReadOnlyList<TableInfo> schema)
+    /// <summary>Writes the names of the schema, stamped with the format version and the fingerprint of <paramref name="config"/>.</summary>
+    public void Save(ConnectionConfig config, IReadOnlyList<TableInfo> schema)
     {
-        var entries = schema
-            .Select(t => new CachedTable(t.Ref, t.IsView, t.Columns.Select(c => c.Name).ToArray()))
-            .ToList();
+        var file = new CachedTablesFile
+        {
+            Version = FormatVersion,
+            Fingerprint = ConnectionFingerprint.Of(config),
+            Tables = schema
+                .Select(t => new CachedTable(t.Ref, t.IsView, t.Columns.Select(c => c.Name).ToArray()))
+                .ToList(),
+        };
 
         Directory.CreateDirectory(dir);
-        var path = PathFor(connectionId);
+        var path = PathFor(config.Id);
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(entries, Options));
+        File.WriteAllText(tmp, JsonSerializer.Serialize(file, MetadataJsonContext.Default.CachedTablesFile));
         File.Move(tmp, path, overwrite: true);
     }
 
-    /// <summary>Returns the cached tables, or an empty list when there is no cache or the file is unreadable.</summary>
-    public IReadOnlyList<CachedTable> Load(Guid connectionId)
+    /// <summary>
+    /// Returns the cached tables, or an empty list when there is no cache, the file is unreadable, its format is not this one
+    /// (files written before the fingerprint existed included: the next connect rewrites them) or it was written for another
+    /// database than the one <paramref name="config"/> points at now.
+    /// </summary>
+    public IReadOnlyList<CachedTable> Load(ConnectionConfig config)
     {
-        var path = PathFor(connectionId);
+        var path = PathFor(config.Id);
         try
         {
             if (!File.Exists(path)) return [];
-            var entries = JsonSerializer.Deserialize<List<CachedTable>>(File.ReadAllText(path), Options);
-            if (entries is null || entries.Any(e => e is null || e.Ref is null || e.Columns is null)) return [];
+            var file = JsonSerializer.Deserialize(File.ReadAllText(path), MetadataJsonContext.Default.CachedTablesFile);
+            if (file is not { Tables: { } entries } || file.Version != FormatVersion || file.Fingerprint != ConnectionFingerprint.Of(config))
+                return [];
+            if (entries.Any(e => e is null || e.Ref is null || e.Ref.Name is null || e.Columns is null)) return [];
             return entries;
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)

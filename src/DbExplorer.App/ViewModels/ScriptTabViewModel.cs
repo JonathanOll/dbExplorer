@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DbExplorer.Core.Drivers;
+using DbExplorer.Core.Metadata;
 using DbExplorer.Core.Model;
 using DbExplorer.Core.Plans;
 using DbExplorer.Core.Scripting;
@@ -41,6 +42,8 @@ public interface IScriptFiles
 /// <param name="Usage">Counts the tables of the statements that ran; the autocomplete ranks frequent tables first.</param>
 /// <param name="Navigation">Where go to definition opens tables, columns and definitions; without it only the script's own
 /// aliases and CTEs can be gone to.</param>
+/// <param name="LoadCachedSchema">Reads the table and column names cached for a connection (empty when none or not valid for these
+/// settings); runs on the thread pool, once per connection and tab, when the connection is not open. Without it nothing is cached.</param>
 public sealed record ScriptTabHooks(
     Func<CancellationToken, Task<Session?>> ResolveSession,
     IScriptFiles? Files = null,
@@ -58,7 +61,8 @@ public sealed record ScriptTabHooks(
     ClaudeAssistant? Claude = null,
     Func<Guid, CancellationToken, Task>? RefreshSchema = null,
     TableUsage? Usage = null,
-    ScriptNavigation? Navigation = null);
+    ScriptNavigation? Navigation = null,
+    Func<ConnectionConfig, IReadOnlyList<CachedTable>>? LoadCachedSchema = null);
 
 /// <summary>
 /// A SQL script editor on one connection. Runs the statement under the caret / the selection (Ctrl+Enter) or the
@@ -285,14 +289,17 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
     private (int Start, int End)? _selection;
 
     /// <summary>
-    /// What the autocomplete may offer: the schema already loaded for this tab's connection. Null when the connection is not
-    /// open (or its schema is not loaded): then only keywords and functions are offered. Never connects, never queries.
+    /// What the autocomplete, the hover card and go to definition may use: the schema already loaded for this tab's connection.
+    /// Without an open connection, the table and column names cached at the last connect (<see cref="ICompletionSchema.IsFromCache"/>:
+    /// no types or keys) once they are read in the background; null when there is no cache either: then only keywords and
+    /// functions are offered. Never connects, never queries.
     /// </summary>
     public ICompletionSchema? CompletionSchema
     {
         get
         {
-            if ((_session ?? _hooks.FindSession?.Invoke(Connection.Id)) is not { } session) return null;
+            if ((_session ?? _hooks.FindSession?.Invoke(Connection.Id)) is not { } session) return CachedNames();
+            _cachedNames = null;   // connected: the live schema replaces the cached names (read again if the connection closes)
             SchemaLoader.EnsureLoaded(session);   // a session without a schema gets one in the background, for the next keystroke
             SchemaLoader.EnsureRoutines(session);   // so do its routines (read again after a schema reload)
             return new TableListSchema(session.Schema, _hooks.Usage?.For(session.Config.Id), session.Routines);
@@ -1306,6 +1313,7 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
             {
                 _closed = true;
                 _schemaLoaderField?.Dispose();   // no schema reload for a closed tab
+                _cachedNamesCts?.Cancel();
             }
             try { _hooks.Store?.Delete(Id); }
             catch (Exception e)

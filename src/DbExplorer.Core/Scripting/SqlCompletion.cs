@@ -36,6 +36,9 @@ public interface ICompletionSchema
 
     /// <summary>How often the table was used lately on this connection (query history): frequent tables lead the list.</summary>
     int UsageOf(TableRef table) => 0;
+
+    /// <summary>The tables are placeholders built from the names cached at the last connect (no types, keys or comments).</summary>
+    bool IsFromCache => false;
 }
 
 /// <param name="usage">Recent use count per table name (case-insensitive keys), from <see cref="TableUsage"/>.</param>

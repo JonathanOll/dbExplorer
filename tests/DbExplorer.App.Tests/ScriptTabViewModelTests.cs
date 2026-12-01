@@ -79,7 +79,7 @@ internal sealed class ScriptTabFixture : IDisposable
             Resolved++;
             return await Sessions.GetOrOpenAsync(Config, ct);
         },
-        Files, Store, Fx.Status);
+        Files, Store, Fx.Status, LoadCachedSchema: Fx.Cache.Load);
 
     public async Task<ScriptTabViewModel> NewTab(string text = "", bool withSession = true)
     {

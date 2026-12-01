@@ -665,7 +665,8 @@ public partial class MainViewModel : ObservableObject
             ct => ResolveScriptSessionAsync(connection.Id, ct), _scriptFiles, _scriptStore, Status, _scriptDialogs, SwitchHooks, Tree.FindSession,
             _library, OnScriptFileUsed, _history, () => Tree.Config.RecordHistory, () => Tree.Config.Format,
             Guard, Assistant, Tree.RefreshSchemaQuietlyAsync, TableUsageForCompletion(),
-            new ScriptNavigation(OpenTable, OpenColumn, Tree.OpenViewDefinitionAsync, Tree.OpenRoutineDefinitionAsync));
+            new ScriptNavigation(OpenTable, OpenColumn, Tree.OpenViewDefinitionAsync, Tree.OpenRoutineDefinitionAsync),
+            _cache is { } cache ? cache.Load : null);
         return new ScriptTabViewModel(connection, Tree.FindSession(connection.Id), hooks, ++_scriptCounter, restored);
     }
 

@@ -160,7 +160,7 @@ public class SessionManager(
                 session.ReplaceSchema(schema);
             }
 
-            TrySaveCache(id, schema);
+            TrySaveCache(session.Config, schema);
         }
     }
 
@@ -247,9 +247,9 @@ public class SessionManager(
     private static TlsConfig? WithSecretsOf(TlsConfig? a, TlsConfig? b) =>
         a is null || b is null ? a : a with { ProtectedKeyPassphrase = b.ProtectedKeyPassphrase };
 
-    private void TrySaveCache(Guid id, IReadOnlyList<TableInfo> schema)
+    private void TrySaveCache(ConnectionConfig config, IReadOnlyList<TableInfo> schema)
     {
-        try { cache.Save(id, schema); }
+        try { cache.Save(config, schema); }
         catch (Exception) { /* disk full, locked or read-only folder: quick-open across connections just lacks this one */ }
     }
 
@@ -340,7 +340,7 @@ public class SessionManager(
 
             // The cache only feeds the search: a write failure must not fail the connect. Skipped when closed meanwhile.
             lock (_cacheGate)
-                if (IsOpen(session)) TrySaveCache(c.Id, schema);
+                if (IsOpen(session)) TrySaveCache(session.Config, schema);
             return session;
         }
         finally

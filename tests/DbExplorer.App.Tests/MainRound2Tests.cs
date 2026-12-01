@@ -122,8 +122,8 @@ public class MainRound2Tests : IDisposable
         var main = NewMain(a, b);
         var sa = await _fx.Sessions.GetOrOpenAsync(a, CancellationToken.None);
         var sb = await _fx.Sessions.GetOrOpenAsync(b, CancellationToken.None);
-        _fx.Cache.Save(a.Id, sa.Schema);
-        _fx.Cache.Save(b.Id, sb.Schema);
+        _fx.Cache.Save(a, sa.Schema);
+        _fx.Cache.Save(b, sb.Schema);
         await main.OpenTable(sa, new TableRef(null, "orders"));
 
         main.ShowTablePicker();

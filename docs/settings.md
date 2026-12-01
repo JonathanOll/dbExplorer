@@ -36,7 +36,7 @@ Everything lives in `%APPDATA%\dbExplorer`:
 | --- | --- |
 | `ssh_known_hosts.json` | SSH host key fingerprints accepted in the trust question, one per server ([SSH tunnels](features.md#sign-in-and-ssh-tunnels)) |
 | `config.json` | folders, connections (passwords, client secrets and SSH secrets DPAPI-encrypted for the current Windows user), virtual keys, linked groups, the automatic-update setting, the dbupdate folder (`DbUpdatePath`, empty = upgrade off), the SQL formatting style (`Format`), the query-history switch (`RecordHistory`), the recently used palette commands (`RecentCommands`), the copy and export choices (`Export`), the Settings dialog values (`Settings`), the Claude Code choices (`Claude`) |
-| `cache\` | per-connection metadata cache (schema/table/column names) used by `Ctrl+Shift+P` |
+| `cache\` | per-connection metadata cache (schema/table/column names, no types), rewritten at every connect and refresh. Feeds `Ctrl+Shift+P` and the script tabs of a connection that is not open (completion of names, hover card, Ctrl+click / F12). Each file carries a format version and a fingerprint of the connection target (engine, host, port, database, login, sign-in mode, SSH host; no secret): a file written for another target, in another format or before the fingerprint existed is ignored until the next connect rewrites it |
 | `scripts\` | unsaved script tabs, restored at the next start |
 | `library\` | the script library: your saved `.sql` scripts and their folders ([Script library](scripts.md#script-library)) |
 | `recent-scripts.json` | the last 20 scripts opened or saved |

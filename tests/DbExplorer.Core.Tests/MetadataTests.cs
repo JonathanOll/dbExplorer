@@ -21,18 +21,23 @@ public class MetadataTests : IDisposable
 
     // ---- MetadataCache ----
 
+    private static ConnectionConfig Cfg(
+        Guid? id = null, string host = "db1", string database = "shop", string user = "app", string? password = "secret",
+        DbKind kind = DbKind.Postgres) =>
+        new(id ?? Guid.NewGuid(), "Shop", kind, null, host, 5432, database, user, password, false, false, false);
+
     [Fact]
     public void Cache_SaveLoad_RoundTrips()
     {
         var cache = new MetadataCache(Path.Combine(_dir, "nested", "cache"));
-        var id = Guid.NewGuid();
+        var cfg = Cfg();
 
-        cache.Save(id, [
+        cache.Save(cfg, [
             Table("dbo", "Users", false, "Id", "Email"),
             Table(null, "ActiveUsers", true, "Id")
         ]);
 
-        var loaded = cache.Load(id);
+        var loaded = cache.Load(cfg);
 
         Assert.Equal(2, loaded.Count);
         Assert.Equal(new TableRef("dbo", "Users"), loaded[0].Ref);
@@ -48,47 +53,153 @@ public class MetadataTests : IDisposable
     {
         var cache = new MetadataCache(_dir);
 
-        Assert.Empty(cache.Load(Guid.NewGuid()));
+        Assert.Empty(cache.Load(Cfg()));
     }
 
     [Fact]
     public void Cache_CorruptFile_ReturnsEmpty()
     {
         var cache = new MetadataCache(_dir);
-        var id = Guid.NewGuid();
-        cache.Save(id, [Table(null, "T", false, "A")]);
+        var cfg = Cfg();
+        cache.Save(cfg, [Table(null, "T", false, "A")]);
         var file = Directory.GetFiles(_dir, "*.json").Single();
         File.WriteAllText(file, "{ not valid json ]");
 
-        Assert.Empty(cache.Load(id));
+        Assert.Empty(cache.Load(cfg));
     }
 
     [Fact]
     public void Cache_Save_OverwritesPreviousSchema()
     {
         var cache = new MetadataCache(_dir);
-        var id = Guid.NewGuid();
-        cache.Save(id, [Table(null, "Old", false, "A")]);
+        var cfg = Cfg();
+        cache.Save(cfg, [Table(null, "Old", false, "A")]);
 
-        cache.Save(id, [Table(null, "New", false, "B")]);
+        cache.Save(cfg, [Table(null, "New", false, "B")]);
 
-        Assert.Equal("New", Assert.Single(cache.Load(id)).Ref.Name);
+        Assert.Equal("New", Assert.Single(cache.Load(cfg)).Ref.Name);
     }
 
     [Fact]
     public void Cache_Delete_RemovesOnlyThatConnection()
     {
         var cache = new MetadataCache(_dir);
-        var a = Guid.NewGuid();
-        var b = Guid.NewGuid();
+        var a = Cfg();
+        var b = Cfg();
         cache.Save(a, [Table(null, "A", false, "X")]);
         cache.Save(b, [Table(null, "B", false, "X")]);
 
-        cache.Delete(a);
+        cache.Delete(a.Id);
         cache.Delete(Guid.NewGuid()); // unknown id is a no-op
 
         Assert.Empty(cache.Load(a));
         Assert.Single(cache.Load(b));
+    }
+
+    [Fact]
+    public void Cache_Load_IgnoresTheFile_WhenTheConnectionWasRepointed()
+    {
+        var cache = new MetadataCache(_dir);
+        var id = Guid.NewGuid();
+        cache.Save(Cfg(id, host: "db1"), [Table(null, "Users", false, "Id")]);
+
+        Assert.Single(cache.Load(Cfg(id, host: "db1")));
+        Assert.Empty(cache.Load(Cfg(id, host: "db2")));
+        Assert.Empty(cache.Load(Cfg(id, database: "other")));
+        Assert.Empty(cache.Load(Cfg(id, user: "someone")));
+        Assert.Empty(cache.Load(Cfg(id, kind: DbKind.SqlServer)));
+        Assert.Empty(cache.Load(Cfg(id) with { Port = 6543 }));
+        Assert.Empty(cache.Load(Cfg(id) with { Auth = AuthMode.Integrated }));
+        Assert.Empty(cache.Load(Cfg(id) with { Ssh = new SshTunnelConfig("jump", 22, "u", SshAuthKind.Password) }));
+    }
+
+    [Fact]
+    public void Cache_Load_StillMatches_WhenOnlyCosmeticOrSecretFieldsChange()
+    {
+        var cache = new MetadataCache(_dir);
+        var id = Guid.NewGuid();
+        var saved = Cfg(id, password: "old");
+        cache.Save(saved, [Table(null, "Users", false, "Id")]);
+
+        var edited = Cfg(id, password: "new") with
+        {
+            Name = "Renamed", Folder = "Work", ReadOnly = true, Environment = DbEnvironment.Production,
+        };
+
+        Assert.Single(cache.Load(edited));
+    }
+
+    [Fact]
+    public void Fingerprint_HoldsNoSecret()
+    {
+        var plain = ConnectionFingerprint.Of(Cfg(password: "hunter2"));
+        var withSecrets = ConnectionFingerprint.Of(Cfg(password: "other") with
+        {
+            Ssh = null,
+            Tls = new TlsConfig(ProtectedKeyPassphrase: "p"),
+        });
+
+        Assert.Equal(plain, withSecrets);
+        Assert.DoesNotContain("hunter2", plain);
+        Assert.NotEqual(plain, ConnectionFingerprint.Of(Cfg(host: "elsewhere")));
+    }
+
+    [Fact]
+    public void Cache_Load_ReturnsEmpty_ForAnOldFileWithoutFingerprint()
+    {
+        var cache = new MetadataCache(_dir);
+        var cfg = Cfg();
+        Directory.CreateDirectory(_dir);
+        // The format before the fingerprint: a bare array of tables.
+        File.WriteAllText(Path.Combine(_dir, cfg.Id.ToString("N") + ".json"),
+            """[{"Ref":{"Schema":null,"Name":"Users"},"IsView":false,"Columns":["Id"]}]""");
+
+        Assert.Empty(cache.Load(cfg));
+
+        cache.Save(cfg, [Table(null, "Users", false, "Id")]);   // the next connect rewrites it
+        Assert.Single(cache.Load(cfg));
+    }
+
+    [Fact]
+    public void Cache_Load_ReturnsEmpty_ForAnUnknownVersion()
+    {
+        var cache = new MetadataCache(_dir);
+        var cfg = Cfg();
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(Path.Combine(_dir, cfg.Id.ToString("N") + ".json"),
+            $$"""{"version":999,"fingerprint":"{{ConnectionFingerprint.Of(cfg)}}","tables":[{"Ref":{"Schema":null,"Name":"Users"},"IsView":false,"Columns":["Id"]}]}""");
+
+        Assert.Empty(cache.Load(cfg));
+    }
+
+    [Fact]
+    public void CachedSchema_BuildsPlaceholderTablesFromNames()
+    {
+        var schema = CachedSchema.From([
+            new CachedTable(new TableRef("dbo", "Users"), false, ["Id", "Email"]),
+            new CachedTable(new TableRef("dbo", "Active"), true, ["Id"]),
+        ]);
+
+        Assert.True(schema.IsFromCache);
+        var users = schema.Tables[0];
+        Assert.Equal(new TableRef("dbo", "Users"), users.Ref);
+        Assert.False(users.IsView);
+        Assert.True(schema.Tables[1].IsView);
+        Assert.Equal(["Id", "Email"], users.Columns.Select(c => c.Name));
+        Assert.Equal([0, 1], users.Columns.Select(c => c.Ordinal));
+        Assert.All(users.Columns, c =>
+        {
+            Assert.Equal("", c.DataType);
+            Assert.Equal(typeof(object), c.ClrType);
+            Assert.False(c.Nullable);
+            Assert.False(c.IsPrimaryKey);
+            Assert.Null(c.Comment);
+        });
+        Assert.Empty(users.ForeignKeys);
+        Assert.Empty(users.Indexes);
+        Assert.Null(users.Comment);
+        Assert.Empty(((DbExplorer.Core.Scripting.ICompletionSchema)schema).Routines);
+        Assert.False(((DbExplorer.Core.Scripting.ICompletionSchema)new DbExplorer.Core.Scripting.TableListSchema([])).IsFromCache);
     }
 
     // ---- FuzzyMatcher ----

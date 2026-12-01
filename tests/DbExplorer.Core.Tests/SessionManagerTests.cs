@@ -63,7 +63,7 @@ public class SessionManagerTests : IDisposable
         Assert.Equal(cfg, session.Config);
         Assert.Contains(session.Schema, t => t.Ref.Name == "users" && !t.IsView);
         Assert.Contains(session.Schema, t => t.Ref.Name == "v_users" && t.IsView);
-        var cached = cache.Load(cfg.Id);
+        var cached = cache.Load(cfg);
         Assert.Contains(cached, t => t.Ref.Name == "users" && t.Columns.SequenceEqual(new[] { "id", "name" }));
         Assert.Same(session, Assert.Single(manager.Open));
     }
@@ -102,7 +102,7 @@ public class SessionManagerTests : IDisposable
         await Assert.ThrowsAnyAsync<Exception>(() => manager.GetOrOpenAsync(cfg, CancellationToken.None));
 
         Assert.Empty(manager.Open);
-        Assert.Empty(cache.Load(cfg.Id));
+        Assert.Empty(cache.Load(cfg));
         // A later attempt retries instead of replaying the failure.
         File.Copy(CreateSqliteFile(), Path.Combine(_dir, "missing.db"));
         var session = await manager.GetOrOpenAsync(cfg, CancellationToken.None);
@@ -160,7 +160,7 @@ public class SessionManagerTests : IDisposable
         manager.Remove(cfg.Id);
 
         Assert.Empty(manager.Open);
-        Assert.Empty(cache.Load(cfg.Id));
+        Assert.Empty(cache.Load(cfg));
     }
 
     [Fact]
@@ -181,7 +181,7 @@ public class SessionManagerTests : IDisposable
         await manager.RefreshSchemaAsync(cfg.Id, CancellationToken.None);
 
         Assert.Contains(session.Schema, t => t.Ref.Name == "extra");
-        Assert.Contains(cache.Load(cfg.Id), t => t.Ref.Name == "extra");
+        Assert.Contains(cache.Load(cfg), t => t.Ref.Name == "extra");
     }
 
     [Fact]
@@ -269,7 +269,7 @@ public class SessionManagerTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => open);
         await observedCancel.Task.WaitAsync(TimeSpan.FromSeconds(5)); // the last waiter leaving cancels the connect itself
         Assert.Empty(manager.Open);
-        Assert.Empty(cache.Load(cfg.Id));
+        Assert.Empty(cache.Load(cfg));
     }
 
     [Fact]
@@ -349,7 +349,7 @@ public class SessionManagerTests : IDisposable
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => open);
         Assert.Empty(manager.Open);
-        Assert.Empty(cache.Load(cfg.Id));
+        Assert.Empty(cache.Load(cfg));
     }
 
     [Fact]
@@ -386,7 +386,8 @@ public class SessionManagerTests : IDisposable
         Assert.Equal("new-host", second.Config.Host);
         var open = Assert.Single(manager.Open);
         Assert.Same(second, open);
-        Assert.Single(cache.Load(old.Id));
+        Assert.Single(cache.Load(second.Config));   // the cache follows the settings that won
+        Assert.Empty(cache.Load(old));
     }
 
     [Fact]
