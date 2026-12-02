@@ -89,6 +89,9 @@ public sealed class DialogService(Window owner) : IDialogService
         confirm.Click += (_, _) => window.Close(true);
         cancel.Click += (_, _) => window.Close(false);
         if (danger) window.Opened += (_, _) => cancel.Focus();
-        return await window.ShowDialog<bool>(owner);
+        // Asked from a modal dialog (Settings), the question must be that dialog's child: as a sibling it leaves the dialog usable.
+        var parent = owner;
+        while (parent.OwnedWindows.LastOrDefault(w => w.IsVisible) is { } child) parent = child;
+        return await window.ShowDialog<bool>(parent);
     }
 }
