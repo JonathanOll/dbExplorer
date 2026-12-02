@@ -26,6 +26,15 @@ public enum ConnectionStage
 
     /// <summary>Anything else while connecting to the database.</summary>
     Database,
+
+    /// <summary>Finding or accepting the AWS credentials (profile, access keys, SSO sign-in).</summary>
+    AwsCredentials,
+
+    /// <summary>The AWS region or the custom endpoint: missing, invalid or unreachable.</summary>
+    AwsEndpoint,
+
+    /// <summary>AWS accepted the credentials but refused the call.</summary>
+    AwsPermission,
 }
 
 /// <summary>A connection failure that says which step failed. The message never holds a secret.</summary>
@@ -42,6 +51,9 @@ public class ConnectionStageException(ConnectionStage stage, string detail, Exce
         ConnectionStage.SshForward => "SSH tunnel, the SSH server cannot reach the database",
         ConnectionStage.Tls => "TLS, the secure connection failed",
         ConnectionStage.DatabaseSignIn => "Database sign-in failed",
+        ConnectionStage.AwsCredentials => "AWS credentials",
+        ConnectionStage.AwsEndpoint => "AWS region or endpoint",
+        ConnectionStage.AwsPermission => "AWS permission",
         _ => "Database connection failed",
     };
 

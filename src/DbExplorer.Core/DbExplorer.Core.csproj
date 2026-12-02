@@ -12,6 +12,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- AWSSDK.SSO and SSOOIDC are loaded by reflection for SSO profiles. SecurityToken (role_arn) is not shipped yet. -->
+    <PackageReference Include="AWSSDK.DynamoDBv2" Version="4.1.0.4" />
+    <PackageReference Include="AWSSDK.SSO" Version="4.1.0.4" />
+    <PackageReference Include="AWSSDK.SSOOIDC" Version="4.1.0.4" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
     <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" Version="7.1.2" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />

@@ -52,6 +52,15 @@ MySQL with binary logging also needs `log_bin_trust_function_creators = 1` (the 
 servers: `docker run -d -e MYSQL_ROOT_PASSWORD=pw -p 127.0.0.1:33306:3306 mysql:8.4` (or `mariadb:11.4` with
 `MARIADB_ROOT_PASSWORD`).
 
+DynamoDB has its own opt-in tests against DynamoDB Local: `DBX_DYNAMODB = 'http://127.0.0.1:8000'`, with
+`docker run -d -p 127.0.0.1:8000:8000 amazon/dynamodb-local`. Use `127.0.0.1`, not `localhost`: on Docker Desktop
+`localhost` tries IPv6 first and makes every first call about 2 seconds slower. The tests create uniquely named tables
+(`dbx_<guid>_a`, ...) and delete them, and assert nothing that Local does differently from the service. The differences
+seen in the spike: table names are case-insensitive, provisioned throughput is ignored, and `ExecuteStatement` honours
+`Limit` since Local 3.3.2 (older versions ignored it). Credential resolution is tested without a server, on temp AWS files:
+the test assembly points `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` at a sandbox before anything touches the SDK,
+which reads both once per process, so no test reads your real `~/.aws`.
+
 The SSH tunnel has its own opt-in test, `DBX_SSH = 'user:password@sshHost:22|targetHost:5432'` (the target is resolved from
 the SSH server). Without it the tests cover host key storage and refusal, the session / tunnel life cycle (a fake
 `ISshTunnel`), the failures of the real tunnel that need no server, and the TLS server name sent through a tunnel (a
@@ -122,8 +131,10 @@ What was tried, and what was kept:
 - **Avalonia/runtime options: rejected, no measurable gain.** `UseWin32().UseSkia()` instead of `UsePlatformDetect()`,
   an explicit default font, `RedirectionSurface` composition only, `InvariantGlobalization`, `UseNls`. There is no custom
   font or `WithInterFont` (the system font is used).
-- **Provider assemblies:** Npgsql, Microsoft.Data.SqlClient and MySqlConnector are not loaded at startup (checked from the loaded-assembly
-  list); they load on the first connection of that kind.
+- **Provider assemblies:** Npgsql, Microsoft.Data.SqlClient, MySqlConnector and the AWS SDK (`AWSSDK.*`) are not loaded at
+  startup (checked from the loaded-assembly list); they load on the first connection of that kind. For the AWS SDK this is
+  also pinned by tests: `AwsSdkIsolationTests` (no type outside `DbExplorer.Core.Documents.DynamoDb` names an SDK type) and
+  `StartupAssembliesTests` (launches the exe with a DynamoDB connection and reads the trace).
 - **Linked groups, reopen-closed-tab and fuzzy search: nothing runs before the first paint.** Groups are a few lines of the
   small `config.json` read on the worker thread; the Groups section of the tree is built in memory from it (no I/O, no
   database), and the run, switch, schema-check, reopen and quick-open code only runs on a command. A/B of the published exe
@@ -135,7 +146,8 @@ What was tried, and what was kept:
 With env `DBEXPLORER_STARTUP_TRACE=<file>` the app writes, about half a second after it is idle, one line per milestone
 (milliseconds since process start, JIT-ed method count) and the assemblies loaded at the first frame and at
 "interactive" (restored tabs laid out, UI thread idle). `measure-startup.ps1` sets it, prints both medians and fails when
-a database provider, SSH or Azure sign-in assembly is loaded before the first frame.
+a database provider, SSH, Azure sign-in or AWS SDK assembly is loaded before the first frame (its synthetic config holds a
+DynamoDB connection for that reason).
 
 Windows 10, 8 logical processors, published self-contained exe, medians of 12 warm launches, interleaved, `--data-dir` on
 synthetic data ("small": 8 connections; "large": 60 connections, 16 restored tabs, a 400-line script active):

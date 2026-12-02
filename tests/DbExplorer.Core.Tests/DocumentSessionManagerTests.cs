@@ -474,16 +474,23 @@ public class DocumentSessionManagerTests : IDisposable
         Assert.Equal("plain", docs.LastSecret);
         Assert.Null(manager.FindAny(cfg.Id));
 
-        // The static test uses DocumentDriverFactory, which has no DynamoDB driver until the SDK driver lands (T6 changes this).
-        var ex = await Assert.ThrowsAsync<NotSupportedException>(() => SessionManager.TestConnectionAsync(cfg, "plain", CancellationToken.None));
-        Assert.Contains("document driver", ex.Message);
+        // The static test goes through DocumentDriverFactory to the real DynamoDB driver: a Local emulator on a closed port
+        // fails at the endpoint stage, without touching the developer's AWS files.
+        var local = cfg with { Database = "", Aws = new AwsConfig("", AwsAuthKind.Local, null, "http://127.0.0.1:1") };
+        var ex = await Assert.ThrowsAsync<ConnectionStageException>(() => SessionManager.TestConnectionAsync(local, null, CancellationToken.None));
+        Assert.Equal(ConnectionStage.AwsEndpoint, ex.Stage);
     }
 
     [Fact]
-    public void DocumentDriverFactory_HasNoDriverYet()
+    public void DocumentDriverFactory_GivesTheDynamoDbDriver_AndRefusesOtherKinds()
     {
-        var ex = Assert.Throws<NotSupportedException>(() => DocumentDriverFactory.For(DbKind.DynamoDb));
-        Assert.Equal("No document driver available for DynamoDb.", ex.Message);
+        var driver = DocumentDriverFactory.For(DbKind.DynamoDb);
+
+        Assert.IsType<DynamoDbDriver>(driver);
+        Assert.Equal(DbKind.DynamoDb, driver.Kind);
+        Assert.Same(driver, DocumentDriverFactory.For(DbKind.DynamoDb));
+        var ex = Assert.Throws<NotSupportedException>(() => DocumentDriverFactory.For(DbKind.Sqlite));
+        Assert.Equal("No document driver available for Sqlite.", ex.Message);
     }
 
     [Fact]

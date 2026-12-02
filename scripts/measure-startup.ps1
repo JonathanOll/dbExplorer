@@ -4,7 +4,7 @@
   Measures dbExplorer launch time: process start -> main window visible, plus working set after a settle delay.
 
 .DESCRIPTION
-  Safe by construction: every run uses a throw-away --data-dir (with a synthetic 8-connection config.json so the tree
+  Safe by construction: every run uses a throw-away --data-dir (with a synthetic 9-connection config.json so the tree
   is realistic) and a synthetic --dbeaver-dir inside it. Nothing of the real %APPDATA%\dbExplorer or DBeaver data is
   read or written. The script never sends keystrokes or clicks: it only enumerates top-level windows of the process it
   started (EnumWindows / IsWindowVisible) and reads its working set, then kills it.
@@ -14,7 +14,7 @@
 
   The app also writes its own timing trace (env DBEXPLORER_STARTUP_TRACE): milliseconds from process start to the first
   painted frame and to "interactive" (restored tabs laid out, UI thread idle). The script FAILS when a database
-  provider, SSH or Azure sign-in assembly was already loaded at the first frame.
+  provider, SSH, Azure sign-in or AWS SDK assembly was already loaded at the first frame.
 
 .PARAMETER ExePath   Path to DbExplorer.exe (default: the Release build output of this repo).
 .PARAMETER Runs      Number of launches (default 10, including the cold first one).
@@ -105,6 +105,13 @@ function New-SyntheticDataDir {
             Encrypt = $false; TrustServerCertificate = $true; ReadOnly = $false
         }
     }
+    # A DynamoDB Local connection, never opened here: the AWS SDK must stay unloaded until a connect.
+    $conns = @($conns) + [ordered]@{
+        Id = [Guid]::NewGuid().ToString(); Name = 'Synthetic DynamoDB'; Kind = 'DynamoDb'; Folder = $folders[0]
+        Host = $null; Port = $null; Database = 'eu-west-3'; User = $null; ProtectedPassword = $null
+        Encrypt = $false; TrustServerCertificate = $false; ReadOnly = $true
+        Aws = @{ Region = 'eu-west-3'; Auth = 'Local'; Endpoint = 'http://127.0.0.1:8000' }
+    }
     $cfg = [ordered]@{ Folders = $folders; Connections = @($conns); VirtualKeys = @{} }
     $cfg | ConvertTo-Json -Depth 6 | Set-Content -Encoding UTF8 (Join-Path $root 'config.json')
     if ($SessionTabs -gt 0) {
@@ -131,7 +138,7 @@ function Get-Stat($values) {
 }
 
 # Must not be loaded before the first frame: each is only needed once a connection of its kind opens.
-$heavy = '^(Microsoft\.Data\.|Npgsql$|MySqlConnector$|SQLitePCLRaw|Renci\.|BouncyCastle|Azure\.|Microsoft\.Identity)'
+$heavy = '^(Microsoft\.Data\.|Npgsql$|MySqlConnector$|SQLitePCLRaw|Renci\.|BouncyCastle|Azure\.|Microsoft\.Identity|AWSSDK\.)'
 $frame = New-Object System.Collections.Generic.List[double]
 $ready = New-Object System.Collections.Generic.List[double]
 $early = New-Object System.Collections.Generic.SortedSet[string]
