@@ -351,6 +351,18 @@ public class ShortcutLabelsTests : ShellTestBase, IDisposable
         Assert.Equal("", KeyHint.Suffix(bindings, "no.such.command"));
     }
 
+    [Fact]
+    public void KeyHint_WritesTheKeyAsTheLayoutPrintsIt()
+    {
+        // The US text of "Ctrl+/" is "Ctrl+/"; on AZERTY the same key prints ":".
+        var azerty = new KeyLabels(vk => vk == 0xBF ? ':' : ' ');
+        var bindings = NewService();
+
+        Assert.Equal(" (Ctrl+:)", KeyHint.Suffix(bindings, "script.toggle-comment", azerty));
+        Assert.Equal(", then press Ctrl+: to comment.", KeyHint.ThenPress(bindings, "script.toggle-comment", " to comment", azerty));
+        Assert.Equal(" (Ctrl+N)", KeyHint.Suffix(bindings, "file.new-script", azerty));
+    }
+
     // ---- the views: menus, tooltips and key caps follow the bindings while they are shown ----
 
     private static void Settle() => Dispatcher.UIThread.RunJobs();
