@@ -114,6 +114,9 @@ tooltip and key hint of the app follows at once.
 - `Ctrl+Alt` with a character key is applied with an amber warning: on AZERTY and other layouts `AltGr` is `Ctrl+Alt`, so
   that combination also types a character.
 - The undo button of a row puts back its default keys; **Reset to defaults** in the page header puts back all of them.
+- **Preset** (under the filter box): Visual Studio, VS Code or Rider. Pick one and press **Apply**: it replaces *all* your
+  custom shortcuts, after a confirmation that counts the shortcuts that go and names the commands left without a key. A
+  preset is an action, not a mode: nothing remembers which one you applied, and every row stays editable afterwards.
 
 The defaults are the table above; in the code they live in `ShortcutCatalogue` (`src/DbExplorer.Core/Shortcuts/`). Only the
 changes are saved, in `config.json` (section `Settings`, `KeyBindings.Overrides`: command id -> its keys, an empty list for a

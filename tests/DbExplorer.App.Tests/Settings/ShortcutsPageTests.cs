@@ -364,6 +364,207 @@ public class ShortcutsPageTests
         Assert.Contains("| `Ctrl+K, Ctrl+D` |", text);
     }
 
+    // ---- presets ----
+
+    private static ShortcutPreset Preset(string name, params (string Id, string[] Gestures)[] entries) =>
+        new(name, entries.ToDictionary(e => e.Id, e => e.Gestures));
+
+    private static async Task Customise(Rig rig)
+    {
+        await rig.Page.AssignAsync("go.table", G("Ctrl+Shift+J"));
+        await rig.Page.AssignAsync("go.history", G("Ctrl+Shift+Y"));
+    }
+
+    [Fact]
+    public void PresetNames_ListsThePresetsInOrder() =>
+        Assert.Equal(["Visual Studio", "VS Code", "Rider"], new Rig().Page.PresetNames);
+
+    [Fact]
+    public async Task ApplyPreset_AsksWithTheCountAndTheLosers()
+    {
+        var rig = new Rig();
+        await Customise(rig);
+        rig.Asked.Clear();
+
+        await rig.Page.ApplyPresetAsync("VS Code");
+
+        var (title, message) = Assert.Single(rig.Asked);
+        Assert.Equal("Apply preset", title);
+        Assert.StartsWith("VS Code replaces your 2 custom shortcuts. These commands will have no shortcut: ", message);
+        Assert.Contains("Keyboard shortcuts", message);   // F1 goes to the palette
+        Assert.EndsWith(".", message);
+        // A command that keeps a key is not listed.
+        Assert.DoesNotContain("Go to a table or object of the selected connection", message);
+    }
+
+    [Fact]
+    public async Task ApplyPreset_SaysOneCustomShortcut_InTheSingular()
+    {
+        var rig = new Rig();
+        await rig.Page.AssignAsync("go.table", G("Ctrl+Shift+J"));
+        rig.Asked.Clear();
+
+        await rig.Page.ApplyPresetAsync(Preset("Mine", ("app.shortcuts", [])));
+
+        Assert.Equal([("Apply preset", "Mine replaces your 1 custom shortcut. These commands will have no shortcut: Keyboard shortcuts.")], rig.Asked);
+    }
+
+    [Fact]
+    public async Task ApplyPreset_WithNoCustomShortcut_ButALoser_NamesTheLoser_WithoutTheCount()
+    {
+        var rig = new Rig();
+
+        await rig.Page.ApplyPresetAsync(Preset("Mine", ("app.shortcuts", [])));
+
+        Assert.Equal([("Apply preset", "Apply Mine? These commands will have no shortcut: Keyboard shortcuts.")], rig.Asked);
+    }
+
+    [Fact]
+    public async Task ApplyPreset_WithOnlyCustomShortcuts_AndNoLoser_SaysNoLoser()
+    {
+        var rig = new Rig();
+        await rig.Page.AssignAsync("go.table", G("Ctrl+Shift+J"));
+        rig.Asked.Clear();
+
+        await rig.Page.ApplyPresetAsync(Preset("Mine", ("go.history", ["Ctrl+Shift+H"])));
+
+        Assert.Equal([("Apply preset", "Mine replaces your 1 custom shortcut.")], rig.Asked);
+    }
+
+    [Fact]
+    public async Task ApplyPreset_WithNothingCustom_AndNobodyLosing_AsksTheShortForm()
+    {
+        var rig = new Rig();
+
+        // None of the shipped presets frees a key from nobody, so the short form is tested with a harmless one.
+        await rig.Page.ApplyPresetAsync(Preset("Mine", ("go.table", ["Ctrl+P"])));
+
+        Assert.Equal([("Apply preset", "Apply Mine?")], rig.Asked);
+    }
+
+    [Fact]
+    public async Task ApplyPreset_No_ChangesNothing()
+    {
+        var rig = new Rig { Answer = false };
+        await Customise(rig);
+        var saves = rig.Saved.Count;
+
+        await rig.Page.ApplyPresetAsync("VS Code");
+
+        Assert.Single(rig.Asked, a => a.Title == "Apply preset");
+        Assert.Equal(saves, rig.Saved.Count);
+        Assert.Equal(["go.history", "go.table"], rig.Keys.Map.Overrides.Keys.Order());
+        Assert.Equal(["Ctrl+T", "Ctrl+Shift+J"], rig.Chips("go.table"));
+        Assert.Equal(["F1"], rig.Chips("app.shortcuts"));
+    }
+
+    [Fact]
+    public async Task ApplyPreset_Yes_ReplacesAllOverrides_AndRowsStayEditable()
+    {
+        var rig = new Rig();
+        await Customise(rig);
+
+        await rig.Page.ApplyPresetAsync("VS Code");
+
+        // The user's own keys are gone, the preset's are in.
+        Assert.Equal(["Ctrl+P"], rig.Chips("go.table"));
+        Assert.Equal(["Ctrl+Shift+H"], rig.Chips("go.history"));
+        Assert.False(rig.Row("go.history").IsCustomised);
+        Assert.Equal(["Ctrl+Shift+P", "F1"], rig.Chips("app.command-palette"));
+        Assert.True(rig.Row("app.shortcuts").IsUnassigned);
+        Assert.Equal(["Ctrl+P"], rig.Saved.Last().KeyBindings.Overrides["go.table"]);
+        Assert.True(rig.Page.CanReset);
+        Assert.All(rig.Page.VisibleSections.SelectMany(s => s.Rows).Where(r => !r.IsFixed),
+            r => Assert.True(r.BeginCaptureCommand.CanExecute(null)));
+    }
+
+    [Fact]
+    public async Task ApplyPreset_KeepsTheListInstance_SoTheViewIsNotRebuilt()
+    {
+        var rig = new Rig();
+        var before = rig.Page.VisibleSections;
+
+        await rig.Page.ApplyPresetAsync("VS Code");
+
+        Assert.Same(before, rig.Page.VisibleSections);
+    }
+
+    [Fact]
+    public async Task ApplyPreset_ThenAssign_Works()
+    {
+        var rig = new Rig();
+        await rig.Page.ApplyPresetAsync("VS Code");
+
+        var row = rig.Row("go.history");
+        row.BeginCaptureCommand.Execute(null);
+        Assert.True(row.IsCapturing);
+        await row.AssignCommand.ExecuteAsync(G("Ctrl+Shift+J"));
+
+        Assert.Equal(["Ctrl+Shift+H", "Ctrl+Shift+J"], rig.Chips("go.history"));
+        Assert.True(await rig.Page.AssignAsync("app.shortcuts", G("Ctrl+Shift+F1")));
+        Assert.Equal(["Ctrl+Shift+F1"], rig.Chips("app.shortcuts"));
+        // A removal and a reset still work on a row the preset changed.
+        rig.Page.RemoveGesture("go.table", G("Ctrl+P"));
+        Assert.True(rig.Row("go.table").IsUnassigned);
+        rig.Row("go.table").ResetCommand.Execute(null);
+        Assert.Equal(["Ctrl+T"], rig.Chips("go.table"));
+    }
+
+    [Fact]
+    public async Task Preset_DoesNotRemainSelected_AfterApplying()
+    {
+        var rig = new Rig();
+        rig.Page.SelectedPreset = "VS Code";
+        Assert.True(rig.Page.ApplySelectedPresetCommand.CanExecute(null));
+
+        await rig.Page.ApplySelectedPresetCommand.ExecuteAsync(null);
+
+        Assert.Single(rig.Asked);
+        Assert.Equal(["Ctrl+P"], rig.Chips("go.table"));
+        Assert.Null(rig.Page.SelectedPreset);
+        Assert.False(rig.Page.ApplySelectedPresetCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Preset_StaysSelected_WhenTheUserDeclines()
+    {
+        var rig = new Rig { Answer = false };
+        rig.Page.SelectedPreset = "Rider";
+
+        await rig.Page.ApplySelectedPresetCommand.ExecuteAsync(null);
+
+        Assert.Equal("Rider", rig.Page.SelectedPreset);
+    }
+
+    [Fact]
+    public void ApplyButton_IsDisabledUntilAPresetIsPicked_AndSaysWhy()
+    {
+        var rig = new Rig();
+        Assert.False(rig.Page.ApplySelectedPresetCommand.CanExecute(null));
+        Assert.Equal("Choose a preset first", rig.Page.ApplyTooltip);
+
+        rig.Page.SelectedPreset = "Rider";
+
+        Assert.True(rig.Page.ApplySelectedPresetCommand.CanExecute(null));
+        Assert.Equal("Replace all your shortcuts with a preset", rig.Page.ApplyTooltip);
+    }
+
+    [Fact]
+    public async Task ApplyPreset_WithoutAConfirmation_AppliesNothing()
+    {
+        var service = new SettingsService(new());
+        var keys = new KeyBindingService(service);
+        var page = new ShortcutsSettingsPage(new SettingsContext(service) { Keys = keys });
+
+        await page.ApplyPresetAsync("VS Code");
+
+        Assert.Empty(keys.Map.Overrides);
+    }
+
+    [Fact]
+    public async Task ApplyPreset_UnknownName_Throws() =>
+        await Assert.ThrowsAsync<ArgumentException>(() => new Rig().Page.ApplyPresetAsync("Emacs"));
+
     // ---- following the service ----
 
     [Fact]

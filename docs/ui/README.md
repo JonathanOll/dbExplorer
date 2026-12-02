@@ -289,8 +289,10 @@ current-cell frame: 2 px accent, inside the cell).
   `ShortcutCaptureBox` (a "+" key cap: click, `Enter` or `Space` records, "Press keys..." on `DbxAccentSoft` with an accent
   frame) and an undo button (disabled with "Already the default"); a refused key gets a `fielderror` line, a warning a
   `fieldwarn` line. Fixed rows are disabled (dimmed) with a tooltip and have no key box. While the box records, it handles every
-  key and the dialog's own `Esc` / `Ctrl+F` stand aside. "Reset all" is the page's "Reset to defaults". Scenes:
-  `settings-shortcuts`, `settings-shortcuts-capture`, `settings-shortcuts-125`.
+  key and the dialog's own `Esc` / `Ctrl+F` stand aside. "Reset all" is the page's "Reset to defaults". A second line under the
+  filter box has the "Preset" combo (Visual Studio, VS Code, Rider) and a secondary "Apply" button, disabled with a tooltip until a
+  preset is picked; applying confirms first, replaces all custom shortcuts and clears the combo. Scenes:
+  `settings-shortcuts`, `settings-shortcuts-capture`, `settings-shortcuts-presets`, `settings-shortcuts-125`.
 - **What's new window** (`WhatsNewDialog`, opened through `IUpgradeDialogs.ShowWhatsNewAsync`, after an update and from Help > What's new): header band with the version, a scrollable list under the group titles New / Fixed / Faster (empty groups hidden), each entry a sentence with its scope as a muted `Border.badge` on the right, an "N older changes" ghost link line after 40 entries, one accent "Close" button (`Enter` / `Esc`, has the focus; arrows, `PageUp` / `PageDown`, `Home` / `End` scroll). Scenes: `whats-new`, `whats-new-cap`.
 - **Dialogs**: shared `DialogHeader` / `DialogFooter` (`DialogParts.cs`): icon tile, title, subtitle; footer with verb buttons
   ("Add connection", "Create group", "Save"). Inline field errors (`TextBox.error` + `TextBlock.fielderror`). Destructive
@@ -310,7 +312,7 @@ dotnet run --project tools/UiShots -- --scroll 3        # scroll benchmark of a 
 Scenes: `er-diagram`, `er-diagram-focus`, `er-diagram-hover`, `er-diagram-large`, `er-diagram-export`, `empty`, `main-table`, `table-edit`, `table-structure`, `table-structure-wide`, `script`, `script-error`, `script-empty`, `script-hover`, `script-write-check`, `quick-open`, `quick-open-extended`, `quick-open-words`, `connection-dialog`, `connection-dialog-entra`, `connection-dialog-ssh`, `connection-dialog-tls`, `host-key-dialog`,
 `sql-preview`, `virtual-key`, `history` (the Query history window), `search`, `search-data`, `format-sql`, `confirm-dialog`, `live-theme-switch` (flips the theme while the window shows),
 `main-table-125` (1024x640 DIP, the 1280x800 window at 125 percent scaling), the Settings dialog (`settings-appearance`,
-`settings-editor`, `settings-results`, `settings-history`, `settings-format`, `settings-shortcuts`, `settings-shortcuts-capture`, `settings-upgrade`, `settings-search`, `settings-appearance-125`, `settings-shortcuts-125`), `settings-claude`, `settings-claude-activity`, `script-claude`,
+`settings-editor`, `settings-results`, `settings-history`, `settings-format`, `settings-shortcuts`, `settings-shortcuts-capture`, `settings-shortcuts-presets`, `settings-upgrade`, `settings-search`, `settings-appearance-125`, `settings-shortcuts-125`), `settings-claude`, `settings-claude-activity`, `script-claude`,
 `claude-preview`, `claude-diff`, `claude-generate`, `claude-plan`, `claude-upgrade`,
 `main-table-settings` and `script-settings` (UI scale 125 %, purple accent, Compact density), the script preview of the Upgrade
 dialog (`upgrade-scripts`, `upgrade-scripts-filter`, `upgrade-scripts-nomatch`), and for linked groups `groups-tree` (the Groups

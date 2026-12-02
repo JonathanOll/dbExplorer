@@ -399,6 +399,7 @@ internal static partial class Scenes
         ("settings-format", d => SettingsDialogScene(d, "format")),
         ("settings-shortcuts", d => ShortcutsSettingsScene(d, capture: false)),
         ("settings-shortcuts-capture", d => ShortcutsSettingsScene(d, capture: true)),
+        ("settings-shortcuts-presets", d => ShortcutsSettingsScene(d, capture: false, preset: "VS Code")),
         ("settings-upgrade", d => SettingsDialogScene(d, "upgrade")),
         ("settings-claude", d => ClaudeSettingsScene(d, bottom: false)),
         ("settings-claude-activity", d => ClaudeSettingsScene(d, bottom: true)),
@@ -1030,7 +1031,7 @@ internal static partial class Scenes
     // table), an applied key with the AltGr warning (Go to table in all connections) and an unassigned row (navigator). The
     // edits go through the page in this order because each change clears the messages of the rows; the refused one, which
     // changes nothing, comes last. Its own settings service: the overrides do not leak into the next scenes.
-    private static async Task<Window?> ShortcutsSettingsScene(Demo d, bool capture)
+    private static async Task<Window?> ShortcutsSettingsScene(Demo d, bool capture, string? preset = null)
     {
         await Open(d);
         var service = new SettingsService(SettingsService.Instance.Current);
@@ -1042,6 +1043,7 @@ internal static partial class Scenes
         keys.Remove("view.navigator", DbExplorer.Core.Shortcuts.Gesture.Parse("Ctrl+B"));
         await page.AssignAsync("go.table-anywhere", DbExplorer.Core.Shortcuts.Gesture.Parse("Ctrl+Alt+E"));
         await page.AssignAsync("app.command-palette", DbExplorer.Core.Shortcuts.Gesture.Parse("F1"));
+        page.SelectedPreset = preset;   // the Apply button enabled, as when a preset was just picked
         var dialog = new SettingsDialog { DataContext = vm };
         dialog.Show(d.Window);
         await Settle();

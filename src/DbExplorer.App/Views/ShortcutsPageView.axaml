@@ -5,7 +5,7 @@
              x:Class="DbExplorer.App.Views.ShortcutsPageView"
              x:DataType="vm:ShortcutsSettingsPage">
   <StackPanel Spacing="14">
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="10">
       <TextBox Text="{Binding SearchText}" Watermark="Filter by key or action" AutomationProperties.Name="Filter the shortcuts" />
       <Button Grid.Column="1" Command="{Binding CopyMarkdownCommand}" ToolTip.Tip="Copy the whole list as a markdown table"
               AutomationProperties.Name="Copy the shortcuts as markdown">
@@ -14,6 +14,14 @@
           <TextBlock Text="Copy as markdown" />
         </StackPanel>
       </Button>
+      <!-- A preset is an action: the box clears after Apply, and Apply says why it is disabled. A second line so a narrow
+           dialog (UI scale 125 %) keeps the filter box wide enough to use. -->
+      <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="10">
+        <ComboBox ItemsSource="{Binding PresetNames}" SelectedItem="{Binding SelectedPreset}" PlaceholderText="Preset"
+                  MinWidth="180" ToolTip.Tip="Replace all your shortcuts with the keys of another editor" AutomationProperties.Name="Preset" />
+        <Button Content="Apply" Command="{Binding ApplySelectedPresetCommand}"
+                ToolTip.Tip="{Binding ApplyTooltip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Apply preset" />
+      </StackPanel>
     </Grid>
 
     <ItemsControl ItemsSource="{Binding VisibleSections}">

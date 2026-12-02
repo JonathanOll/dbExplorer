@@ -152,6 +152,57 @@ public sealed partial class ShortcutsSettingsPage : SettingsPageViewModel, IDisp
 
     public override void ResetToDefaults() => _keys.ResetAll();
 
+    // ---- presets ----
+
+    /// <summary>The names the preset box offers (<see cref="ShortcutPresets.All"/>).</summary>
+    public IReadOnlyList<string> PresetNames { get; } = [.. ShortcutPresets.All.Select(p => p.Name)];
+
+    /// <summary>The box's choice. A preset is an action, not a mode: it is cleared once applied.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ApplySelectedPresetCommand))]
+    [NotifyPropertyChangedFor(nameof(ApplyTooltip))]
+    private string? _selectedPreset;
+
+    /// <summary>What the Apply button says: what it does, or why it is disabled.</summary>
+    public string ApplyTooltip => SelectedPreset is null ? "Choose a preset first" : "Replace all your shortcuts with a preset";
+
+    private bool CanApplySelectedPreset() => SelectedPreset is not null;
+
+    [RelayCommand(CanExecute = nameof(CanApplySelectedPreset))]
+    private async Task ApplySelectedPreset()
+    {
+        if (SelectedPreset is { } name && await ApplyPresetAsync(name)) SelectedPreset = null;
+    }
+
+    /// <summary>
+    /// Replaces every shortcut with the preset's after the user confirms: the question counts the custom shortcuts that go and names
+    /// the commands left without a key. Both come from the preset applied to a copy of the map, so nothing changes before the yes.
+    /// </summary>
+    public Task<bool> ApplyPresetAsync(string name) =>
+        ApplyPresetAsync(ShortcutPresets.All.FirstOrDefault(p => p.Name == name) ?? throw new ArgumentException($"No shortcut preset '{name}'.", nameof(name)));
+
+    internal async Task<bool> ApplyPresetAsync(ShortcutPreset preset)
+    {
+        if (_ctx.Confirm is null) return false;
+
+        var now = _keys.Map;
+        var after = now.ApplyPreset(preset);
+        // Commands that have a key now and none after: a command that never had one is not a loss.
+        var losing = ShortcutCatalogue.All
+            .Where(c => c.Rebindable && now.GesturesOf(c.Id).Count > 0 && after.GesturesOf(c.Id).Count == 0)
+            .Select(c => c.Title).ToList();
+        var replaced = now.Overrides.Count;
+
+        var lost = losing.Count > 0 ? $"These commands will have no shortcut: {string.Join(", ", losing)}." : null;
+        var question = replaced > 0
+            ? $"{preset.Name} replaces your {replaced} custom shortcut{(replaced == 1 ? "" : "s")}." + (lost is null ? "" : " " + lost)
+            : $"Apply {preset.Name}?" + (lost is null ? "" : " " + lost);
+        if (!await _ctx.Confirm("Apply preset", question)) return false;
+
+        _keys.ApplyPreset(preset);
+        return true;
+    }
+
     /// <summary>Puts one row in capture (the view then waits for a key press); only one row captures at a time.</summary>
     internal void BeginCapture(ShortcutRowViewModel row)
     {
