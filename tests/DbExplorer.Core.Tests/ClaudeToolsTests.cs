@@ -113,6 +113,34 @@ public sealed class ClaudeToolsTests : IDisposable
         Assert.DoesNotContain(_dir.Replace("\\", "\\\\"), list.GetRawText());   // the file name, not the path
     }
 
+    private void AllowDynamo()
+    {
+        var dynamo = new ConnectionConfig(Guid.NewGuid(), "dynamo", DbKind.DynamoDb, null, null, null, "eu-west-3", null, null, false, false, true)
+        { Aws = new AwsConfig("eu-west-3", AwsAuthKind.Local, null, "http://127.0.0.1:1") };
+        _config.Connections.Add(dynamo);
+        _config.Claude.Connections[dynamo.Id] = ClaudeAccess.Schema;
+    }
+
+    [Fact]
+    public async Task ListConnections_DocumentConnection_IsMarkedUnavailable()
+    {
+        AllowDynamo();
+        var list = await Ok("list_connections");
+        var item = list.GetProperty("connections").EnumerateArray().Single(c => c.GetProperty("name").GetString() == "dynamo");
+        Assert.Equal("DynamoDB is not supported by Claude Code access yet.", item.GetProperty("unavailable").GetString());
+    }
+
+    [Fact]
+    public async Task ListObjects_OnADocumentConnection_IsRefused()
+    {
+        AllowDynamo();
+        Assert.Equal("DynamoDB is not supported by Claude Code access yet.", await Refused("list_objects", new { connection = "dynamo" }));
+        // open_script_tab does not connect, so it has its own refusal: no SQL tab on a document connection.
+        Assert.Equal("DynamoDB is not supported by Claude Code access yet.",
+            await Refused("open_script_tab", new { connection = "dynamo", sql = "select 1" }));
+        Assert.Empty(_app.Requests);
+    }
+
     [Theory]
     [InlineData("prod")]
     [InlineData("hidden")]

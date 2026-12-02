@@ -329,6 +329,10 @@ public sealed class ClaudeTools(
     private async Task<string> OpenScriptAsync(AppConfig config, ClaudeArguments args, Call call, CancellationToken ct)
     {
         var (connection, _) = Resolve(config, args, call);
+        // This tool opens a script without connecting, so it never reaches the check of ClaudeDatabase; a SQL tab on a
+        // document connection would be a dead end.
+        if (EngineCapabilities.For(connection.Kind).IsDocument)
+            throw new ClaudeRefusedException(ClaudePolicy.CannotConnectUnattended(connection)!);
         var sql = args.Required("sql", 100_000);
         var title = args.Optional("title", 60);
         call.Detail = sql;

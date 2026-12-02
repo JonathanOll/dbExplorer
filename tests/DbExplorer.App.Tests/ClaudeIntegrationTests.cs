@@ -283,6 +283,18 @@ public sealed class ClaudeIntegrationTests : IDisposable
         Assert.Empty(_tree.Config.Claude.Connections);
     }
 
+    [Fact]
+    public void ClaudePage_DoesNotOfferDocumentConnections()
+    {
+        var dynamo = new ConnectionConfig(Guid.NewGuid(), "dynamo", DbKind.DynamoDb, null, null, null, "eu-west-3", null, null, false, false, true)
+        { Aws = new AwsConfig("eu-west-3", AwsAuthKind.Local, null, "http://127.0.0.1:1") };
+        var access = new ClaudeSettingsAccess(() => _tree.Config.Claude, () => [_data, dynamo], _tree.SetClaude,
+            new ClaudeActivityLog(Path.Combine(_fx.Fx.Dir, "activity.jsonl")), "claude mcp add");
+        using var vm = new SettingsViewModel(new SettingsContext(new SettingsService(new AppSettings())) { Claude = access }, "claude");
+        var page = Assert.IsType<ClaudeSettingsPage>(vm.SelectedPage);
+        Assert.Equal(["data"], page.Connections.Select(r => r.Name));
+    }
+
     [AvaloniaFact]
     public void SettingsPage_Renders()
     {

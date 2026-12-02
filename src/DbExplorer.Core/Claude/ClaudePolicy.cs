@@ -30,10 +30,13 @@ public static class ClaudePolicy
 
     /// <summary>
     /// Why an MCP call may not open the connection: signing in would show a window, which only the user may trigger.
-    /// SSH servers need no entry here: without a prompt an unknown host key is refused.
+    /// SSH servers need no entry here: without a prompt an unknown host key is refused. A document engine is not reachable
+    /// through the SQL tools at all, so it is refused here too (it has no SQL driver to open).
     /// </summary>
     public static string? CannotConnectUnattended(ConnectionConfig connection) =>
-        connection.Auth == AuthMode.EntraInteractive
+        EngineCapabilities.For(connection.Kind).IsDocument
+            ? $"{connection.Kind.ShortName()} is not supported by Claude Code access yet."
+        : connection.Auth == AuthMode.EntraInteractive
             ? "This connection signs in interactively (Microsoft Entra with MFA): Claude Code cannot open it."
             : null;
 

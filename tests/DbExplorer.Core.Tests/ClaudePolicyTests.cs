@@ -69,6 +69,14 @@ public sealed class ClaudePolicyTests
     }
 
     [Fact]
+    public void CannotConnectUnattended_DocumentConnection_SaysUnsupported()
+    {
+        // Checked before the Entra case: a document connection never reaches the sign-in question.
+        var dynamo = Conn(DbKind.DynamoDb) with { Auth = AuthMode.EntraInteractive };
+        Assert.Equal("DynamoDB is not supported by Claude Code access yet.", ClaudePolicy.CannotConnectUnattended(dynamo));
+    }
+
+    [Fact]
     public void Settings_SurviveASaveAndLoad_AndOldFilesLoadOff()
     {
         var file = Path.Combine(Path.GetTempPath(), $"dbx-claude-{Guid.NewGuid():N}.json");

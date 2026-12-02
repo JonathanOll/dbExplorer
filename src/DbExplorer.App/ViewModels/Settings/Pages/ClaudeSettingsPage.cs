@@ -98,7 +98,8 @@ public sealed partial class ClaudeSettingsPage : SettingsPageViewModel
     {
         _ctx = ctx;
         _access = access;
-        Connections = access.Connections().Select(c => new ClaudeConnectionRow(this, c)).ToList();
+        // Claude Code has no document access yet: offering the choice would promise something the tools refuse.
+        Connections = access.Connections().Where(c => !EngineCapabilities.For(c.Kind).IsDocument).Select(c => new ClaudeConnectionRow(this, c)).ToList();
         LoadActivity();
     }
 
