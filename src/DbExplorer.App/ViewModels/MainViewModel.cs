@@ -27,6 +27,7 @@ public partial class MainViewModel : ObservableObject
         Tree.DiagramOpener = (connection, request) => OpenDiagram(connection, request);
         Tabs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmptyState));
         WatchForCompare();
+        WatchShortcuts();
         // The tree rebuilds (Reset first) whenever groups or connections change: open tabs repaint their database selector.
         Tree.Nodes.CollectionChanged += (_, e) =>
         {

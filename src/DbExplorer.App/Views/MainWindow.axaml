@@ -692,7 +692,7 @@
               <StackPanel Classes="empty" Margin="16" IsVisible="{Binding Tree.NoMatch}">
                 <PathIcon Data="{StaticResource IconSearch}" />
                 <TextBlock Classes="h2" Text="No match" />
-                <TextBlock Classes="dim" Text="Nothing in the navigator contains that text. Tables are searched in the connections you opened; Ctrl+Shift+P searches every cached table." />
+                <TextBlock Classes="dim" Text="{Binding NoMatchText}" />
                 <Button Content="Clear the filter" Command="{Binding Tree.ClearFilterCommand}" />
               </StackPanel>
             </Panel>
@@ -821,7 +821,7 @@
               <Border BorderBrush="{DynamicResource DbxBorderSubtle}" BorderThickness="0,1,0,0" Padding="0,16,0,0">
                 <StackPanel Spacing="8">
                   <TextBlock Classes="section" Text="Shortcuts" Margin="0" />
-                  <ItemsControl ItemsSource="{x:Static views:ShortcutCatalog.Highlights}">
+                  <ItemsControl ItemsSource="{Binding ShortcutHighlights}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="views:ShortcutItem">
                         <Grid ColumnDefinitions="150,*" Margin="0,3">

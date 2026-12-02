@@ -389,6 +389,60 @@ public class ShortcutLabelsTests : ShellTestBase, IDisposable
         window.Close();
     }
 
+    [Fact]
+    public void NoMatchText_NamesTheCurrentKey_AndSaysNothingOfAKeyWhenUnassigned()
+    {
+        var main = NewMain();
+        var raised = new List<string?>();
+        main.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        Assert.Contains("then press Ctrl+Shift+P to search every cached table", main.NoMatchText);
+
+        Rebind(KeyBindingService.Current, "go.table-anywhere", "Ctrl+Alt+Y");
+        Assert.Contains(nameof(MainViewModel.NoMatchText), raised);
+        Assert.Contains("Ctrl+Alt+Y", main.NoMatchText);
+        Assert.DoesNotContain("Ctrl+Shift+P", main.NoMatchText);
+
+        Rebind(KeyBindingService.Current, "go.table-anywhere");
+        Assert.DoesNotContain("Ctrl", main.NoMatchText);
+        Assert.DoesNotContain("()", main.NoMatchText);
+        Assert.EndsWith("you opened.", main.NoMatchText);
+    }
+
+    [Fact]
+    public void ShortcutHighlights_FollowARebind()
+    {
+        var main = NewMain();
+        var raised = new List<string?>();
+        main.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        Assert.Contains(main.ShortcutHighlights, i => i.Keys == "Ctrl+T");
+
+        Rebind(KeyBindingService.Current, "go.table", "Ctrl+P");
+
+        Assert.Contains(nameof(MainViewModel.ShortcutHighlights), raised);
+        Assert.Contains(main.ShortcutHighlights, i => i.Keys == "Ctrl+P");
+        Assert.DoesNotContain(main.ShortcutHighlights, i => i.Keys == "Ctrl+T");
+    }
+
+    [AvaloniaFact]
+    public void WelcomeShortcutList_AndTheNoMatchSentence_RepaintAfterARebind()
+    {
+        var window = new MainWindow { DataContext = NewMain(), Width = 1200, Height = 700 };
+        window.Show();
+        Settle();
+        IEnumerable<string?> Texts() => window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text);
+        Assert.Contains(Texts(), t => t == KeyLabels.Show("Ctrl+T"));
+        Assert.Contains(Texts(), t => t is not null && t.Contains("every cached table") && t.Contains(KeyLabels.Show("Ctrl+Shift+P")));
+
+        Rebind(KeyBindingService.Current, "go.table", "Ctrl+P");
+        Rebind(KeyBindingService.Current, "go.table-anywhere", "Ctrl+Alt+Y");
+        Settle();
+
+        Assert.Contains(Texts(), t => t == KeyLabels.Show("Ctrl+P"));
+        Assert.DoesNotContain(Texts(), t => t == KeyLabels.Show("Ctrl+T"));
+        Assert.Contains(Texts(), t => t is not null && t.Contains("every cached table") && t.Contains(KeyLabels.Show("Ctrl+Alt+Y")));
+        window.Close();
+    }
+
     [AvaloniaFact]
     public void MenuItem_WithSeveralGestures_ShowsTheFirst()
     {
@@ -522,6 +576,12 @@ public class ShortcutLabelsTests : ShellTestBase, IDisposable
                 foreach (Match m in Regex.Matches(lines[i], "ToolTip\\.Tip=\"[^\"{]*\\(([^\")]+)\\)\""))
                     foreach (var key in Regex.Split(m.Groups[1].Value, " or | and "))
                         if (rebindable.Contains(key)) problems.Add($"{file}:{i + 1}: tooltip key {key}");
+
+                // A key written inside a sentence goes stale after a rebind just as a key cap does: whole words, in any text or tip.
+                foreach (Match m in Regex.Matches(lines[i], "\\b(?:Text|ToolTip\\.Tip)=\"([^\"{]*)\""))
+                    foreach (var key in rebindable)
+                        if (Regex.IsMatch(m.Groups[1].Value, $@"(?<![\w+]){Regex.Escape(key)}(?![\w+])") && !(fixedRefresh && key == "F5"))
+                            problems.Add($"{file}:{i + 1}: {key} inside \"{m.Groups[1].Value}\"");
             }
         }
 
