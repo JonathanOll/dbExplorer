@@ -506,7 +506,6 @@ public class ShortcutLabelsTests : ShellTestBase, IDisposable
         window.Close();
     }
 
-    // The views that show rebindable keys. Others name only fixed keys (the Claude panel's and the SQL preview's Ctrl+Enter, zooms).
     [AvaloniaFact]
     public void ABoundKeyCap_IsNotHeldByTheService_OnceDetached()
     {
@@ -531,9 +530,11 @@ public class ShortcutLabelsTests : ShellTestBase, IDisposable
         var text = Bound(new TextBlock(), TextBlock.TextProperty, new ShortcutKeyExtension("file.new-script"));
         window.Content = text;
         Settle();
-        Assert.Equal("Ctrl+N", text.Text);        return new WeakReference(text);
+        Assert.Equal("Ctrl+N", text.Text);
+        return new WeakReference(text);
     }
 
+    // The views that show rebindable keys. Others name only fixed keys (the Claude panel's and the SQL preview's Ctrl+Enter, zooms).
     private static readonly string[] BoundViews = ["MainWindow.axaml", "ScriptTabView.axaml", "TableTabView.axaml", "GroupSwitcher.axaml"];
 
     private static string ViewText(string file) => File.ReadAllText(Path.Combine(RepoRoot(), "src", "DbExplorer.App", "Views", file));
