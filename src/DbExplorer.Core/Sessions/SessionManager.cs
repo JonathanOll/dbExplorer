@@ -1,4 +1,5 @@
 using DbExplorer.Core.Config;
+using DbExplorer.Core.Documents;
 using DbExplorer.Core.Drivers;
 using DbExplorer.Core.Metadata;
 using DbExplorer.Core.Model;
@@ -7,30 +8,33 @@ using DbExplorer.Core.Tunnels;
 namespace DbExplorer.Core.Sessions;
 
 /// <summary>
-/// One <see cref="Session"/> per connection. Opening connects, loads the schema and writes the metadata cache.
-/// Connecting always runs on the thread pool so a slow or unreachable host never blocks the caller's thread.
+/// One open session per connection: a <see cref="Session"/> for a SQL engine, a <see cref="DocumentSession"/> for a document
+/// engine. Opening a SQL session connects, loads the schema and writes the metadata cache; opening a document session lists
+/// its tables. Connecting always runs on the thread pool so a slow or unreachable host never blocks the caller's thread.
 /// </summary>
 /// <remarks>
-/// A connect attempt is shared by all concurrent callers for the same connection settings and runs on its own
-/// cancellation source: it is cancelled only when the last waiting caller gives up, when the connection is
+/// A connect attempt (of either family) is shared by all concurrent callers for the same connection settings and runs on its
+/// own cancellation source: it is cancelled only when the last waiting caller gives up, when the connection is
 /// closed/removed, or when it is superseded by an attempt with different settings. A superseded or closed
 /// attempt never registers a session nor writes the metadata cache.
 /// </remarks>
 public class SessionManager(
     ConfigStore configStore, MetadataCache cache, ISecretProtector protector, Func<DbKind, IDbDriver>? driverFactory = null,
-    IHostKeyPrompt? hostKeyPrompt = null, SshTunnelFactory? tunnelFactory = null)
+    IHostKeyPrompt? hostKeyPrompt = null, SshTunnelFactory? tunnelFactory = null,
+    Func<DbKind, IDocumentDriver>? documentDrivers = null)
 {
     private readonly SshTunnelFactory _tunnels =
         tunnelFactory ?? SshTunnels.Factory(KnownHostsStore.NextTo(configStore.FilePath), protector, hostKeyPrompt);
     private readonly Func<DbKind, IDbDriver> _drivers =
         kind => (driverFactory ?? DriverFactory.For)(kind).WithSecrets(protector);
+    private readonly Func<DbKind, IDocumentDriver> _documentDrivers = documentDrivers ?? DocumentDriverFactory.For;
     private readonly object _gate = new();
 
     // Orders the metadata cache writes and deletes of all connections, so disk I/O never runs under _gate (which the UI
     // thread takes): a write checks under _gate that its session is still open, then writes, all under this lock, and a
     // delete takes it after detaching. Lock order: _cacheGate, then _gate.
     private readonly object _cacheGate = new();
-    private readonly Dictionary<Guid, Session> _open = new();
+    private readonly Dictionary<Guid, OpenSession> _open = new();
     private readonly Dictionary<Guid, Attempt> _pending = new();
 
     private sealed class Attempt(ConnectionConfig config)
@@ -41,18 +45,32 @@ public class SessionManager(
         public ConnectionConfig Latest { get; set; } = config;
         public CancellationTokenSource Cts { get; } = new();
         public int Waiters { get; set; }
-        public Task<Session> Task { get; set; } = null!;
+        public Task<OpenSession> Task { get; set; } = null!;
     }
 
     /// <summary>The store the app persists its config with (exposed for consumers that only hold the manager).</summary>
     public ConfigStore ConfigStore { get; } = configStore;
 
+    /// <summary>The open SQL sessions (document sessions are not listed).</summary>
     public IReadOnlyList<Session> Open
     {
-        get { lock (_gate) return _open.Values.ToList(); }
+        get { lock (_gate) return _open.Values.OfType<Session>().ToList(); }
     }
 
+    /// <summary>The open SQL session of a connection; null when not open or when it is a document connection.</summary>
     public Session? Find(Guid connectionId)
+    {
+        lock (_gate) return _open.GetValueOrDefault(connectionId) as Session;
+    }
+
+    /// <summary>The open document session of a connection; null when not open or when it is a SQL connection.</summary>
+    public DocumentSession? FindDocument(Guid connectionId)
+    {
+        lock (_gate) return _open.GetValueOrDefault(connectionId) as DocumentSession;
+    }
+
+    /// <summary>The open session of either family, for callers that only apply cosmetic config changes.</summary>
+    public OpenSession? FindAny(Guid connectionId)
     {
         lock (_gate) return _open.GetValueOrDefault(connectionId);
     }
@@ -61,13 +79,32 @@ public class SessionManager(
     /// Returns the open session for <paramref name="c"/>, opening it first when needed. A session or attempt made
     /// with different connection settings (host, password, ...) is replaced, never reused; cosmetic differences
     /// (name, folder, read-only) are not a difference. A failed attempt leaves nothing behind, so the next call
-    /// retries. Each (re)open loads a fresh schema and rewrites the metadata cache.
+    /// retries. Each (re)open loads a fresh schema and rewrites the metadata cache. A document connection is refused:
+    /// see <see cref="GetOrOpenDocumentAsync"/>.
     /// </summary>
     public async Task<Session> GetOrOpenAsync(ConnectionConfig c, CancellationToken ct)
     {
+        if (EngineCapabilities.For(c.Kind).IsDocument)
+            throw new InvalidOperationException($"'{c.Name}' is a {c.Kind.Display()} connection: open it with GetOrOpenDocumentAsync.");
+        return (Session)await GetOrOpenCoreAsync(c, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// As <see cref="GetOrOpenAsync"/> for a document connection: the same sharing, replacement and cancellation rules. Opening
+    /// lists the tables; nothing is written to the metadata cache. A SQL connection is refused.
+    /// </summary>
+    public async Task<DocumentSession> GetOrOpenDocumentAsync(ConnectionConfig c, CancellationToken ct)
+    {
+        if (!EngineCapabilities.For(c.Kind).IsDocument)
+            throw new InvalidOperationException($"'{c.Name}' is a {c.Kind.Display()} connection: open it with GetOrOpenAsync.");
+        return (DocumentSession)await GetOrOpenCoreAsync(c, ct).ConfigureAwait(false);
+    }
+
+    private async Task<OpenSession> GetOrOpenCoreAsync(ConnectionConfig c, CancellationToken ct)
+    {
         ct.ThrowIfCancellationRequested();
         Attempt? attempt;
-        Session? stale = null;
+        OpenSession? stale = null;
         lock (_gate)
         {
             if (_open.TryGetValue(c.Id, out var existing))
@@ -111,7 +148,7 @@ public class SessionManager(
     /// <summary>Closes the session (releasing its pooled connections) and abandons any pending connect.</summary>
     public void Close(Guid id)
     {
-        Session? session;
+        OpenSession? session;
         lock (_gate) session = Detach(id);
         session?.Dispose();
     }
@@ -122,7 +159,7 @@ public class SessionManager(
     /// </summary>
     public Task CloseInBackground(Guid id)
     {
-        Session? session;
+        OpenSession? session;
         lock (_gate) session = Detach(id);
         return session is null ? Task.CompletedTask : RunTeardown(session.Dispose);
     }
@@ -133,7 +170,7 @@ public class SessionManager(
     /// <summary>Closes the session and deletes its metadata cache (used when a connection is deleted).</summary>
     public void Remove(Guid id)
     {
-        Session? session;
+        OpenSession? session;
         lock (_gate) session = Detach(id);
         // After the detach: a write that starts now finds the session gone; one in progress finishes first, then is deleted.
         lock (_cacheGate) cache.Delete(id);
@@ -156,11 +193,27 @@ public class SessionManager(
         {
             lock (_gate)
             {
-                if (_open.GetValueOrDefault(id) != session) return; // closed meanwhile: do not resurrect the cache
+                if (!ReferenceEquals(_open.GetValueOrDefault(id), session)) return; // closed meanwhile: do not resurrect the cache
                 session.ReplaceSchema(schema);
             }
 
             TrySaveCache(session.Config, schema);
+        }
+    }
+
+    /// <summary>Lists the tables of an open document session again. No-op when not open; never resurrects a closed session.</summary>
+    public async Task RefreshDocumentTablesAsync(Guid id, CancellationToken ct)
+    {
+        var session = FindDocument(id);
+        if (session is null) return;
+        // Taken now: a close during the listing is then caught by the check below rather than failing the refresh.
+        var client = session.Client;
+        var tables = await Task.Run(() => client.ListTablesAsync(ct), ct).ConfigureAwait(false);
+
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_open.GetValueOrDefault(id), session)) return;   // closed or replaced meanwhile
+            session.ReplaceTables(tables);
         }
     }
 
@@ -183,14 +236,28 @@ public class SessionManager(
 
     /// <summary>Opens a throw-away direct connection with the given plain password to validate the settings.</summary>
     public static Task TestConnectionAsync(ConnectionConfig config, string? plainPassword, CancellationToken ct) =>
-        TestAsync(() => new ConnectionLink(DriverFactory.For(config.Kind), null), config, plainPassword, ct);
+        EngineCapabilities.For(config.Kind).IsDocument
+            ? TestDocumentAsync(DocumentDriverFactory.For, config, plainPassword, ct)
+            : TestAsync(() => new ConnectionLink(DriverFactory.For(config.Kind), null), config, plainPassword, ct);
 
     /// <summary>
     /// Opens a throw-away connection the way a session would (SSH tunnel, host key check, authentication). A failure is a
-    /// <see cref="ConnectionStageException"/> that says which step failed.
+    /// <see cref="ConnectionStageException"/> that says which step failed. A document connection makes a throw-away client.
     /// </summary>
     public Task TestAsync(ConnectionConfig config, string? plainPassword, CancellationToken ct) =>
-        TestAsync(() => ConnectionLink.For(config, _drivers(config.Kind), _tunnels), config, plainPassword, ct);
+        EngineCapabilities.For(config.Kind).IsDocument
+            ? TestDocumentAsync(_documentDrivers, config, plainPassword, ct)
+            : TestAsync(() => ConnectionLink.For(config, _drivers(config.Kind), _tunnels), config, plainPassword, ct);
+
+    // No ConnectionStageException.Database wrapping here: it classifies SQL provider errors, and the client already names the
+    // failing stage.
+    private static Task TestDocumentAsync(
+        Func<DbKind, IDocumentDriver> drivers, ConnectionConfig config, string? plainSecret, CancellationToken ct) =>
+        Task.Run(async () =>
+        {
+            using var client = drivers(config.Kind).CreateClient(config, plainSecret);
+            await client.TestAsync(ct).ConfigureAwait(false);
+        }, ct);
 
     private static Task TestAsync(Func<ConnectionLink> createLink, ConnectionConfig config, string? plainPassword, CancellationToken ct) =>
         Task.Run(async () =>
@@ -253,13 +320,13 @@ public class SessionManager(
         catch (Exception) { /* disk full, locked or read-only folder: quick-open across connections just lacks this one */ }
     }
 
-    private bool IsOpen(Session session)
+    private bool IsOpen(OpenSession session)
     {
-        lock (_gate) return _open.GetValueOrDefault(session.Config.Id) == session;
+        lock (_gate) return ReferenceEquals(_open.GetValueOrDefault(session.Config.Id), session);
     }
 
     /// <summary>Removes the open session and cancels the pending attempt of a connection. Call under the lock.</summary>
-    private Session? Detach(Guid id)
+    private OpenSession? Detach(Guid id)
     {
         if (_pending.Remove(id, out var attempt)) CancelIfRunning(attempt);
         if (!_open.Remove(id, out var session)) return null;
@@ -296,7 +363,7 @@ public class SessionManager(
         return attempt;
     }
 
-    private async Task<Session> WaitAsync(Attempt attempt, CancellationToken ct)
+    private async Task<OpenSession> WaitAsync(Attempt attempt, CancellationToken ct)
     {
         try
         {
@@ -309,7 +376,33 @@ public class SessionManager(
         }
     }
 
-    private async Task<Session> OpenCoreAsync(Attempt attempt)
+    private Task<OpenSession> OpenCoreAsync(Attempt attempt) => EngineCapabilities.For(attempt.Config.Kind).Family switch
+    {
+        EngineFamily.Relational => OpenRelationalAsync(attempt),
+        EngineFamily.Document => OpenDocumentAsync(attempt),
+        var family => throw new NotSupportedException($"No session for the {family} family."),
+    };
+
+    /// <summary>
+    /// Registers the session <paramref name="create"/> builds, unless the attempt was cancelled, superseded or closed meanwhile:
+    /// then it returns null and builds nothing. The session is built under the lock with the latest joiner's config, so a
+    /// caller that joins up to the last moment still gets its cosmetic settings.
+    /// </summary>
+    private OpenSession? TryRegister(Attempt attempt, Func<ConnectionConfig, OpenSession> create)
+    {
+        var id = attempt.Config.Id;
+        lock (_gate)
+        {
+            if (attempt.Cts.IsCancellationRequested || !_pending.TryGetValue(id, out var current) || current != attempt) return null;
+            var session = create(attempt.Latest);
+            _open[id] = session;
+            return session;
+        }
+    }
+
+    private static OperationCanceledException Superseded() => new("The connection was closed or changed while it was opening.");
+
+    private async Task<OpenSession> OpenRelationalAsync(Attempt attempt)
     {
         var c = attempt.Config;
         var ct = attempt.Cts.Token;
@@ -324,19 +417,14 @@ public class SessionManager(
             await using var connection = await link.OpenAsync(c, password, ct).ConfigureAwait(false);
             var schema = await driver.LoadSchemaAsync(connection, ct).ConfigureAwait(false);
 
-            Session session;
-            lock (_gate)
+            var session = TryRegister(attempt, latest => new Session(latest, link, schema, protector));
+            if (session is null)
             {
-                if (ct.IsCancellationRequested || !_pending.TryGetValue(c.Id, out var current) || current != attempt)
-                {
-                    ConnectionPools.Clear(connection);
-                    throw new OperationCanceledException("The connection was closed or changed while it was opening.");
-                }
-
-                session = new Session(attempt.Latest, link, schema, protector);
-                owned = true;
-                _open[c.Id] = session;
+                ConnectionPools.Clear(connection);
+                throw Superseded();
             }
+
+            owned = true;
 
             // The cache only feeds the search: a write failure must not fail the connect. Skipped when closed meanwhile.
             lock (_cacheGate)
@@ -346,6 +434,29 @@ public class SessionManager(
         finally
         {
             if (!owned) link.Dispose();
+        }
+    }
+
+    // No metadata cache and no routines: quick open across connections would hand a document table to the SQL table opener.
+    private async Task<OpenSession> OpenDocumentAsync(Attempt attempt)
+    {
+        var c = attempt.Config;
+        var ct = attempt.Cts.Token;
+        var secret = string.IsNullOrEmpty(c.ProtectedPassword) ? null : protector.Unprotect(c.ProtectedPassword);
+        var driver = _documentDrivers(c.Kind);
+        IDocumentClient? client = null;
+        var owned = false;
+        try
+        {
+            client = driver.CreateClient(c, secret);
+            var tables = await client.ListTablesAsync(ct).ConfigureAwait(false);
+            var session = TryRegister(attempt, latest => new DocumentSession(latest, driver, client, tables)) ?? throw Superseded();
+            owned = true;
+            return session;
+        }
+        finally
+        {
+            if (!owned) client?.Dispose();
         }
     }
 }
