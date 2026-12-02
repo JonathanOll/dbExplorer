@@ -192,6 +192,10 @@ current-cell frame: 2 px accent, inside the cell).
 - **Structure sub-tab**: columns, foreign keys and indexes share the height (`SharedHeightPanel`): a short section takes
   what it needs, the long ones split the rest and scroll their own rows (`ContentHeightDataGrid`). Never give a `DataGrid`
   an unbounded height (inside a `StackPanel` or a `ScrollViewer`): rows become unreachable and the scroll jumps.
+  A filter box sits above them (`StructureFilterBox`, `Ctrl+F` focuses it while this sub-tab is open, `Esc` or its cross clears
+  it): case-insensitive, every word must match the same row's visible text (name, type, key, references, nullability; an index
+  also "unique"). Titles read "COLUMNS (3 of 12)", a section with no match is hidden, and nothing matching shows the "No match"
+  empty state with a "Clear the filter" button. The text survives a refresh. Scenes: `table-structure-filter`, `table-structure-nomatch`.
 - **Copy and export** (both grids, [docs/export.md](../export.md)): drag, `Alt+click` or `Shift+arrows` select a rectangle,
   `Ctrl+click` on a header or `Ctrl+Space` whole columns (cells lit like selected rows). The cell menu starts with Copy, Copy with
   headers, Advanced copy, "Copy as", Export and Select column. `ExportDialog` and `AdvancedCopyDialog` have the options on the
@@ -309,7 +313,7 @@ dotnet run --project tools/UiShots -- <outDir> [scene,scene...|all] [light|dark]
 dotnet run --project tools/UiShots -- --scroll 3        # scroll benchmark of a 200 x 20 grid, prints ms per frame
 ```
 
-Scenes: `er-diagram`, `er-diagram-focus`, `er-diagram-hover`, `er-diagram-large`, `er-diagram-export`, `empty`, `main-table`, `table-edit`, `table-structure`, `table-structure-wide`, `script`, `script-error`, `script-empty`, `script-hover`, `script-write-check`, `quick-open`, `quick-open-extended`, `quick-open-words`, `connection-dialog`, `connection-dialog-entra`, `connection-dialog-ssh`, `connection-dialog-tls`, `host-key-dialog`,
+Scenes: `er-diagram`, `er-diagram-focus`, `er-diagram-hover`, `er-diagram-large`, `er-diagram-export`, `empty`, `main-table`, `table-edit`, `table-structure`, `table-structure-wide`, `table-structure-filter`, `table-structure-nomatch`, `script`, `script-error`, `script-empty`, `script-hover`, `script-write-check`, `quick-open`, `quick-open-extended`, `quick-open-words`, `connection-dialog`, `connection-dialog-entra`, `connection-dialog-ssh`, `connection-dialog-tls`, `host-key-dialog`,
 `sql-preview`, `virtual-key`, `history` (the Query history window), `search`, `search-data`, `format-sql`, `confirm-dialog`, `live-theme-switch` (flips the theme while the window shows),
 `main-table-125` (1024x640 DIP, the 1280x800 window at 125 percent scaling), the Settings dialog (`settings-appearance`,
 `settings-editor`, `settings-results`, `settings-history`, `settings-format`, `settings-shortcuts`, `settings-shortcuts-capture`, `settings-shortcuts-presets`, `settings-upgrade`, `settings-search`, `settings-appearance-125`, `settings-shortcuts-125`), `settings-claude`, `settings-claude-activity`, `script-claude`,

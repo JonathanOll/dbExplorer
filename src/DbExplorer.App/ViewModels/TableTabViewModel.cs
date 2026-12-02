@@ -655,7 +655,11 @@ public sealed partial class TableTabViewModel : TabViewModel, ITableGridActions
         Info = info;
         Columns = info is null ? [] : info.Columns.OrderBy(c => c.Ordinal).ToList();
         GridColumns = BuildGridColumns();
-        Structure = info is null ? StructureViewModel.Empty : new StructureViewModel(info, t => OpenTableAsync(t, null), name => FocusColumn(name));
+        // A refresh or a reconnect rebuilds the page: the text typed in its filter box must survive it.
+        var filter = Structure.FilterText;
+        Structure = info is null
+            ? new StructureViewModel(null, _ => Task.CompletedTask) { FilterText = filter }
+            : new StructureViewModel(info, t => OpenTableAsync(t, null), name => FocusColumn(name)) { FilterText = filter };
         RefreshEditState();
     }
 

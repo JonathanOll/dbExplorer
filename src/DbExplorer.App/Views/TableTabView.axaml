@@ -280,101 +280,126 @@
             <TextBlock Text="Structure" />
           </StackPanel>
         </TabItem.Header>
-        <!-- Each grid gets a bounded height and scrolls its own rows; the outer scroll only serves a very short window -->
-        <ScrollViewer x:Name="StructureScroll">
-          <views:SharedHeightPanel Spacing="18" Margin="16" FitHeight="{Binding #StructureScroll.Viewport.Height}"
-                                   DataContext="{Binding Structure}" x:DataType="vm:StructureViewModel">
-            <DockPanel>
-              <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="0,0,0,6">
-                <TextBlock Classes="section" Text="{Binding ColumnsTitle}" Margin="0" />
-                <TextBlock Classes="faint small" Text="Double-click a column to show it in Data" VerticalAlignment="Center" IsVisible="{Binding HasColumns}" />
-              </StackPanel>
-              <Border Classes="surface" ClipToBounds="True">
-                <views:ContentHeightDataGrid Classes="structure" ItemsSource="{Binding Columns}" DoubleTapped="OnStructureColumnDoubleTapped">
-                  <DataGrid.Columns>
-                    <DataGridTextColumn Header="#" Binding="{Binding Ordinal}" Width="Auto" MinWidth="44" />
-                    <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*" />
-                    <DataGridTextColumn Header="Type" Binding="{Binding DataType}" Width="1.5*" Foreground="{DynamicResource DbxTextDim}" />
-                    <DataGridTemplateColumn Header="Null" Width="Auto" MinWidth="90">
-                      <DataTemplate x:DataType="vm:StructureColumn">
-                        <TextBlock Text="{Binding NullText}" Classes.req="{Binding IsRequired}" Classes.faint="{Binding Nullable}" />
-                      </DataTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Key" Width="Auto" MinWidth="110">
-                      <DataTemplate x:DataType="vm:StructureColumn">
-                        <StackPanel Orientation="Horizontal" Spacing="4" Margin="10,0" VerticalAlignment="Center">
-                          <Border Classes="badge" IsVisible="{Binding IsPrimaryKey}">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                              <PathIcon Classes="keyIcon" Data="{StaticResource IconKey}" Width="10" Height="10" />
-                              <TextBlock Text="PK" />
+        <DockPanel>
+          <!-- Narrows the three sections below by text (Ctrl+F while this sub-tab is open) -->
+          <Border DockPanel.Dock="Top" Padding="16,12,16,0">
+            <TextBox x:Name="StructureFilterBox" Text="{Binding Structure.FilterText, Mode=TwoWay}" HorizontalAlignment="Left" Width="420"
+                     Watermark="Filter columns, indexes and foreign keys…" AutomationProperties.Name="Filter the structure">
+              <TextBox.KeyBindings>
+                <KeyBinding Gesture="Escape" Command="{Binding Structure.ClearFilterCommand}" />
+              </TextBox.KeyBindings>
+              <TextBox.InnerRightContent>
+                <Button Theme="{StaticResource DbxToolButton}" Classes="close" Tag="{StaticResource IconClose}" MinWidth="22" MinHeight="22" Padding="4"
+                        Command="{Binding Structure.ClearFilterCommand}" IsVisible="{Binding Structure.HasFilter}"
+                        AutomationProperties.Name="Clear the filter" ToolTip.Tip="Clear the filter (Esc)" />
+              </TextBox.InnerRightContent>
+            </TextBox>
+          </Border>
+          <Panel>
+            <!-- Each grid gets a bounded height and scrolls its own rows; the outer scroll only serves a very short window -->
+            <ScrollViewer x:Name="StructureScroll">
+              <views:SharedHeightPanel Spacing="18" Margin="16,12,16,16" FitHeight="{Binding #StructureScroll.Viewport.Height}"
+                                       DataContext="{Binding Structure}" x:DataType="vm:StructureViewModel">
+                <DockPanel IsVisible="{Binding ShowColumns}">
+                  <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="0,0,0,6">
+                    <TextBlock Classes="section" Text="{Binding ColumnsTitle}" Margin="0" />
+                    <TextBlock Classes="faint small" Text="Double-click a column to show it in Data" VerticalAlignment="Center" IsVisible="{Binding HasColumns}" />
+                  </StackPanel>
+                  <Border Classes="surface" ClipToBounds="True">
+                    <views:ContentHeightDataGrid Classes="structure" ItemsSource="{Binding Columns}" DoubleTapped="OnStructureColumnDoubleTapped">
+                      <DataGrid.Columns>
+                        <DataGridTextColumn Header="#" Binding="{Binding Ordinal}" Width="Auto" MinWidth="44" />
+                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*" />
+                        <DataGridTextColumn Header="Type" Binding="{Binding DataType}" Width="1.5*" Foreground="{DynamicResource DbxTextDim}" />
+                        <DataGridTemplateColumn Header="Null" Width="Auto" MinWidth="90">
+                          <DataTemplate x:DataType="vm:StructureColumn">
+                            <TextBlock Text="{Binding NullText}" Classes.req="{Binding IsRequired}" Classes.faint="{Binding Nullable}" />
+                          </DataTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Key" Width="Auto" MinWidth="110">
+                          <DataTemplate x:DataType="vm:StructureColumn">
+                            <StackPanel Orientation="Horizontal" Spacing="4" Margin="10,0" VerticalAlignment="Center">
+                              <Border Classes="badge" IsVisible="{Binding IsPrimaryKey}">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                  <PathIcon Classes="keyIcon" Data="{StaticResource IconKey}" Width="10" Height="10" />
+                                  <TextBlock Text="PK" />
+                                </StackPanel>
+                              </Border>
+                              <Border Classes="badge" IsVisible="{Binding HasReference}">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                  <PathIcon Classes="linkIcon" Data="{StaticResource IconLink}" Width="10" Height="10" />
+                                  <TextBlock Text="FK" />
+                                </StackPanel>
+                              </Border>
                             </StackPanel>
-                          </Border>
-                          <Border Classes="badge" IsVisible="{Binding HasReference}">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                              <PathIcon Classes="linkIcon" Data="{StaticResource IconLink}" Width="10" Height="10" />
-                              <TextBlock Text="FK" />
-                            </StackPanel>
-                          </Border>
-                        </StackPanel>
-                      </DataTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="References" Width="2*">
-                      <DataTemplate x:DataType="vm:StructureColumn">
-                        <Button Theme="{StaticResource DbxToolButton}" Classes="link" Tag="{StaticResource IconLink}"
-                                Content="{Binding References}" Command="{Binding OpenCommand}" IsVisible="{Binding HasReference}"
-                                Foreground="{DynamicResource DbxLink}" ToolTip.Tip="Open the referenced table" />
-                      </DataTemplate>
-                    </DataGridTemplateColumn>
-                  </DataGrid.Columns>
-                </views:ContentHeightDataGrid>
-              </Border>
-            </DockPanel>
+                          </DataTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="References" Width="2*">
+                          <DataTemplate x:DataType="vm:StructureColumn">
+                            <Button Theme="{StaticResource DbxToolButton}" Classes="link" Tag="{StaticResource IconLink}"
+                                    Content="{Binding References}" Command="{Binding OpenCommand}" IsVisible="{Binding HasReference}"
+                                    Foreground="{DynamicResource DbxLink}" ToolTip.Tip="Open the referenced table" />
+                          </DataTemplate>
+                        </DataGridTemplateColumn>
+                      </DataGrid.Columns>
+                    </views:ContentHeightDataGrid>
+                  </Border>
+                </DockPanel>
 
-            <DockPanel>
-              <TextBlock DockPanel.Dock="Top" Classes="section" Text="{Binding ForeignKeysTitle}" Margin="0,0,0,6" />
-              <TextBlock DockPanel.Dock="Top" Classes="faint" Text="This table has no foreign keys." IsVisible="{Binding !HasForeignKeys}" />
-              <Border Classes="surface" ClipToBounds="True" IsVisible="{Binding HasForeignKeys}">
-                <views:ContentHeightDataGrid Classes="structure" ItemsSource="{Binding ForeignKeys}">
-                  <DataGrid.Columns>
-                    <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="1.5*" />
-                    <DataGridTextColumn Header="Columns" Binding="{Binding Columns}" Width="1.5*" />
-                    <DataGridTemplateColumn Header="References" Width="2*">
-                      <DataTemplate x:DataType="vm:StructureForeignKey">
-                        <Button Theme="{StaticResource DbxToolButton}" Classes="link" Tag="{StaticResource IconLink}"
-                                Content="{Binding Target}" Command="{Binding OpenCommand}"
-                                Foreground="{DynamicResource DbxLink}" ToolTip.Tip="Open the referenced table" />
-                      </DataTemplate>
-                    </DataGridTemplateColumn>
-                  </DataGrid.Columns>
-                </views:ContentHeightDataGrid>
-              </Border>
-            </DockPanel>
+                <DockPanel IsVisible="{Binding ShowForeignKeys}">
+                  <TextBlock DockPanel.Dock="Top" Classes="section" Text="{Binding ForeignKeysTitle}" Margin="0,0,0,6" />
+                  <TextBlock DockPanel.Dock="Top" Classes="faint" Text="This table has no foreign keys." IsVisible="{Binding !HasForeignKeys}" />
+                  <Border Classes="surface" ClipToBounds="True" IsVisible="{Binding HasForeignKeys}">
+                    <views:ContentHeightDataGrid Classes="structure" ItemsSource="{Binding ForeignKeys}">
+                      <DataGrid.Columns>
+                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="1.5*" />
+                        <DataGridTextColumn Header="Columns" Binding="{Binding Columns}" Width="1.5*" />
+                        <DataGridTemplateColumn Header="References" Width="2*">
+                          <DataTemplate x:DataType="vm:StructureForeignKey">
+                            <Button Theme="{StaticResource DbxToolButton}" Classes="link" Tag="{StaticResource IconLink}"
+                                    Content="{Binding Target}" Command="{Binding OpenCommand}"
+                                    Foreground="{DynamicResource DbxLink}" ToolTip.Tip="Open the referenced table" />
+                          </DataTemplate>
+                        </DataGridTemplateColumn>
+                      </DataGrid.Columns>
+                    </views:ContentHeightDataGrid>
+                  </Border>
+                </DockPanel>
 
-            <DockPanel>
-              <TextBlock DockPanel.Dock="Top" Classes="section" Text="{Binding IndexesTitle}" Margin="0,0,0,6" />
-              <TextBlock DockPanel.Dock="Top" Classes="faint" Text="This table has no indexes." IsVisible="{Binding !HasIndexes}" />
-              <Border Classes="surface" ClipToBounds="True" IsVisible="{Binding HasIndexes}">
-                <views:ContentHeightDataGrid Classes="structure" ItemsSource="{Binding Indexes}">
-                  <DataGrid.Columns>
-                    <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*" />
-                    <DataGridTemplateColumn Header="Unique" Width="Auto" MinWidth="100">
-                      <DataTemplate x:DataType="vm:StructureIndex">
-                        <Panel>
-                          <Border Classes="badge success" HorizontalAlignment="Left" Margin="10,0" VerticalAlignment="Center" IsVisible="{Binding Unique}">
-                            <TextBlock Text="UNIQUE" Margin="0" />
-                          </Border>
-                          <!-- a blank cell would read as "unknown": say it -->
-                          <TextBlock Classes="faint" Text="No" IsVisible="{Binding !Unique}" />
-                        </Panel>
-                      </DataTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Columns" Binding="{Binding Columns}" Width="2*" />
-                  </DataGrid.Columns>
-                </views:ContentHeightDataGrid>
-              </Border>
-            </DockPanel>
-          </views:SharedHeightPanel>
-        </ScrollViewer>
+                <DockPanel IsVisible="{Binding ShowIndexes}">
+                  <TextBlock DockPanel.Dock="Top" Classes="section" Text="{Binding IndexesTitle}" Margin="0,0,0,6" />
+                  <TextBlock DockPanel.Dock="Top" Classes="faint" Text="This table has no indexes." IsVisible="{Binding !HasIndexes}" />
+                  <Border Classes="surface" ClipToBounds="True" IsVisible="{Binding HasIndexes}">
+                    <views:ContentHeightDataGrid Classes="structure" ItemsSource="{Binding Indexes}">
+                      <DataGrid.Columns>
+                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*" />
+                        <DataGridTemplateColumn Header="Unique" Width="Auto" MinWidth="100">
+                          <DataTemplate x:DataType="vm:StructureIndex">
+                            <Panel>
+                              <Border Classes="badge success" HorizontalAlignment="Left" Margin="10,0" VerticalAlignment="Center" IsVisible="{Binding Unique}">
+                                <TextBlock Text="UNIQUE" Margin="0" />
+                              </Border>
+                              <!-- a blank cell would read as "unknown": say it -->
+                              <TextBlock Classes="faint" Text="No" IsVisible="{Binding !Unique}" />
+                            </Panel>
+                          </DataTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Columns" Binding="{Binding Columns}" Width="2*" />
+                      </DataGrid.Columns>
+                    </views:ContentHeightDataGrid>
+                  </Border>
+                </DockPanel>
+              </views:SharedHeightPanel>
+            </ScrollViewer>
+            <!-- the filter matches nothing -->
+            <StackPanel Classes="empty" Margin="16" IsVisible="{Binding Structure.NoMatch}">
+              <PathIcon Data="{StaticResource IconSearch}" />
+              <TextBlock Classes="h2" Text="No match" />
+              <TextBlock Classes="dim" TextWrapping="Wrap" Text="No column, index or foreign key matches this filter." />
+              <Button Content="Clear the filter" Command="{Binding Structure.ClearFilterCommand}" />
+            </StackPanel>
+          </Panel>
+        </DockPanel>
       </TabItem>
     </TabControl>
   </DockPanel>

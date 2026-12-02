@@ -11,6 +11,8 @@ namespace DbExplorer.App.Views;
 
 public partial class TableTabView : UserControl
 {
+    private const int StructureTabIndex = 1;
+
     private static readonly TimeSpan NoticeLifetime = TimeSpan.FromSeconds(6);
 
     private TableTabViewModel? _subscribed;
@@ -29,8 +31,8 @@ public partial class TableTabView : UserControl
     private TableTabViewModel? ViewModel => DataContext as TableTabViewModel;
 
     // Ctrl+S in a table tab: finish a half-typed cell, then review the SQL and save. (Ctrl+S in a script tab is the
-    // editor's own; this handler only exists inside table views.) Also: Ctrl+F the WHERE box, Ctrl+Shift+F the first filter
-    // box, Alt+Left / Alt+Right the previous / next page.
+    // editor's own; this handler only exists inside table views.) Also: Ctrl+F the WHERE box (the Structure filter box on that
+    // sub-tab), Ctrl+Shift+F the first filter box, Alt+Left / Alt+Right the previous / next page.
     private async void OnKeyDown(object? sender, KeyEventArgs e)
     {
         if (ViewModel is not { } vm) return;
@@ -42,6 +44,13 @@ public partial class TableTabView : UserControl
                 break;
             case (Key.F, KeyModifiers.Control):
                 e.Handled = true;
+                // On the Structure sub-tab the WHERE row is not on screen: Ctrl+F goes to that page's own filter box.
+                if (SubTabs.SelectedIndex == StructureTabIndex)
+                {
+                    StructureFilterBox.Focus();
+                    StructureFilterBox.SelectAll();
+                    break;
+                }
                 ShowFilters();
                 WhereBox.Focus();
                 WhereBox.SelectAll();

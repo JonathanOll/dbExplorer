@@ -329,6 +329,8 @@ internal static partial class Scenes
         ("table-edit", TableEdit),
         ("table-structure", TableStructure),
         ("table-structure-wide", TableStructureWide),
+        ("table-structure-filter", d => TableStructureFilter(d, "customer")),
+        ("table-structure-nomatch", d => TableStructureFilter(d, "zzz")),
         ("grid-selection", GridSelectionScene),
         ("compare", d => CompareScene(d, onlyDifferences: false)),
         ("compare-differences", d => CompareScene(d, onlyDifferences: true)),
@@ -595,6 +597,18 @@ internal static partial class Scenes
         // Scrolled to the middle of the columns, as a user would after a few notches.
         var grid = d.Window.GetVisualDescendants().OfType<DataGrid>().First(g => g.Classes.Contains("structure"));
         grid.ScrollIntoView(((System.Collections.IList)grid.ItemsSource)[160], null);
+        await Settle();
+        return null;
+    }
+
+    // The Structure sub-tab with text typed in its filter box: the matching rows of each section, or the "No match" state.
+    private static async Task<Window?> TableStructureFilter(Demo d, string filter)
+    {
+        await Open(d);
+        var tab = await OpenTable(d, "orders");
+        d.Window.GetVisualDescendants().OfType<TabControl>().First(t => t.Name == "SubTabs").SelectedIndex = 1;
+        await Settle();
+        tab.Structure.FilterText = filter;
         await Settle();
         return null;
     }

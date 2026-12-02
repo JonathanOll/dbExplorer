@@ -233,7 +233,7 @@ public static class ShortcutCatalogue
             // Ctrl+Shift+0 and the numpad 0 too, as the grid accepts them (ScriptTabKeys.DigitOf).
             X(S, "Table", "table.set-null", "Set the cell to NULL", "Set the cell to NULL", "Ctrl+D0", "Ctrl+Shift+D0", "Ctrl+NumPad0"),
             X(S, "Table", "table.review-save", "Save", "Save, or review the changes", "Ctrl+S"),
-            X(S, "Table", "table.filter-where", "Filter with a WHERE clause", "Go to the WHERE box", "Ctrl+F"),
+            X(S, "Table", "table.filter-where", "Filter with a WHERE clause", "Go to the WHERE box (on the Structure sub-tab: the filter box)", "Ctrl+F"),
             X(S, "Table", "table.filter-columns", "Filter by column", "Go to the first column filter", "Ctrl+Shift+F"),
             X(S, "Table", "table.next-page", "Next page", "Next page", "Alt+Right"),
             X(S, "Table", "table.previous-page", "Previous page", "Previous page", "Alt+Left"),
