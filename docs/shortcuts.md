@@ -87,6 +87,9 @@ layout a punctuation key keeps its place in the shortcut but prints another char
 | `Alt+Right` / `Alt+Left` | table tab | Next / previous page |
 | `Insert` | table grid | Add a row and edit it |
 | `Alt+Enter` | result and table grids | View the value of the cell |
+| `Ctrl+Left` / `Ctrl+Right` | script editor | Move the caret by word (with `Shift`: select by word) |
+| `Ctrl+Up` / `Ctrl+Down` | script editor | Scroll the script by a line |
+| `Ctrl+Shift+Home` / `Ctrl+Shift+End` | script editor | Select to the start / to the end of the script |
 | `Ctrl+Insert` | script editor | Copy the selection (same as `Ctrl+C`) |
 | `Esc` | quick open overlay | Close the overlay |
 | `Esc` | table tab | Discard staged edits: specified in the design, **not wired yet** (use the Revert button; in a cell editor Esc cancels that edit) |

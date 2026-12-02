@@ -58,6 +58,7 @@ public static class ShortcutCatalogue
         "file.exit", "menu.file", "menu.connections", "menu.view", "menu.script", "menu.tools", "menu.help",
         "script.find", "script.copy", "script.cut", "script.paste", "script.undo", "script.redo", "script.select-all",
         "script.copy-insert", "script.delete-word-left", "script.delete-word-right", "script.document-start", "script.document-end",
+        "script.word-move", "script.scroll-select-ends",
         "script.indent", "script.outdent", "script.chord-prefix",
         "table.filter-where", "table.filter-columns", "table.next-page", "table.previous-page", "table.delete-row", "table.insert-row",
         "grid.view-value",
@@ -200,6 +201,9 @@ public static class ShortcutCatalogue
             X(S, "Script", "script.delete-word-right", "Delete word right", "Delete the word after the caret", "Ctrl+Delete"),
             X(S, "Script", "script.document-start", "Go to the start", "Go to the start of the script", "Ctrl+Home"),
             X(S, "Script", "script.document-end", "Go to the end", "Go to the end of the script", "Ctrl+End"),
+            // AvaloniaEdit's arrows and word movement: reserved too, or a global key on Ctrl+Right would kill word-right everywhere.
+            X(S, "Script", "script.word-move", "Move or select by word", "Move the caret by word (with Shift: select)", "Ctrl+Left", "Ctrl+Right", "Ctrl+Shift+Left", "Ctrl+Shift+Right"),
+            X(S, "Script", "script.scroll-select-ends", "Scroll, or select to the ends", "Scroll the script by a line (Ctrl+Up, Ctrl+Down), or select to its start or end", "Ctrl+Up", "Ctrl+Down", "Ctrl+Shift+Home", "Ctrl+Shift+End"),
             X(S, "Script", "script.indent", "Indent", "Indent the selected lines", "Tab"),
             X(S, "Script", "script.outdent", "Outdent", "Outdent the selected lines", "Shift+Tab"),
             T(S, "Script", "script.indent-outdent", "Indent or outdent", "Tab / Shift+Tab", "Indent or outdent the selected lines"),

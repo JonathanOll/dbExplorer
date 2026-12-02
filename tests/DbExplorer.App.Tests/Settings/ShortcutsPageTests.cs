@@ -108,6 +108,27 @@ public class ShortcutsPageTests
         Assert.True(rig.Row("go.table").MessageIsWarning);
     }
 
+    [Theory]
+    [InlineData("Ctrl+Left")]
+    [InlineData("Ctrl+Right")]
+    [InlineData("Ctrl+Shift+Left")]
+    [InlineData("Ctrl+Shift+Right")]
+    [InlineData("Ctrl+Shift+Home")]
+    [InlineData("Ctrl+Shift+End")]
+    [InlineData("Ctrl+Up")]
+    [InlineData("Ctrl+Down")]
+    public async Task Assign_AnEditorMovementKey_ToAGlobalCommand_IsReserved(string text)
+    {
+        // The window handles global keys before the editor sees them: "Next tab" on Ctrl+Right would kill word-right everywhere.
+        var rig = new Rig();
+
+        Assert.False(await rig.Page.AssignAsync("tab.next", G(text)));
+
+        Assert.StartsWith("Reserved by", rig.Row("tab.next").Message);
+        Assert.Empty(rig.Asked);
+        Assert.Empty(rig.Saved);
+    }
+
     [Fact]
     public async Task Assign_ReAddingACtrlAltDefault_HasNoAltGrWarning()
     {
