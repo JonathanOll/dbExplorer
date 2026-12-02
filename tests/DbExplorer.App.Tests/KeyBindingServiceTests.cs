@@ -262,4 +262,14 @@ public class KeyBindingServiceTests : IDisposable
         Assert.Equal("Num +", GestureKeys.UsText(Gesture.Parse("Add")));
         Assert.Equal("Ctrl+/", GestureKeys.UsText(Gesture.Parse("Ctrl+OemQuestion")));
     }
+
+    [Fact]
+    public void EveryPresetGesture_IsAnAvaloniaKey_WithTheModifiersItNames()
+    {
+        // Core only holds key names: a typo such as "OemPeriode" would parse there and then never match a key press.
+        foreach (var preset in ShortcutPresets.All)
+            foreach (var (id, texts) in preset.Entries)
+                foreach (var text in texts)
+                    Assert.True(GestureKeys.TryToAvalonia(Gesture.Parse(text), out _, out _), $"{preset.Name} {id}: {text}");
+    }
 }
