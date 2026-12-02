@@ -1,5 +1,7 @@
 using System.Windows.Input;
 using Avalonia;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
@@ -186,6 +188,23 @@ public sealed class ShortcutCaptureBox : Control
     // Modifiers alone wait for the key they go with; IME and dead keys (^ on AZERTY) are not a key of their own.
     private static bool IsWaitKey(Key key) => key is Key.None or Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift
         or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin or Key.ImeProcessed or Key.DeadCharProcessed or Key.System;
+
+    // A bare Control gets a peer that says nothing useful: without this the box is not announced as a button, and the name
+    // set in AutomationProperties.Name never reaches a screen reader.
+    protected override AutomationPeer OnCreateAutomationPeer() => new CaptureBoxPeer(this);
+
+    private sealed class CaptureBoxPeer(ShortcutCaptureBox owner) : ControlAutomationPeer(owner), IInvokeProvider
+    {
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Button;
+
+        // While it records, the box says what it waits for (its cap shows the same text).
+        protected override string? GetHelpTextCore() => owner.IsCapturing ? PromptText : base.GetHelpTextCore();
+
+        public void Invoke()
+        {
+            if (!owner.IsCapturing) owner.BeginCapture();
+        }
+    }
 
     protected override Size MeasureOverride(Size availableSize)
     {

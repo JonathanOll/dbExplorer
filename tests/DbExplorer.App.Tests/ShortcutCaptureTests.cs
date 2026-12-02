@@ -1,4 +1,7 @@
 using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -63,6 +66,28 @@ public class ShortcutCaptureTests
 
         Assert.Equal([new Gesture("K", GestureModifiers.Ctrl | GestureModifiers.Shift)], raised);
         Assert.False(box.IsCapturing);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void CaptureBox_IsAButton_ForScreenReaders_AndInvokeStartsTheCapture()
+    {
+        var (window, box, _) = Host();
+        AutomationProperties.SetName(box, "Add a shortcut to Go to table");
+
+        var peer = ControlAutomationPeer.CreatePeerForElement(box);
+
+        Assert.Equal(AutomationControlType.Button, peer.GetAutomationControlType());
+        Assert.Equal("Add a shortcut to Go to table", peer.GetName());
+        Assert.True(peer.IsKeyboardFocusable());
+        Assert.Equal("", peer.GetHelpText());
+        var invoke = Assert.IsAssignableFrom<IInvokeProvider>(peer);
+
+        invoke.Invoke();
+
+        Assert.True(box.IsCapturing);
+        // The prompt is spoken while the box waits for the keys.
+        Assert.Equal(ShortcutCaptureBox.PromptText, peer.GetHelpText());
         window.Close();
     }
 
