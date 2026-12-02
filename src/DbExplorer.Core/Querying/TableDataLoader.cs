@@ -142,9 +142,12 @@ public static class TableDataLoader
                 }
             }
 
-            default:
+            case DbKind.SqlServer:
                 // SQL Server: no read-only mode. The transaction is never committed, so it is rolled back on dispose.
                 return await c.BeginTransactionAsync(ct);
+
+            default:
+                throw DbKinds.NotRelational(kind);
         }
     }
 

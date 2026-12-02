@@ -202,7 +202,8 @@ public sealed class QueryPlan
         DbKind.Postgres => ".json",
         // MySQL's measured plan is a text tree; every other plan of MySQL and MariaDB is JSON.
         DbKind.MySql when Raw.AsSpan().TrimStart().StartsWith("{") => ".json",
-        _ => ".txt",
+        DbKind.Sqlite or DbKind.MySql => ".txt",
+        _ => throw DbKinds.NotRelational(Engine),
     };
 
     public string FileKindName => Engine switch
@@ -210,6 +211,7 @@ public sealed class QueryPlan
         DbKind.SqlServer => "SQL Server execution plan",
         DbKind.Postgres => "PostgreSQL plan (JSON)",
         DbKind.MySql when FileExtension == ".json" => "MySQL / MariaDB plan (JSON)",
-        _ => "Query plan (text)",
+        DbKind.Sqlite or DbKind.MySql => "Query plan (text)",
+        _ => throw DbKinds.NotRelational(Engine),
     };
 }

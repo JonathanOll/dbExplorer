@@ -15,7 +15,8 @@ public static partial class SqlCompletion
         {
             DbKind.SqlServer => w.Equals("EXEC", StringComparison.OrdinalIgnoreCase) || w.Equals("EXECUTE", StringComparison.OrdinalIgnoreCase),
             DbKind.Postgres or DbKind.MySql => w.Equals("CALL", StringComparison.OrdinalIgnoreCase),
-            _ => false,
+            DbKind.Sqlite => false,
+            _ => throw DbKinds.NotRelational(kind),
         };
     }
 

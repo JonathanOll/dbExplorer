@@ -175,7 +175,7 @@ public class SqlFoldingTests
     public void Unbalanced_Text_NeverThrows()
     {
         foreach (var text in new[] { "END END )))", "BEGIN\nCASE\n(", "$$\nfoo", "/* open\n", "END IF;\nEND LOOP;" })
-            foreach (var kind in Enum.GetValues<DbKind>())
+            foreach (var kind in DbKinds.Relational)
                 _ = SqlFolding.Compute(text, kind);
     }
 

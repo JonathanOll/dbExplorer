@@ -27,6 +27,7 @@ public sealed partial class ClaudeRedactor
     /// (SQL Server and SQLite may read any other one as a string).</param>
     public ClaudeRedactor(DbKind kind, IEnumerable<string>? identifiers = null)
     {
+        if (!kind.IsRelational()) throw DbKinds.NotRelational(kind);
         _kind = kind;
         _identifiers = new HashSet<string>(identifiers ?? [], StringComparer.OrdinalIgnoreCase);
     }
@@ -163,7 +164,8 @@ public sealed partial class ClaudeRedactor
     {
         DbKind.MySql => true,
         DbKind.Postgres => false,
-        _ => t.End - t.Start < 2 || !_identifiers.Contains(text.Substring(t.Start + 1, t.End - t.Start - 2)),
+        DbKind.SqlServer or DbKind.Sqlite => t.End - t.Start < 2 || !_identifiers.Contains(text.Substring(t.Start + 1, t.End - t.Start - 2)),
+        _ => throw DbKinds.NotRelational(_kind),
     };
 
     private static void Comments(string text, int from, int to, SqlLexOptions options, int offset, List<Span> spans)

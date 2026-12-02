@@ -49,7 +49,9 @@ public partial class ConnectionDialogViewModel
     {
         DbKind.SqlServer => SqlServerAuth,
         DbKind.MySql => MySqlAuth,
-        _ => PostgresAuth,
+        DbKind.Postgres or DbKind.Sqlite => PostgresAuth,
+        // A DynamoDB connection has no database sign-in. A bound property must not throw: the drop-down is hidden for it.
+        _ => [],
     };
 
     /// <summary>Bridge between the drop-down and <see cref="Auth"/>; the null a list swap selects is ignored.</summary>

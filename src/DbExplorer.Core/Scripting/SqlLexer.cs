@@ -44,7 +44,8 @@ internal readonly record struct SqlLexOptions(
         // MySqlComments: '#' comments, "--" only before a blank, line comments ending at '\n' only, executable comments.
         DbKind.MySql => new SqlLexOptions(MySqlComments: true, BackslashEscapesInSingleQuotes: true, BackslashEscapesInDoubleQuotes: true),
         // SQLite ends a "--" comment at '\n' only: a lone '\r' is part of it.
-        _ => new SqlLexOptions(BracketIdentifiers: true, LineCommentsEndAtLineFeed: true),
+        DbKind.Sqlite => new SqlLexOptions(BracketIdentifiers: true, LineCommentsEndAtLineFeed: true),
+        _ => throw DbKinds.NotRelational(kind),
     };
 
     /// <summary>

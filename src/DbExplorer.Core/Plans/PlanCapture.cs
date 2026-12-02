@@ -110,7 +110,9 @@ public static class PlanCapture
         (DbKind.Postgres, PlanMode.Estimated) => "EXPLAIN (FORMAT JSON) " + text,
         (DbKind.Postgres, PlanMode.Actual) => "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + text,
         (DbKind.Sqlite, _) => "EXPLAIN QUERY PLAN " + text,
-        _ => text,
+        // SQL Server sets its showplan options on the session (OnSql): the text itself is sent as it is.
+        (DbKind.SqlServer, _) => text,
+        _ => throw DbKinds.NotRelational(kind),
     };
 
     private static readonly string[] PostgresExplainable =
@@ -191,6 +193,8 @@ public static class PlanCapture
     /// </summary>
     public static (StatementResult Display, QueryPlan? Plan) Extract(StatementResult result, DbKind kind, PlanMode mode)
     {
+        // Before the try below, which would turn the refusal into "no plan".
+        if (!kind.IsRelational()) throw DbKinds.NotRelational(kind);
         if (mode == PlanMode.None || result.Error is not null) return (result, null);
         try
         {
@@ -212,13 +216,15 @@ public static class PlanCapture
                     if (!MySqlPlanParser.LooksLikePlan(raw)) return (result, null);
                     return (result with { Sets = [] }, MySqlPlanParser.Parse(raw!, mode, result.Statement.Text));
                 }
-                default:
+                case DbKind.Sqlite:
                 {
                     var set = result.Sets.FirstOrDefault(s => s.Columns.Count >= 4);
                     if (set is null) return (result, null);
                     var rows = set.Rows.Select(r => new SqliteExplainRow(Convert.ToInt64(r[0]), Convert.ToInt64(r[1]), r[3]?.ToString() ?? "")).ToList();
                     return (result with { Sets = [] }, SqlitePlanParser.Parse(rows, result.Statement.Text));
                 }
+                default:
+                    throw DbKinds.NotRelational(kind);
             }
         }
         catch (Exception e) when (e is System.Xml.XmlException or System.Text.Json.JsonException or InvalidCastException or FormatException)

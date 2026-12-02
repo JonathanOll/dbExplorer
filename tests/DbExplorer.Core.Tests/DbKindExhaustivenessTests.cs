@@ -1,9 +1,12 @@
 using DbExplorer.Core.Claude;
+using DbExplorer.Core.Claude.Assist;
+using DbExplorer.Core.Drivers;
 using DbExplorer.Core.Export;
 using DbExplorer.Core.Model;
 using DbExplorer.Core.Plans;
 using DbExplorer.Core.Querying;
 using DbExplorer.Core.Scripting;
+using DbExplorer.Core.Sessions;
 
 namespace DbExplorer.Core.Tests;
 
@@ -102,4 +105,98 @@ public class DbKindExhaustivenessTests
     [Fact]
     public void Characterization_RefuseOtherDatabase_PostgresIsLeftAlone() =>
         Assert.Null(ClaudeSqlPolicy.RefuseOtherDatabase("select * from other.dbo.t", DbKind.Postgres, ["other"]));
+
+    // ---- a kind with no SQL dialect ----
+
+    public static TheoryData<DbKind> NonRelationalKinds() => new(Enum.GetValues<DbKind>().Where(k => !k.IsRelational()));
+
+    /// <summary>Every SQL entry point of Core, with the arguments a caller would pass. Each must refuse a kind without a dialect.</summary>
+    public static IEnumerable<(string Name, Func<DbKind, Task> Call)> SqlEntryPoints()
+    {
+        var emptyResult = new StatementResult(new ScriptStatement("select 1", 0, 8), [], null, TimeSpan.Zero, null);
+        return
+        [
+            ("SqlLexOptions.For", k => Sync(() => SqlLexOptions.For(k))),
+            ("SqlLexOptions.Readings", k => Sync(() => SqlLexOptions.Readings(k))),
+            ("SqlHighlightVocabulary.For", k => Sync(() => SqlHighlightVocabulary.For(k))),
+            ("SqlHighlighter.For", k => Sync(() => SqlHighlighter.For(k))),
+            ("SqlCompletionVocabulary.Keywords", k => Sync(() => SqlCompletionVocabulary.Keywords(k))),
+            ("SqlCompletionVocabulary.StatementKeywords", k => Sync(() => SqlCompletionVocabulary.StatementKeywords(k))),
+            ("SqlCompletionVocabulary.Functions", k => Sync(() => SqlCompletionVocabulary.Functions(k))),
+            ("SqlFunctionDocs.Describe", k => Sync(() => SqlFunctionDocs.Describe("abs", k))),
+            ("SqlLiterals.Format", k => Sync(() => SqlLiterals.Format(k, new byte[1]))),
+            ("KeyResolver.IsKeyable", k => Sync(() => KeyResolver.IsKeyable(new ColumnInfo("c", "int", typeof(int), true, false, 1), k))),
+            ("ScriptParameters.Find", k => Sync(() => ScriptParameters.Find("x", k))),
+            ("QueryPlan.FileExtension", k => Sync(() => new QueryPlan { Engine = k, Mode = PlanMode.Estimated, Raw = "" }.FileExtension)),
+            ("QueryPlan.FileKindName", k => Sync(() => new QueryPlan { Engine = k, Mode = PlanMode.Estimated, Raw = "" }.FileKindName)),
+            ("ClaudeSqlPolicy.RefuseOtherDatabase", k => Sync(() => ClaudeSqlPolicy.RefuseOtherDatabase("x", k, []))),
+            ("ClaudeRedactor", k => Sync(() => new ClaudeRedactor(k))),
+            ("ReadOnlyGuard.IsWrite", k => Sync(() => ReadOnlyGuard.IsWrite("select 1", k))),
+            ("TableDataLoader.BeginReadOnlyContextAsync", k => TableDataLoader.BeginReadOnlyContextAsync(null!, k, default)),
+            ("ConnectionLink.For", k => Sync(() => ConnectionLink.For(Config(k), DriverFactory.For(DbKind.Sqlite), (_, _, _) => null!))),
+            ("DriverFactory.For", k => Sync(() => DriverFactory.For(k))),
+            ("PlanCapture.Extract", k => Sync(() => PlanCapture.Extract(emptyResult, k, PlanMode.Estimated))),
+        ];
+    }
+
+    private static ConnectionConfig Config(DbKind kind) =>
+        new(Guid.NewGuid(), "c", kind, null, "h", 1, "d", null, null, false, false, false)
+        {
+            Ssh = new SshTunnelConfig("jump", 22, "u", SshAuthKind.Password),
+        };
+
+    private static Task Sync(Action action)
+    {
+        action();
+        return Task.CompletedTask;
+    }
+
+    private static Task Sync<T>(Func<T> func)
+    {
+        _ = func();
+        return Task.CompletedTask;
+    }
+
+    [Theory]
+    [MemberData(nameof(NonRelationalKinds))]
+    public async Task EveryNonRelationalKind_IsRefusedByEverySqlEntryPoint(DbKind kind)
+    {
+        foreach (var (name, call) in SqlEntryPoints())
+        {
+            var e = await Record.ExceptionAsync(() => call(kind));
+            Assert.True(e is NotSupportedException, $"{name}({kind}) threw {e?.GetType().Name ?? "nothing"}");
+        }
+    }
+
+    [Fact]
+    public void NotRelational_NamesTheKind() =>
+        Assert.Equal("DynamoDb is not a relational engine: it has no SQL dialect.", DbKinds.NotRelational(DbKind.DynamoDb).Message);
+
+    [Fact]
+    public void RelationalKinds_StillHighlight_AfterANonRelationalKindWasRefused()
+    {
+        Assert.Throws<NotSupportedException>(() => SqlHighlighter.For(DbKind.DynamoDb));
+        foreach (var kind in Relational) Assert.Equal(kind, SqlHighlighter.For(kind).Kind);
+    }
+
+    [Fact]
+    public void Display_DynamoDb() => Assert.Equal("Amazon DynamoDB", DbKind.DynamoDb.Display());
+
+    [Fact]
+    public void AuthModes_DynamoDb_IsEmpty() => Assert.Empty(AuthModes.For(DbKind.DynamoDb));
+
+    [Fact]
+    public void Relational_IsTheFourEngines()
+    {
+        Assert.Equal([DbKind.Postgres, DbKind.SqlServer, DbKind.Sqlite, DbKind.MySql], DbKinds.Relational);
+        Assert.All(DbKinds.Relational, k => Assert.True(k.IsRelational()));
+        Assert.False(DbKind.DynamoDb.IsRelational());
+    }
+
+    [Fact]
+    public void ReadOnlyGuard_IsWrite_KindAgnostic_IgnoresDynamoDb()
+    {
+        Assert.True(ReadOnlyGuard.IsWrite("delete from t"));
+        Assert.False(ReadOnlyGuard.IsWrite("select 1"));
+    }
 }

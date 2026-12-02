@@ -23,6 +23,7 @@ internal sealed class ConnectionLink(IDbDriver driver, ISshTunnel? tunnel) : IDi
 
     public static ConnectionLink For(ConnectionConfig config, IDbDriver driver, SshTunnelFactory tunnels)
     {
+        if (!config.Kind.IsRelational()) throw DbKinds.NotRelational(config.Kind);
         if (config.Ssh is null || config.Kind == DbKind.Sqlite) return new ConnectionLink(driver, null);
         var (host, port) = driver.NetworkTarget(config);
         return new ConnectionLink(driver, tunnels(config.Ssh, host, port));

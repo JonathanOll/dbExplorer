@@ -16,6 +16,7 @@ public partial class ConnectionDialogViewModel : ObservableObject
         [DbKind.SqlServer] = 1433,
         [DbKind.Sqlite] = null,
         [DbKind.MySql] = 3306,
+        [DbKind.DynamoDb] = null,
     };
 
     private readonly ISecretProtector _protector;

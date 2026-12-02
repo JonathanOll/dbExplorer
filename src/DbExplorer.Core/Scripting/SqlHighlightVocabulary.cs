@@ -150,7 +150,8 @@ internal static class SqlHighlightVocabulary
             DbKind.Postgres => (PostgresKeywords, PostgresTypes),
             DbKind.SqlServer => (SqlServerKeywords, SqlServerTypes),
             DbKind.MySql => (MySqlKeywords, MySqlTypes),
-            _ => (SqliteKeywords, SqliteTypes),
+            DbKind.Sqlite => (SqliteKeywords, SqliteTypes),
+            _ => throw DbKinds.NotRelational(kind),
         };
         foreach (var w in CommonKeywords.Concat(keywords)) words[w] = SqlSyntax.Keyword;
         foreach (var w in CommonTypes.Concat(types)) words[w] = SqlSyntax.Type;
@@ -164,7 +165,8 @@ internal static class SqlHighlightVocabulary
             DbKind.Postgres => PostgresFunctions,
             DbKind.SqlServer => SqlServerFunctions,
             DbKind.MySql => MySqlFunctions,
-            _ => SqliteFunctions,
+            DbKind.Sqlite => SqliteFunctions,
+            _ => throw DbKinds.NotRelational(kind),
         });
         return new Vocabulary(words, functions);
     }

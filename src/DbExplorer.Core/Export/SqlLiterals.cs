@@ -32,7 +32,13 @@ public static class SqlLiterals
             case DateOnly date: return Quoted(date.ToString("yyyy-MM-dd", inv));
             case TimeOnly time: return Quoted(time.ToString("HH:mm:ss.FFFFFFF", inv));
             case TimeSpan span:
-                return Quoted(kind switch { DbKind.Postgres => Interval(span), DbKind.MySql => MySqlTime(span), _ => span.ToString("c", inv) });
+                return Quoted(kind switch
+                {
+                    DbKind.Postgres => Interval(span),
+                    DbKind.MySql => MySqlTime(span),
+                    DbKind.SqlServer or DbKind.Sqlite => span.ToString("c", inv),
+                    _ => throw DbKinds.NotRelational(kind),
+                });
             case Guid g: return Quoted(g.ToString("D"));
             case byte[] bytes:
                 var hex = Convert.ToHexString(bytes);
@@ -40,7 +46,8 @@ public static class SqlLiterals
                 {
                     DbKind.SqlServer => "0x" + hex,
                     DbKind.Postgres => $"'\\x{hex}'",
-                    _ => $"X'{hex}'",
+                    DbKind.Sqlite or DbKind.MySql => $"X'{hex}'",
+                    _ => throw DbKinds.NotRelational(kind),
                 };
             case BitArray bits: return "B" + Quoted(ValueText.Bits(bits));
             case Array array when kind == DbKind.Postgres:
@@ -64,8 +71,10 @@ public static class SqlLiterals
                     return $"CAST(X'{Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(s))}' AS TEXT)";
                 case DbKind.SqlServer:
                     return string.Join(" + NCHAR(0) + ", s.Split('\0').Select(part => "N" + Quoted(part)));
-                default:
+                case DbKind.Postgres or DbKind.MySql:
                     throw new ExportException("A text value holds a NUL character, which PostgreSQL cannot store.");
+                default:
+                    throw DbKinds.NotRelational(kind);
             }
         }
         // SQL Server: without N, non-ASCII text turns into '?'.
@@ -105,7 +114,8 @@ public static class SqlLiterals
     {
         DbKind.Postgres => double.IsNaN(d) ? "'NaN'" : d > 0 ? "'Infinity'" : "'-Infinity'",
         DbKind.Sqlite => double.IsNaN(d) ? "NULL" : d > 0 ? "9e999" : "-9e999",
-        _ => "NULL",   // SQL Server float cannot hold them
+        DbKind.SqlServer or DbKind.MySql => "NULL",   // SQL Server float cannot hold them
+        _ => throw DbKinds.NotRelational(kind),
     };
 
     private static string Quoted(string s) => "'" + s.Replace("'", "''") + "'";

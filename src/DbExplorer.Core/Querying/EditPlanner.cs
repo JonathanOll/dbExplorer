@@ -202,7 +202,8 @@ public static class EditPlanner
                 {
                     DbKind.SqlServer => "0x" + hex,
                     DbKind.Postgres => $"'\\x{hex}'",
-                    _ => $"X'{hex}'",
+                    DbKind.Sqlite or DbKind.MySql => $"X'{hex}'",
+                    _ => throw DbKinds.NotRelational(kind),
                 };
             case double dbl: return dbl.ToString("R", inv);
             case float f: return f.ToString("R", inv);

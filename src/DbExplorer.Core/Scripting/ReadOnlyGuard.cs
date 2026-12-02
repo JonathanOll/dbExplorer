@@ -95,14 +95,12 @@ public static class ReadOnlyGuard
         "locking_mode", "auto_vacuum", "busy_timeout", "read_uncommitted", "recursive_triggers", "secure_delete",
     };
 
-    private static readonly DbKind[] AllKinds = [DbKind.Postgres, DbKind.SqlServer, DbKind.Sqlite, DbKind.MySql];
-
     /// <summary>
     /// Kind-agnostic check: a write if ANY database dialect's lexing of the text finds one. The dialects disagree on
     /// what is a string or a comment (E'\'' , nested comments, $$ quotes, [brackets]); taking the union means the
     /// guard can never treat a span as opaque when the real database would not.
     /// </summary>
-    public static bool IsWrite(string sql) => AllKinds.Any(k => IsWrite(sql, k));
+    public static bool IsWrite(string sql) => DbKinds.Relational.Any(k => IsWrite(sql, k));
 
     /// <summary>
     /// True unless the first keyword (after comments) is SELECT, WITH, EXPLAIN, SHOW or VALUES with no write verb

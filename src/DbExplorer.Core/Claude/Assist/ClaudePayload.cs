@@ -96,7 +96,8 @@ public sealed record ClaudePayload(ClaudeTask Task, ClaudeAccess Access, string 
         DbKind.SqlServer => "Microsoft SQL Server (T-SQL)",
         DbKind.Postgres => "PostgreSQL",
         DbKind.MySql => "MySQL or MariaDB",
-        _ => "SQLite",
+        DbKind.Sqlite => "SQLite",
+        _ => throw DbKinds.NotRelational(kind),
     };
 
     private static string Instructions(ClaudeTask task) => task switch

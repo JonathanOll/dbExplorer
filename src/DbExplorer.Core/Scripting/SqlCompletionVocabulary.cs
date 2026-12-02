@@ -115,7 +115,8 @@ internal static class SqlCompletionVocabulary
         DbKind.Postgres => PostgresStatements,
         DbKind.SqlServer => SqlServerStatements,
         DbKind.MySql => MySqlStatements,
-        _ => SqliteStatements,
+        DbKind.Sqlite => SqliteStatements,
+        _ => throw DbKinds.NotRelational(kind),
     }];
 
     public static IReadOnlyList<string> Keywords(DbKind kind) => [.. CommonKeywords, .. kind switch
@@ -123,7 +124,8 @@ internal static class SqlCompletionVocabulary
         DbKind.Postgres => PostgresKeywords,
         DbKind.SqlServer => SqlServerKeywords,
         DbKind.MySql => MySqlKeywords,
-        _ => SqliteKeywords,
+        DbKind.Sqlite => SqliteKeywords,
+        _ => throw DbKinds.NotRelational(kind),
     }];
 
     public static IReadOnlyList<string> Functions(DbKind kind) => [.. CommonFunctions, .. kind switch
@@ -131,6 +133,7 @@ internal static class SqlCompletionVocabulary
         DbKind.Postgres => PostgresFunctions,
         DbKind.SqlServer => SqlServerFunctions,
         DbKind.MySql => MySqlFunctions,
-        _ => SqliteFunctions,
+        DbKind.Sqlite => SqliteFunctions,
+        _ => throw DbKinds.NotRelational(kind),
     }];
 }

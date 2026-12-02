@@ -51,7 +51,8 @@ public static class ScriptParameters
             DbKind.SqlServer => SqlServerHits(sql, tokens, includeDeclared),
             DbKind.Postgres => PostgresHits(sql, tokens),
             DbKind.MySql => MySqlHits(sql, tokens),
-            _ => SqliteHits(sql, tokens),
+            DbKind.Sqlite => SqliteHits(sql, tokens),
+            _ => throw DbKinds.NotRelational(kind),
         };
         return Group(hits, kind == DbKind.SqlServer ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     }

@@ -71,7 +71,9 @@ public delegate string? SqlBodyLanguage(int bodyStart, string tag);
 /// </summary>
 public sealed class SqlHighlighter
 {
-    private static readonly SqlHighlighter[] ByKind = Enum.GetValues<DbKind>().Select(k => new SqlHighlighter(k)).ToArray();
+    // Built over the relational kinds only: a kind without a dialect makes SqlLexOptions.For throw, which in a type initialiser
+    // would take every engine down with it.
+    private static readonly SqlHighlighter?[] ByKind = BuildAll();
 
     private readonly DbKind _kind;
     private readonly SqlLexOptions _o;
@@ -84,7 +86,15 @@ public sealed class SqlHighlighter
         _words = SqlHighlightVocabulary.For(kind);
     }
 
-    public static SqlHighlighter For(DbKind kind) => ByKind[(int)kind];
+    private static SqlHighlighter?[] BuildAll()
+    {
+        var all = new SqlHighlighter?[Enum.GetValues<DbKind>().Max(k => (int)k) + 1];
+        foreach (var kind in DbKinds.Relational) all[(int)kind] = new SqlHighlighter(kind);
+        return all;
+    }
+
+    public static SqlHighlighter For(DbKind kind) =>
+        (uint)(int)kind < (uint)ByKind.Length && ByKind[(int)kind] is { } highlighter ? highlighter : throw DbKinds.NotRelational(kind);
 
     public DbKind Kind => _kind;
 

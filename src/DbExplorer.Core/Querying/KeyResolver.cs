@@ -57,7 +57,8 @@ public static class KeyResolver
             // JSON and spatial values do not compare with a bound parameter, and "=" almost never matches a FLOAT.
             DbKind.MySql => type is not ("float" or "json" or "geometry" or "point" or "linestring" or "polygon" or "multipoint"
                 or "multilinestring" or "multipolygon" or "geometrycollection" or "geomcollection"),
-            _ => true,
+            DbKind.Sqlite => true,
+            _ => throw DbKinds.NotRelational(kind),
         };
     }
 }

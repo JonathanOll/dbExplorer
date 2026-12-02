@@ -41,7 +41,10 @@ public static class AuthModes
         DbKind.SqlServer => SqlServer,
         DbKind.Postgres => Postgres,
         DbKind.MySql => Postgres,   // password, or the Windows account (MariaDB GSSAPI)
-        _ => [AuthMode.Password],
+        DbKind.Sqlite => [AuthMode.Password],
+        // No database sign-in: the credentials of a DynamoDB connection are its AWS settings.
+        DbKind.DynamoDb => [],
+        _ => throw DbKinds.NotRelational(kind),
     };
 
     /// <summary>A secret (password or client secret) is stored and sent.</summary>

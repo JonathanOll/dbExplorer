@@ -132,13 +132,15 @@ public sealed class ScriptConnection : IDisposable
                 try { await cmd.ExecuteNonQueryAsync().ConfigureAwait(false); }
                 catch (DbException) { return false; }
                 return true;
-            default:
+            case Model.DbKind.Sqlite:
                 cmd.CommandText = "BEGIN";
                 try { await cmd.ExecuteNonQueryAsync().ConfigureAwait(false); }
                 catch (Exception e) { return e.Message.Contains("within a transaction", StringComparison.OrdinalIgnoreCase); }
                 cmd.CommandText = "ROLLBACK";
                 await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
                 return false;
+            default:
+                throw Model.DbKinds.NotRelational(Session.Driver.Kind);
         }
     }
 
@@ -330,7 +332,8 @@ public sealed class ScriptConnection : IDisposable
         {
             Model.DbKind.SqlServer => "IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION",
             Model.DbKind.Postgres or Model.DbKind.MySql => "ROLLBACK",
-            _ => null,
+            Model.DbKind.Sqlite => null,
+            _ => throw Model.DbKinds.NotRelational(Session.Driver.Kind),
         };
         if (rollback is null || connection.State != ConnectionState.Open)
         {

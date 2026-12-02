@@ -72,7 +72,8 @@ public static class ClaudeSqlPolicy
     /// </summary>
     public static string? RefuseOtherDatabase(string sql, DbKind kind, IReadOnlyCollection<string> closed)
     {
-        if (kind is not (DbKind.SqlServer or DbKind.MySql)) return null;
+        if (kind is DbKind.Postgres or DbKind.Sqlite) return null;
+        if (kind is not (DbKind.SqlServer or DbKind.MySql)) throw DbKinds.NotRelational(kind);
         foreach (var reading in SqlLexOptions.Readings(kind))
         {
             var tokens = SqlLexer.Tokenize(sql, reading);

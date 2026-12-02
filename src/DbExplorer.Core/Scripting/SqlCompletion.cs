@@ -330,7 +330,7 @@ public static partial class SqlCompletion
                     Doc: () => "Snippet: " + s.Title + "\n" + SqlSnippets.Preview(s.Template)));
     }
 
-    private static string DefaultSchema(DbKind kind) => kind switch { DbKind.Postgres => "public", DbKind.SqlServer => "dbo", _ => "" };
+    private static string DefaultSchema(DbKind kind) => kind switch { DbKind.Postgres => "public", DbKind.SqlServer => "dbo", DbKind.Sqlite or DbKind.MySql => "", _ => throw DbKinds.NotRelational(kind) };
 
     private static TableInfo? FindTable(IReadOnlyList<TableInfo> tables, string? schema, string name, DbKind kind)
     {
@@ -540,7 +540,8 @@ public static partial class SqlCompletion
         {
             DbKind.SqlServer => "[" + name.Replace("]", "]]") + "]",
             DbKind.MySql => "`" + name.Replace("`", "``") + "`",
-            _ => "\"" + name.Replace("\"", "\"\"") + "\"",
+            DbKind.Postgres or DbKind.Sqlite => "\"" + name.Replace("\"", "\"\"") + "\"",
+            _ => throw DbKinds.NotRelational(kind),
         };
     }
 

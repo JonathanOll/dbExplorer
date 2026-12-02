@@ -121,7 +121,7 @@ public static class SqlFunctionDocs
     /// <summary>The signature and a one-line summary, or null for a function without notes.</summary>
     public static string? Describe(string name, DbKind kind)
     {
-        var own = kind switch { DbKind.Postgres => Postgres, DbKind.SqlServer => SqlServer, DbKind.MySql => MySql, _ => Sqlite };
+        var own = kind switch { DbKind.Postgres => Postgres, DbKind.SqlServer => SqlServer, DbKind.MySql => MySql, DbKind.Sqlite => Sqlite, _ => throw DbKinds.NotRelational(kind) };
         return own.GetValueOrDefault(name) ?? Common.GetValueOrDefault(name);
     }
 }
