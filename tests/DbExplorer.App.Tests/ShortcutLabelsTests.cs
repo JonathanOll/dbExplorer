@@ -616,6 +616,21 @@ public class ShortcutLabelsTests : ShellTestBase, IDisposable
         Assert.True(problems.Count == 0, string.Join("\n", problems));
     }
 
+    [Fact]
+    public void EveryGlobalAndTableTabRebindableId_HasACaseInMainShortcuts()
+    {
+        // MainShortcuts.Handle ends in `default: return false`: a command added to the catalogue without a case would resolve and
+        // then do nothing. Most cases are guarded (overlay, active tab), so the source is checked rather than a run.
+        var source = File.ReadAllText(Path.Combine(RepoRoot(), "src", "DbExplorer.App", "Views", "MainShortcuts.cs"));
+        var missing = ShortcutCatalogue.Rebindable
+            .Where(c => c.Scope is ShortcutScope.Global or ShortcutScope.TableTab)
+            .Where(c => !source.Contains($"case \"{c.Id}\"", StringComparison.Ordinal))
+            .Select(c => c.Id)
+            .ToList();
+
+        Assert.Empty(missing);
+    }
+
     // ---- the editor keys ----
 
     [Fact]
