@@ -264,7 +264,7 @@ public class KeyBindingServiceTests : IDisposable
     }
 
     [Fact]
-    public void EveryPresetGesture_IsAnAvaloniaKey_WithTheModifiersItNames()
+    public void EveryPresetGesture_IsAnAvaloniaKey()
     {
         // Core only holds key names: a typo such as "OemPeriode" would parse there and then never match a key press.
         foreach (var preset in ShortcutPresets.All)

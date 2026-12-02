@@ -118,12 +118,11 @@ public class ShortcutPresetTests
     public void Applying_EachPreset_LeavesUnmentionedCommands_OnTheirDefaults_MinusWhatWasTaken(string name)
     {
         var preset = Named(name);
-        var taken = preset.Entries.Values.SelectMany(v => v).Select(Gesture.Parse).ToList();
         var map = new KeyBindingMap(null).ApplyPreset(preset);
         foreach (var command in ShortcutCatalogue.Rebindable.Where(c => !preset.Entries.ContainsKey(c.Id)))
         {
             // A taken gesture goes only when the scopes overlap; an unmentioned command is never given anything new.
-            var expected = command.Defaults.Where(g => !taken.Contains(g) || !HeldByAnEntry(preset, command, g)).ToList();
+            var expected = command.Defaults.Where(g => !HeldByAnEntry(preset, command, g)).ToList();
             Assert.Equal(expected, map.GesturesOf(command.Id));
         }
     }
@@ -131,6 +130,21 @@ public class ShortcutPresetTests
     private static bool HeldByAnEntry(ShortcutPreset preset, ShortcutCommand command, Gesture gesture) =>
         preset.Entries.Any(e => ShortcutScopes.Overlaps(ShortcutCatalogue.Find(e.Key)!.Scope, command.Scope)
                                 && e.Value.Select(Gesture.Parse).Contains(gesture));
+
+    [Fact]
+    public void APresetGesture_ThatIsTheDefaultOfAnUnmentionedCommand_LeavesThatCommandUnassigned()
+    {
+        // The shipped presets have no such entry (the cases they hit are listed above), but the rule is the spec's: the holder
+        // loses the key, it is not duplicated and not moved to another key.
+        var preset = new ShortcutPreset("synthetic", new Dictionary<string, string[]> { ["go.table"] = ["Ctrl+B"] });
+
+        var map = new KeyBindingMap(null).ApplyPreset(preset);
+
+        Assert.Equal([Gesture.Parse("Ctrl+B")], map.GesturesOf("go.table"));
+        Assert.Empty(map.GesturesOf("view.navigator"));
+        Assert.Equal("go.table", map.Resolve(ShortcutScope.Global, Gesture.Parse("Ctrl+B")));
+        Assert.Empty(map.Conflicts("go.table", Gesture.Parse("Ctrl+B")));
+    }
 
     [Fact]
     public void VisualStudioPreset_KeepsFormatOnItsDefault()

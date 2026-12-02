@@ -330,7 +330,7 @@ public class SettingsViewTests : IDisposable
         window.GetVisualDescendants().OfType<ShortcutCaptureBox>().Single(b => ReferenceEquals(b.DataContext, row));
 
     [AvaloniaFact]
-    public void Page_ClickingAChip_CapturesAndAssigns()
+    public void Page_ClickingTheKeyBox_CapturesAndAssigns()
     {
         var (window, page) = OpenShortcuts();
         var row = page.Row("go.table")!;

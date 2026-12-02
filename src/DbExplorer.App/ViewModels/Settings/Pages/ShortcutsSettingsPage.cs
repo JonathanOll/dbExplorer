@@ -182,8 +182,10 @@ public sealed partial class ShortcutsSettingsPage : SettingsPageViewModel, IDisp
     public Task<bool> ApplyPresetAsync(string name) =>
         ApplyPresetAsync(ShortcutPresets.All.FirstOrDefault(p => p.Name == name) ?? throw new ArgumentException($"No shortcut preset '{name}'.", nameof(name)));
 
+    // Internal for the tests, which apply a hand-made preset (the public overload only knows the shipped ones).
     internal async Task<bool> ApplyPresetAsync(ShortcutPreset preset)
     {
+        // Without a way to ask, applying would replace every custom shortcut unannounced: that is worse than doing nothing.
         if (_ctx.Confirm is null) return false;
 
         var now = _keys.Map;
