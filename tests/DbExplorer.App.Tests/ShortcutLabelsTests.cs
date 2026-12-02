@@ -44,6 +44,33 @@ public class ShortcutLabelsTests : ShellTestBase, IDisposable
 
     private static string DocsText() => File.ReadAllText(Path.Combine(RepoRoot(), "docs", "shortcuts.md"));
 
+    // The table rows of the first table (the defaults): the Shortcut cell and the Where cell. A key mentioned in a sentence, or in
+    // the row of another screen, does not count: the row must hold the key in its first cell and name the command's screen.
+    private static bool DocsHasRow(string docs, ShortcutScope scope, string key)
+    {
+        string[] screens = scope switch
+        {
+            ShortcutScope.Global => [""],
+            ShortcutScope.ScriptEditor => ["script"],
+            ShortcutScope.TableTab => ["table"],
+            ShortcutScope.Grid => ["grid"],
+            ShortcutScope.Navigator => ["navigator"],
+            ShortcutScope.Diagram => ["diagram"],
+            ShortcutScope.Plan => ["plan"],
+            ShortcutScope.Compare => ["comparison"],
+            ShortcutScope.ClaudePanel => ["claude panel"],
+            _ => ["overlay", "palette"],
+        };
+        var table = docs.Split("\n## ")[0];
+        foreach (var line in table.Split('\n').Where(l => l.StartsWith("| `", StringComparison.Ordinal)))
+        {
+            var cells = line.Trim().Trim('|').Split(" | ");
+            if (cells.Length < 3 || !cells[0].Contains($"`{key}`", StringComparison.Ordinal)) continue;
+            if (screens.Any(w => cells[1].Contains(w, StringComparison.OrdinalIgnoreCase))) return true;
+        }
+        return false;
+    }
+
     private static string RepoRoot()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
@@ -80,7 +107,7 @@ public class ShortcutLabelsTests : ShellTestBase, IDisposable
             if (command.InCard && !HasRow(card, description, keys)) problems.Add($"{command.Id}: no F1 row '{description}' with {string.Join(", ", keys)}");
             if (command.InCard && command.Scope == ShortcutScope.ScriptEditor && !HasRow(flyout, description, keys))
                 problems.Add($"{command.Id}: no flyout row '{description}' with {string.Join(", ", keys)}");
-            if (!docs.Contains($"`{keys[0]}`", StringComparison.Ordinal)) problems.Add($"{command.Id}: docs/shortcuts.md has no `{keys[0]}`");
+            if (!DocsHasRow(docs, command.Scope, keys[0])) problems.Add($"{command.Id}: docs/shortcuts.md has no row of {command.Scope} with `{keys[0]}`");
         }
 
         Assert.True(problems.Count == 0, string.Join("\n", problems));

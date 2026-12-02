@@ -22,25 +22,31 @@ layout a punctuation key keeps its place in the shortcut but prints another char
 | `Alt+1` ... `Alt+5` | quick open overlay | Switch tables / views / procedures / functions / columns on or off (remembered) |
 | `Shift+Tab` | quick open overlay | Move to the type chips (`Tab` / arrows between them, `Space` or `Enter` toggles) |
 | `Ctrl+,` | anywhere | Open the Settings dialog (Tools > Settings...) |
+| `F1` | anywhere | Open this list of shortcuts, written with the keys in force (Help > Keyboard shortcuts; `Esc` closes it) |
 | `Ctrl+Shift+T` | anywhere | Reopen the last closed tab (like a browser; press again to go further back; up to 50 are remembered; a table keeps its filters, a script its text) |
 | `Ctrl+Shift+H` | anywhere | Query history: search, filter, re-open or re-run the statements you ran (View > Query history) |
 | `Ctrl+L` | table tab | Fuzzy-search a column and scroll to it |
+| `F5` | table tab | Reload the data |
+| `Ctrl+F` | table tab | Go to the WHERE box |
+| `Ctrl+Shift+F` | table tab | Go to the first column filter |
 | `Ctrl+L` | script tab | Show the estimated execution plan of the selection / the statement under the cursor (nothing runs) |
 | `Ctrl+M` | script tab | Include the actual execution plan in the next runs (switch) |
 | `Ctrl+Enter` | Claude panel, request box | Prepare the question typed (nothing runs; see [Ask Claude](claude-code.md#ask-claude-from-dbexplorer)) |
 | `Esc` | Claude panel | Stop the question, then close the panel |
 | `Mouse wheel` / `Ctrl+wheel` | execution plan | Zoom around the cursor |
 | `Drag` / `Shift+wheel` | execution plan | Pan the plan / pan it sideways |
-| `Ctrl++` / `Ctrl+-` / `Ctrl+0` | execution plan, plan comparison | Zoom in / zoom out / fit the plan (both plans when comparing) |
+| `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | execution plan, plan comparison | Zoom in / zoom out / fit the plan (both plans when comparing); `Ctrl++` and the numpad keys too |
 | `Mouse wheel` / `Ctrl+wheel` | ER diagram | Zoom around the cursor |
 | `Drag` / `Shift+wheel` | ER diagram | Pan the canvas (or move a table) / pan sideways; arrows pan too |
-| `Ctrl++` / `Ctrl+-` / `Ctrl+0` | ER diagram | Zoom in / zoom out / fit the whole diagram |
+| `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | ER diagram | Zoom in / zoom out / fit the whole diagram; `Ctrl++` and the numpad keys too |
 | `Ctrl+F` | ER diagram | Find a table (`Enter` next match, `Shift+Enter` previous, `Esc` clears) |
 | `Enter` / double-click | ER diagram | Open the data of the selected table |
 | `F8` / `Shift+F8` | result comparison | Next / previous difference (see [Compare results](compare.md)) |
 | `Ctrl+N` | anywhere | New script tab on the active (or selected) connection |
 | `Ctrl+O` | anywhere | Open a script file in a script tab |
 | `Enter` | navigator, a table or view / a procedure or function | Open its data / its definition |
+| `Ctrl+F` | navigator | Filter the navigator (while it has the focus) |
+| `F5` | navigator | Refresh the schema (navigator focused) |
 | `Enter` / `F2` / `Delete` | navigator, a script or script folder | Open / rename / delete it (see [Script library](scripts.md#script-library)) |
 | `Ctrl+Enter` | script tab | Run the statement under the cursor (ends at `;`, a `GO` line or a blank line) or the selection |
 | `F5` | script tab | Run the whole script; in a table tab: reload the data |
@@ -85,11 +91,20 @@ layout a punctuation key keeps its place in the shortcut but prints another char
 | `Alt+F4` | anywhere | Close the window |
 | `Alt+F` / `Alt+C` / `Alt+V` / `Alt+S` / `Alt+T` / `Alt+H` | anywhere | Open the File / Connections / View / Script / Tools / Help menu |
 | `Alt+Right` / `Alt+Left` | table tab | Next / previous page |
+| `Delete` | table grid | Delete the selected rows |
 | `Insert` | table grid | Add a row and edit it |
 | `Alt+Enter` | result and table grids | View the value of the cell |
+| `Ctrl+F` | script editor | Find in the script |
+| `Ctrl+Space` | script tab | Complete tables, columns and keywords |
+| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | script editor | Copy / cut / paste |
+| `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` | script editor | Undo / redo / redo |
+| `Ctrl+A` | script editor | Select the whole script |
+| `Ctrl+Backspace` / `Ctrl+Delete` | script editor | Delete the word before / after the caret |
+| `Ctrl+Home` / `Ctrl+End` | script editor | Go to the start / to the end of the script |
 | `Ctrl+Left` / `Ctrl+Right` | script editor | Move the caret by word (with `Shift`: select by word) |
 | `Ctrl+Up` / `Ctrl+Down` | script editor | Scroll the script by a line |
 | `Ctrl+Shift+Home` / `Ctrl+Shift+End` | script editor | Select to the start / to the end of the script |
+| `Ctrl+K` | script editor | First key of the two-key chords above (it cannot be given to another command) |
 | `Ctrl+Insert` | script editor | Copy the selection (same as `Ctrl+C`) |
 | `Esc` | quick open overlay | Close the overlay |
 | `Esc` | table tab | Discard staged edits: specified in the design, **not wired yet** (use the Revert button; in a cell editor Esc cancels that edit) |
