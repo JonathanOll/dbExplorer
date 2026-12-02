@@ -76,6 +76,8 @@ public partial class MainViewModel
         ShowGroups = new(() => Tree.ShowGroups, v => { if (v != Tree.ShowGroups) Tree.ToggleGroupsCommand.Execute(null); }),
         ShowScripts = new(() => Tree.ShowScripts, v => { if (v != Tree.ShowScripts) Tree.ToggleScriptsCommand.Execute(null); }),
         CopyText = text => CopyToClipboard?.Invoke(text) ?? Task.CompletedTask,
+        Keys = Settings.KeyBindingService.Current,
+        Confirm = _historyConfirm is { } dialogs ? (title, message) => dialogs.ConfirmAsync(title, message) : null,
     };
 
     /// <summary>Opens the Settings dialog (Tools > Settings, Ctrl+,). <paramref name="page"/> picks the page to start on.</summary>

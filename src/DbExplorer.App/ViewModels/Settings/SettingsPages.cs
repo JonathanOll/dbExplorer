@@ -33,6 +33,12 @@ public sealed record SettingsContext(SettingsService Service)
     /// <summary>Copies text to the clipboard (shortcut list as markdown).</summary>
     public Func<string, Task>? CopyText { get; init; }
 
+    /// <summary>The shortcuts in force and their edits (Shortcuts page); null reads the bindings of <see cref="Service"/>, as tests do.</summary>
+    public KeyBindingService? Keys { get; init; }
+
+    /// <summary>Asks a yes/no question (title, message); null means every question is answered no.</summary>
+    public Func<string, string, Task<bool>>? Confirm { get; init; }
+
     /// <summary>Installed monospace font families offered by the editor page; null reads them from the platform when the page is built.</summary>
     public IReadOnlyList<string>? MonospaceFonts { get; init; }
 

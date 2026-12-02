@@ -16,7 +16,7 @@ public sealed record ShortcutSection(string Title, IReadOnlyList<ShortcutItem> I
 public static class ShortcutCatalog
 {
     // The card's sections in the order the user knows; a section only exists while one of its commands has a key.
-    private static readonly string[] SectionOrder =
+    internal static readonly string[] SectionOrder =
     [
         "Navigate", "Tabs", "Table", "Script", "Claude panel", "Execution plan", "ER diagram", "Result and data grids",
         "Result comparison", "Linked databases", "Search box", "Command palette", "Help",

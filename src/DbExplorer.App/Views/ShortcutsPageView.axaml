@@ -21,12 +21,12 @@
         <DataTemplate DataType="vm:ShortcutGroupViewModel">
           <StackPanel Margin="0,0,0,18" Spacing="2">
             <TextBlock Classes="section" Text="{Binding Title}" Margin="0,0,0,6" />
-            <ItemsControl ItemsSource="{Binding Items}">
+            <ItemsControl ItemsSource="{Binding Rows}">
               <ItemsControl.ItemTemplate>
-                <DataTemplate>
+                <DataTemplate DataType="vm:ShortcutRowViewModel">
                   <Grid ColumnDefinitions="190,*" Margin="0,4">
-                    <Border Classes="kbd" HorizontalAlignment="Left"><TextBlock Text="{Binding Keys, Converter={x:Static views:KeyLabelConverter.Instance}}" /></Border>
-                    <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <Border Classes="kbd" HorizontalAlignment="Left"><TextBlock Text="{Binding KeysText, Converter={x:Static views:KeyLabelConverter.Instance}}" /></Border>
+                    <TextBlock Grid.Column="1" Text="{Binding Description}" TextWrapping="Wrap" VerticalAlignment="Center" />
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>

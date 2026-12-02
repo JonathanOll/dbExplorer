@@ -1,38 +1,68 @@
 using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DbExplorer.App.Settings;
 using DbExplorer.App.Views;
+using DbExplorer.Core.Shortcuts;
 
 namespace DbExplorer.App.ViewModels;
 
 /// <summary>A section of the shortcut list after filtering.</summary>
-public sealed record ShortcutGroupViewModel(string Title, IReadOnlyList<ShortcutItem> Items);
+public sealed record ShortcutGroupViewModel(string Title, IReadOnlyList<ShortcutRowViewModel> Rows);
 
 /// <summary>
-/// Every keyboard shortcut, from <see cref="ShortcutCatalog"/> (the one list the F1 card and the welcome page use). Read only:
-/// shortcuts cannot be rebound. A search box filters by key or description; the whole list copies as a markdown table.
+/// Every command of <see cref="ShortcutCatalogue"/> with its keys, editable: a rebindable row takes keys from
+/// <see cref="AssignAsync"/>, loses them through <see cref="RemoveGesture"/> and goes back to the defaults with
+/// <see cref="ResetRow"/>; a fixed row is listed greyed. All edits go through <see cref="KeyBindingService"/>, which applies and
+/// persists them, and the rows follow its <c>Changed</c> event, so a change made elsewhere shows here too. The search box filters
+/// by title, description and key; the whole list copies as a markdown table.
 /// </summary>
-public sealed partial class ShortcutsSettingsPage : SettingsPageViewModel
+public sealed partial class ShortcutsSettingsPage : SettingsPageViewModel, IDisposable
 {
     private readonly SettingsContext _ctx;
+    private readonly KeyBindingService _keys;
+    private readonly List<(string Title, List<ShortcutRowViewModel> Rows)> _sections = [];
+    private readonly Dictionary<string, ShortcutRowViewModel> _rowsById = new(StringComparer.Ordinal);
     private string _dialogQuery = "";
 
     public ShortcutsSettingsPage(SettingsContext ctx)
-        : base("shortcuts", "Shortcuts", "IconKeyboard", "The keyboard shortcuts of dbExplorer. They cannot be changed.")
+        : base("shortcuts", "Shortcuts", "IconKeyboard", "Click a key box and press the keys to change a shortcut. Fixed shortcuts cannot be changed.")
     {
         _ctx = ctx;
+        // A context built without the application's service (tests, tools) reads the bindings of its own settings.
+        _keys = ctx.Keys ?? new KeyBindingService(ctx.Service);
+
+        var bySection = new Dictionary<string, List<ShortcutRowViewModel>>(StringComparer.Ordinal);
+        foreach (var command in ShortcutCatalogue.All)
+        {
+            var row = new ShortcutRowViewModel(this, command);
+            _rowsById[command.Id] = row;
+            if (!bySection.TryGetValue(command.Section, out var rows)) bySection[command.Section] = rows = [];
+            rows.Add(row);
+        }
+        // The card's order for the sections it knows, then the others (Menus) as the catalogue lists them.
+        var titles = ShortcutCatalog.SectionOrder.Where(bySection.ContainsKey).Concat(bySection.Keys.Except(ShortcutCatalog.SectionOrder));
+        foreach (var title in titles) _sections.Add((title, bySection[title]));
+
+        RefreshRows();
         Rebuild();
+        _keys.Changed += OnKeysChanged;
     }
 
     public override bool IsGeneric => false;
-    public override bool CanReset => false;
 
-    /// <summary>The page's own search box (key or description).</summary>
+    /// <summary>True while some shortcut differs from its default.</summary>
+    public override bool CanReset => _keys.Map.Overrides.Count > 0;
+
+    /// <summary>The page's own search box (title, description or key).</summary>
     [ObservableProperty] private string _searchText = "";
 
     public IReadOnlyList<ShortcutGroupViewModel> VisibleSections { get; private set; } = [];
 
     public bool HasNoShortcuts => VisibleSections.Count == 0;
+
+    /// <summary>The row of a command, or null for an unknown id; rows are the same instances for the life of the page.</summary>
+    public ShortcutRowViewModel? Row(string commandId) => _rowsById.GetValueOrDefault(commandId);
 
     partial void OnSearchTextChanged(string value) => Rebuild();
 
@@ -40,7 +70,7 @@ public sealed partial class ShortcutsSettingsPage : SettingsPageViewModel
         string.IsNullOrWhiteSpace(query)
         || "shortcuts keyboard keys hotkeys".Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)
         || Title.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)
-        || ShortcutCatalog.Sections.Any(s => s.Items.Any(i => Matches(i, query)));
+        || _rowsById.Values.Any(r => r.Matches(query));
 
     public override void Filter(string query)
     {
@@ -49,26 +79,115 @@ public sealed partial class ShortcutsSettingsPage : SettingsPageViewModel
         Rebuild();
     }
 
-    private static bool Matches(ShortcutItem item, string query) =>
-        item.Keys.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)
-        || KeyLabels.Show(item.Keys).Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)   // what the keyboard prints ("Ctrl+:")
-        || item.Text.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase);
+    // ---- edits ----
+
+    /// <summary>
+    /// Gives the command this gesture. False when nothing changed: the gesture is refused (the row's message says why), the user
+    /// declined to take it from another command, or the command has it already. An AltGr-prone gesture is applied with a warning.
+    /// </summary>
+    public async Task<bool> AssignAsync(string commandId, Gesture gesture)
+    {
+        if (Row(commandId) is not { } row) throw new ArgumentException($"No shortcut command '{commandId}'.", nameof(commandId));
+        row.SetMessage(null, false);
+        if (row.IsFixed)
+        {
+            row.SetMessage("This shortcut is fixed.", false);
+            return false;
+        }
+
+        gesture = GestureKeys.Canonical(gesture);
+        var check = GestureRules.Validate(gesture);
+        if (!check.IsAllowed)
+        {
+            row.SetMessage(check.Message, false);
+            return false;
+        }
+
+        // Same text means same chip: Ctrl+Cancel next to Ctrl+Pause would only show a second "Ctrl+Break".
+        var label = GestureKeys.UsText(gesture);
+        if (_keys.GesturesOf(commandId).Any(g => g == gesture || GestureKeys.UsText(g) == label)) return false;
+
+        var conflicts = _keys.Map.Conflicts(commandId, gesture);
+        bool saved;
+        if (conflicts.Count == 0) saved = _keys.Add(commandId, gesture);
+        else
+        {
+            if (conflicts.Where(c => c.Reserved).Select(c => c.With.Title).Distinct().ToList() is { Count: > 0 } reserved)
+            {
+                row.SetMessage($"Reserved by {string.Join(", ", reserved)}", false);
+                return false;
+            }
+
+            var titles = string.Join(", ", conflicts.Select(c => c.With.Title).Distinct());
+            var shown = KeyLabels.Show(label);
+            if (_ctx.Confirm is null)
+            {
+                row.SetMessage($"{shown} is already used by {titles}.", false);
+                return false;
+            }
+            if (!await _ctx.Confirm("Shortcut already used", $"{shown} is also used by {titles}. Use it here? {titles} will lose it.")) return false;
+            saved = _keys.TakeOver(commandId, gesture);
+        }
+
+        // The change refreshed the rows (and cleared their messages): what is to be said about this one comes after.
+        if (!saved) row.SetMessage("The change is applied but could not be saved to the settings file.", true);
+        else if (check.Message is { } warning) row.SetMessage(warning, true);
+        return true;
+    }
+
+    /// <summary>Removes the gesture from a rebindable command (the row becomes unassigned when it was the last one).</summary>
+    public void RemoveGesture(string commandId, Gesture gesture) => RemoveGestures(commandId, [gesture]);
+
+    internal void RemoveGestures(string commandId, IEnumerable<Gesture> gestures)
+    {
+        if (Row(commandId) is not { IsFixed: false }) return;
+        foreach (var gesture in gestures) _keys.Remove(commandId, gesture);
+    }
+
+    /// <summary>Back to the default keys of one command.</summary>
+    public void ResetRow(string commandId)
+    {
+        if (Row(commandId) is { IsFixed: false }) _keys.Reset(commandId);
+    }
+
+    public override void ResetToDefaults() => _keys.ResetAll();
+
+    /// <summary>Puts one row in capture (the view then waits for a key press); only one row captures at a time.</summary>
+    internal void BeginCapture(ShortcutRowViewModel row)
+    {
+        foreach (var other in _rowsById.Values) other.IsCapturing = ReferenceEquals(other, row);
+    }
+
+    // ---- rows ----
+
+    private void OnKeysChanged()
+    {
+        RefreshRows();
+        Rebuild();
+        OnPropertyChanged(nameof(CanReset));
+    }
+
+    private void RefreshRows()
+    {
+        var map = _keys.Map;
+        foreach (var row in _rowsById.Values) row.Refresh(map);
+    }
 
     private void Rebuild()
     {
-        IEnumerable<ShortcutItem> Keep(ShortcutSection section)
+        IEnumerable<ShortcutRowViewModel> Keep(string sectionTitle, List<ShortcutRowViewModel> rows)
         {
-            // A query naming the section ("table") keeps its shortcuts; otherwise each item is matched on its own.
-            var items = section.Items.AsEnumerable();
+            // A query naming the section ("table") keeps its shortcuts; otherwise each row is matched on its own.
+            var kept = rows.AsEnumerable();
             foreach (var query in new[] { SearchText, PageNamed(_dialogQuery) ? "" : _dialogQuery })
-                if (!string.IsNullOrWhiteSpace(query) && !section.Title.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase))
-                    items = items.Where(i => Matches(i, query));
-            return items;
+                if (!string.IsNullOrWhiteSpace(query) && !sectionTitle.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase))
+                    kept = kept.Where(r => r.Matches(query));
+            return kept;
         }
 
-        VisibleSections = ShortcutCatalog.Sections
-            .Select(s => new ShortcutGroupViewModel(s.Title, Keep(s).ToList()))
-            .Where(g => g.Items.Count > 0)
+        VisibleSections = _sections
+            .Select(s => new ShortcutGroupViewModel(s.Title, Keep(s.Title, s.Rows).ToList()))
+            .Where(g => g.Rows.Count > 0)
             .ToList();
         OnPropertyChanged(nameof(VisibleSections));
         OnPropertyChanged(nameof(HasNoShortcuts));
@@ -78,14 +197,18 @@ public sealed partial class ShortcutsSettingsPage : SettingsPageViewModel
         string.IsNullOrWhiteSpace(query) || Title.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)
         || "shortcuts keyboard keys hotkeys".Contains(query.Trim(), StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The full list as markdown (one table per section), whatever the search shows.</summary>
-    public static string ToMarkdown()
+    /// <summary>The full list as markdown (one table per section) with the keys in force, whatever the search shows.</summary>
+    public string ToMarkdown()
     {
         var sb = new StringBuilder("# dbExplorer keyboard shortcuts\n");
-        foreach (var section in ShortcutCatalog.Sections)
+        foreach (var (title, rows) in _sections)
         {
-            sb.Append("\n## ").Append(section.Title).Append("\n\n| Shortcut | Action |\n| --- | --- |\n");
-            foreach (var item in section.Items) sb.Append("| `").Append(item.Keys).Append("` | ").Append(item.Text.Replace("|", "\\|")).Append(" |\n");
+            sb.Append("\n## ").Append(title).Append("\n\n| Shortcut | Action |\n| --- | --- |\n");
+            foreach (var row in rows)
+            {
+                var keys = row.Gestures.Count == 0 ? row.KeysText : $"`{row.KeysText}`";
+                sb.Append("| ").Append(keys).Append(" | ").Append(row.Description.Replace("|", "\\|")).Append(" |\n");
+            }
         }
         return sb.ToString();
     }
@@ -95,4 +218,7 @@ public sealed partial class ShortcutsSettingsPage : SettingsPageViewModel
     {
         if (_ctx.CopyText is { } copy) await copy(ToMarkdown());
     }
+
+    /// <summary>Stops following the key bindings; the dialog calls it when it closes.</summary>
+    public void Dispose() => _keys.Changed -= OnKeysChanged;
 }

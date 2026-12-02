@@ -87,7 +87,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private void OnSettingsChanged(Core.Model.AppSettings _)
     {
         foreach (var page in Pages) page.Refresh();
+        OnPropertyChanged(nameof(CanResetPage));   // the Shortcuts page can reset only while something is customised
     }
 
-    public void Dispose() => _ctx.Service.Changed -= OnSettingsChanged;
+    public void Dispose()
+    {
+        _ctx.Service.Changed -= OnSettingsChanged;
+        foreach (var page in Pages.OfType<IDisposable>()) page.Dispose();
+    }
 }
