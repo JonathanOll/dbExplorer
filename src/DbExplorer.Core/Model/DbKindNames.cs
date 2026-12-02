@@ -13,4 +13,15 @@ public static class DbKindNames
         DbKind.DynamoDb => "Amazon DynamoDB",
         _ => throw DbKinds.NotRelational(kind),
     };
+
+    /// <summary>The engine inside a sentence ("Not available for DynamoDB."): "PostgreSQL", "SQL Server", "SQLite", "MySQL", "DynamoDB".</summary>
+    public static string ShortName(this DbKind kind) => kind switch
+    {
+        DbKind.Postgres => "PostgreSQL",
+        DbKind.SqlServer => "SQL Server",
+        DbKind.Sqlite => "SQLite",
+        DbKind.MySql => "MySQL",
+        DbKind.DynamoDb => "DynamoDB",
+        _ => throw new NotSupportedException($"No short name for {kind}."),
+    };
 }

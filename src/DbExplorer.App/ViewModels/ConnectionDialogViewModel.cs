@@ -10,15 +10,6 @@ namespace DbExplorer.App.ViewModels;
 /// <summary>Edits one connection. <see cref="Result"/> is set by <see cref="TryConfirm"/>.</summary>
 public partial class ConnectionDialogViewModel : ObservableObject
 {
-    private static readonly Dictionary<DbKind, int?> DefaultPorts = new()
-    {
-        [DbKind.Postgres] = 5432,
-        [DbKind.SqlServer] = 1433,
-        [DbKind.Sqlite] = null,
-        [DbKind.MySql] = 3306,
-        [DbKind.DynamoDb] = null,
-    };
-
     private readonly ISecretProtector _protector;
     private readonly IReadOnlyCollection<string> _takenNames;
     private readonly ConnectionConfig? _existing;
@@ -156,7 +147,7 @@ public partial class ConnectionDialogViewModel : ObservableObject
     public string DatabasePlaceholder => IsSqlite ? @"C:\data\my.db" : "";
 
     /// <summary>The default port of the engine, shown in an empty port box (an empty port uses it).</summary>
-    public string PortWatermark => DefaultPorts[Kind]?.ToString() ?? "";
+    public string PortWatermark => EngineCapabilities.For(Kind).DefaultPort?.ToString() ?? "";
 
     /// <summary>The default SSH port, shown in an empty SSH port box.</summary>
     public string SshPortWatermark => SshTunnelConfig.DefaultPort.ToString();
@@ -170,9 +161,9 @@ public partial class ConnectionDialogViewModel : ObservableObject
     partial void OnKindChanging(DbKind oldValue, DbKind newValue)
     {
         // Follow the default port of the kind unless the user typed a custom one.
-        var oldDefault = DefaultPorts[oldValue]?.ToString() ?? "";
+        var oldDefault = EngineCapabilities.For(oldValue).DefaultPort?.ToString() ?? "";
         if (string.IsNullOrWhiteSpace(PortText) || PortText == oldDefault)
-            PortText = DefaultPorts[newValue]?.ToString() ?? "";
+            PortText = EngineCapabilities.For(newValue).DefaultPort?.ToString() ?? "";
     }
 
     partial void OnKindChanged(DbKind value) { FollowKindWithAuth(); FollowKindWithTls(); ResetTest(); RefreshErrors(); }
