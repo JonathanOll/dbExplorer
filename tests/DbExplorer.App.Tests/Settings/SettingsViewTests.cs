@@ -390,6 +390,41 @@ public class SettingsViewTests : IDisposable
         Assert.False(row.IsCapturing);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void Page_WhileCapturing_ARefusedKeyEndsWithAMessage_EscapeEnds_AndTabIsSwallowed()
+    {
+        var (window, page) = OpenShortcuts();
+        var row = page.Row("go.table")!;
+        var box = BoxOf(window, row);
+        void Press(PhysicalKey key)
+        {
+            window.KeyPressQwerty(key, RawInputModifiers.None);
+            window.KeyReleaseQwerty(key, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        // A bare letter would steal typing: the validator refuses it, the capture ends, the row says why.
+        ShortcutCaptureTests.Click(window, box);
+        Press(PhysicalKey.A);
+        Assert.False(row.IsCapturing);
+        Assert.False(string.IsNullOrEmpty(row.Message));
+        Assert.Equal(["Ctrl+T"], row.Gestures.Select(g => g.Text));
+
+        ShortcutCaptureTests.Click(window, box);
+        Assert.True(row.IsCapturing);
+        Press(PhysicalKey.Escape);
+        Assert.False(row.IsCapturing);
+        Assert.True(window.IsVisible);
+
+        // Tab is recorded (and refused), not used to move on: the box keeps the focus.
+        ShortcutCaptureTests.Click(window, box);
+        Press(PhysicalKey.Tab);
+        Assert.True(box.IsFocused);
+        Assert.False(row.IsCapturing);
+        Assert.False(string.IsNullOrEmpty(row.Message));
+        window.Close();
+    }
     [AvaloniaFact]
     public void Page_FixedRow_HasNoCaptureBox()
     {
