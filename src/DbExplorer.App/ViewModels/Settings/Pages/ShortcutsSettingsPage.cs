@@ -131,7 +131,8 @@ public sealed partial class ShortcutsSettingsPage : SettingsPageViewModel, IDisp
 
         // The change refreshed the rows (and cleared their messages): what is to be said about this one comes after.
         if (!saved) row.SetMessage("The change is applied but could not be saved to the settings file.", true);
-        else if (check.Message is { } warning) row.SetMessage(warning, true);
+        // A gesture the command shipped with is not the user's choice: no AltGr warning for it (a removed default put back).
+        else if (check.Message is { } warning && !ShortcutCatalogue.Find(commandId)!.Defaults.Contains(gesture)) row.SetMessage(warning, true);
         return true;
     }
 

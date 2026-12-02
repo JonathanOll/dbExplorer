@@ -109,6 +109,19 @@ public class ShortcutsPageTests
     }
 
     [Fact]
+    public async Task Assign_ReAddingACtrlAltDefault_HasNoAltGrWarning()
+    {
+        var rig = new Rig();
+        rig.Page.RemoveGesture("go.search", G("Ctrl+Alt+F"));
+
+        Assert.True(await rig.Page.AssignAsync("go.search", GestureKeys.From(Key.F, KeyModifiers.Control | KeyModifiers.Alt)));
+
+        // It is what the command shipped with: warning about it would blame the user for the default.
+        Assert.Null(rig.Row("go.search").Message);
+        Assert.False(rig.Row("go.search").IsCustomised);
+    }
+
+    [Fact]
     public async Task Assign_UsedByAnotherCommand_AsksThenTakesOver()
     {
         var rig = new Rig();
