@@ -1,3 +1,4 @@
+using Avalonia.Input;
 using DbExplorer.App.Settings;
 using DbExplorer.App.ViewModels;
 using DbExplorer.App.Views;
@@ -147,6 +148,46 @@ public class ShortcutsPageTests
         Assert.Empty(rig.Asked);
         Assert.Equal(["Ctrl+T"], rig.Chips("go.table"));
         Assert.Empty(rig.Saved);
+    }
+
+    [Theory]
+    [InlineData(Key.Enter, KeyModifiers.Control, "Prepare the question")]
+    [InlineData(Key.Enter, KeyModifiers.Alt, "View value")]
+    [InlineData(Key.OemOpenBrackets, KeyModifiers.Control | KeyModifiers.Shift, null)]
+    public async Task Assign_ACapturedKeyWithAnAlias_MeetsTheCatalogue(Key key, KeyModifiers mods, string? reservedBy)
+    {
+        var rig = new Rig();
+        var captured = GestureKeys.From(key, mods);
+
+        var applied = await rig.Page.AssignAsync("view.navigator", captured);
+
+        if (reservedBy is null)
+        {
+            // Ctrl+Shift+[ is a default of "Fold block": the user is asked, not told nothing is held.
+            Assert.Single(rig.Asked);
+            Assert.Contains("Fold block", rig.Asked[0].Message);
+            Assert.True(applied);
+            return;
+        }
+        Assert.False(applied);
+        Assert.StartsWith("Reserved by", rig.Row("view.navigator").Message);
+        Assert.Contains(reservedBy, rig.Row("view.navigator").Message);
+        Assert.Equal(["Ctrl+B"], rig.Chips("view.navigator"));
+        Assert.Empty(rig.Saved);
+    }
+
+    [Fact]
+    public async Task Assign_ReAddingARemovedDefault_ThroughACapture_IsNotACustomisation()
+    {
+        var rig = new Rig();
+        rig.Page.RemoveGesture("script.run-statement-group", G("Ctrl+Shift+Enter"));
+        Assert.True(rig.Row("script.run-statement-group").IsUnassigned);
+
+        Assert.True(await rig.Page.AssignAsync("script.run-statement-group", GestureKeys.From(Key.Enter, KeyModifiers.Control | KeyModifiers.Shift)));
+
+        Assert.False(rig.Row("script.run-statement-group").IsCustomised);
+        Assert.False(rig.Page.CanReset);
+        Assert.Empty(rig.Keys.Map.Overrides);
     }
 
     [Fact]

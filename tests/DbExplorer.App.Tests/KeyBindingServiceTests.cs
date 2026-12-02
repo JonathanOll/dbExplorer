@@ -272,4 +272,39 @@ public class KeyBindingServiceTests : IDisposable
                 foreach (var text in texts)
                     Assert.True(GestureKeys.TryToAvalonia(Gesture.Parse(text), out _, out _), $"{preset.Name} {id}: {text}");
     }
+
+    [Fact]
+    public void Canonical_KeepsEveryCatalogueDefaultAndPresetGesture_AsWritten()
+    {
+        // Avalonia names Key.Enter "Return" and Key.OemOpenBrackets "Oem4": the catalogue spells Enter and OemOpenBrackets, and Gesture
+        // equality compares the name, so a gesture written another way would not meet the one it stands for.
+        var texts = ShortcutCatalogue.All.SelectMany(c => c.Defaults).Select(g => g.ToString())
+            .Concat(ShortcutPresets.All.SelectMany(p => p.Entries.Values.SelectMany(v => v)));
+        foreach (var text in texts)
+        {
+            var gesture = Gesture.Parse(text);
+            Assert.Equal(text, GestureKeys.Canonical(gesture).ToString(), StringComparer.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(Key.Enter, KeyModifiers.Control, "Ctrl+Enter")]
+    [InlineData(Key.Return, KeyModifiers.Control | KeyModifiers.Shift, "Ctrl+Shift+Enter")]
+    [InlineData(Key.OemOpenBrackets, KeyModifiers.Control | KeyModifiers.Shift, "Ctrl+Shift+OemOpenBrackets")]
+    [InlineData(Key.OemTilde, KeyModifiers.Control, "Ctrl+OemTilde")]
+    public void From_WritesTheCatalogueSpellingOfAKeyWithAliases(Key key, KeyModifiers mods, string expected)
+    {
+        Assert.Equal(expected, GestureKeys.From(key, mods).ToString(), StringComparer.Ordinal);
+        Assert.Equal(expected, GestureKeys.Canonical(Gesture.Parse(expected.Replace("Enter", "Return").Replace("OemOpenBrackets", "Oem4").Replace("OemTilde", "Oem3"))).ToString(), StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void Canonical_GivesAllNamesOfOneKey_TheSameSpelling()
+    {
+        foreach (var group in Enum.GetNames<Key>().GroupBy(n => (int)Enum.Parse<Key>(n)))
+        {
+            var spellings = group.Select(n => GestureKeys.Canonical(new Gesture(n, GestureModifiers.Ctrl)).Key).Distinct().ToList();
+            Assert.True(spellings.Count == 1, $"{string.Join("/", group)} -> {string.Join("/", spellings)}");
+        }
+    }
 }
