@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using System.Text.Json;
 using DbExplorer.Core.Config;
 using DbExplorer.Core.Model;
 
@@ -56,6 +57,83 @@ public class ConfigStoreTests : IDisposable
         Assert.Equal("s3cret", protector.Unprotect(c.ProtectedPassword!));
         Assert.Equal(new[] { "OrderId", "LineNo" }, loaded.VirtualKeys[id]["dbo.Orders"]);
         Assert.Contains("\"SqlServer\"", File.ReadAllText(ConfigPath));
+    }
+
+    private ConfigStore StoreWith(string connectionJson)
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(ConfigPath, "{\"Connections\":[" + connectionJson + "]}");
+        return new ConfigStore(ConfigPath, new ReversingProtector());
+    }
+
+    private const string IdAndName = "\"Id\":\"7d0f0b0e-0000-0000-0000-000000000002\",\"Name\":\"d\"";
+
+    [Fact]
+    public void DynamoDbConnection_RoundTrips()
+    {
+        var store = new ConfigStore(ConfigPath, new ReversingProtector());
+        var connection = new ConnectionConfig(
+            Guid.NewGuid(), "Ddb", DbKind.DynamoDb, null, null, null, "eu-west-3", "AKIAX", null, false, false, true)
+        {
+            Aws = new AwsConfig("eu-west-3", AwsAuthKind.AccessKeys, Profile: "p", Endpoint: "http://127.0.0.1:8000", RoleArn: "arn:r"),
+        };
+
+        store.Save(new AppConfig(new List<string>(), new List<ConnectionConfig> { connection }, new()));
+        var loaded = Assert.Single(store.Load().Connections);
+
+        Assert.Equal(connection.Aws, loaded.Aws);
+        Assert.Equal(DbKind.DynamoDb, loaded.Kind);
+        Assert.Equal("eu-west-3", loaded.Database);
+        var text = File.ReadAllText(ConfigPath);
+        Assert.Contains("\"Kind\": \"DynamoDb\"", text);
+        Assert.Contains("\"Auth\": \"AccessKeys\"", text);
+    }
+
+    [Fact]
+    public void OldConfigWithoutAws_LoadsWithNullAws()
+    {
+        var store = StoreWith("{" + IdAndName + ",\"Kind\":\"Postgres\",\"Database\":\"app\"}");
+
+        Assert.Null(Assert.Single(store.Load().Connections).Aws);
+    }
+
+    [Fact]
+    public void AwsWithoutRegion_LoadsAnEmptyRegion()
+    {
+        var store = StoreWith("{" + IdAndName + ",\"Kind\":\"DynamoDb\",\"Database\":\"\",\"Aws\":{}}");
+
+        var aws = Assert.Single(store.Load().Connections).Aws;
+
+        Assert.NotNull(aws);
+        Assert.Equal("", aws!.Region);
+        Assert.Equal(AwsAuthKind.Profile, aws.Auth);
+    }
+
+    [Fact]
+    public void AwsWithNullRegion_IsCorrupt()
+    {
+        var store = StoreWith("{" + IdAndName + ",\"Kind\":\"DynamoDb\",\"Database\":\"\",\"Aws\":{\"Region\":null}}");
+
+        Assert.Throws<JsonException>(() => store.Load());
+    }
+
+    [Fact]
+    public void UndefinedKind_IsCorrupt()
+    {
+        var store = StoreWith("{" + IdAndName + ",\"Kind\":9,\"Database\":\"app\"}");
+
+        Assert.Throws<JsonException>(() => store.Load());
+    }
+
+    [Fact]
+    public void DynamoDbWithoutAws_StillLoads()
+    {
+        var store = StoreWith("{" + IdAndName + ",\"Kind\":\"DynamoDb\",\"Database\":\"eu-west-3\"}");
+
+        var c = Assert.Single(store.Load().Connections);
+
+        Assert.Equal(DbKind.DynamoDb, c.Kind);
+        Assert.Null(c.Aws);
     }
 
     [Fact]

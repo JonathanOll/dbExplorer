@@ -29,6 +29,8 @@ public class StartupJsonTests
     [InlineData("""{"Connections":[""" + Connection + """],"Groups":[],"RecentCommands":["a"]}""")]
     [InlineData("""{"AutoUpdateCheck":false,"ShowFolders":false,"QuickOpenHidden":"Views, Columns","Format":{"IndentSize":2}}""")]
     [InlineData("""{"Connections":[{"Id":"7d0f0b0e-0000-0000-0000-000000000001","Name":"a","Kind":"Postgres","Database":"d","Tls":{}}]}""")]
+    [InlineData("""{"Connections":[{"Id":"7d0f0b0e-0000-0000-0000-000000000002","Name":"d","Kind":"DynamoDb","Database":"eu-west-3","Aws":{}}]}""")]
+    [InlineData("""{"Connections":[{"Id":"7d0f0b0e-0000-0000-0000-000000000002","Name":"d","Kind":"DynamoDb","Database":"eu-west-3","Aws":{"Region":"eu-west-3","Auth":"Local","Endpoint":"http://127.0.0.1:8000"}}]}""")]
     [InlineData("""{"Settings":null,"RecentCommands":null,"Unknown":1}""")]
     public void Config_LoadsLikeTheReflectionSerializer(string json)
     {
@@ -47,6 +49,11 @@ public class StartupJsonTests
         {
             Environment = DbEnvironment.Production,
             Ssh = new SshTunnelConfig("h", 22, "u", SshAuthKind.PrivateKey, KeyFile: "k"),
+        });
+        config.Connections.Add(config.Connections[0] with
+        {
+            Kind = DbKind.DynamoDb,
+            Aws = new AwsConfig("eu-west-3", AwsAuthKind.AccessKeys),
         });
 
         Assert.Equal(JsonSerializer.Serialize(config, Reflection),

@@ -24,6 +24,9 @@ public record ConnectionConfig(
     /// <summary>TLS settings (PostgreSQL); null keeps the driver's defaults, which is what old configs have.</summary>
     public TlsConfig? Tls { get; init; }
 
+    /// <summary>The DynamoDB settings; null on every other kind and in old configs.</summary>
+    public AwsConfig? Aws { get; init; }
+
     /// <summary>What the connection is used for. Init property (not positional) so old configs load as <see cref="DbEnvironment.None"/>.</summary>
     public DbEnvironment Environment { get; init; }
 
