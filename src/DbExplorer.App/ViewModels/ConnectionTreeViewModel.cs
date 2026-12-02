@@ -195,6 +195,14 @@ public partial class ConnectionTreeViewModel : ObservableObject
             return null;
         }
 
+        // Every caller wants a SQL session (table picker, search, compare, group runs): a document connection is refused
+        // before anything connects.
+        if (node.NoScriptsTip is { } refused)
+        {
+            _status.Info(refused);
+            return null;
+        }
+
         if (!node.IsConnected || _sessions.Find(config.Id) is null) await ConnectAsync(node, ct);
         var session = node.IsConnected ? _sessions.Find(config.Id) : null;
         if (session is null && node.State is ConnectionState.Connecting)
@@ -324,6 +332,22 @@ public partial class ConnectionTreeViewModel : ObservableObject
         node.IsExpanded = true;
     }
 
+    /// <summary>
+    /// Fills a connected document node: one "Tables" node whose table nodes are created on first expansion, in the session's
+    /// order. It is expanded when it holds at most <see cref="AutoExpandLimit"/> tables.
+    /// </summary>
+    public static void ApplyDocumentTables(ConnectionNodeViewModel node, DocumentSession session)
+    {
+        var tables = session.Tables;
+        var section = new DocumentTablesNodeViewModel(tables.Count,
+            () => tables.Select(name => (TreeNodeViewModel)new DocumentTableNodeViewModel(session, name)).ToList())
+        {
+            IsExpanded = tables.Count <= AutoExpandLimit,
+        };
+        node.SetChildren([section]);
+        node.IsExpanded = true;
+    }
+
     private static IReadOnlyList<TreeNodeViewModel> TableNodes(Session session, IEnumerable<TableInfo> tables) =>
         tables.Select(t => new TableNodeViewModel(session, t))
             .OrderBy(n => n.Title, StringComparer.OrdinalIgnoreCase)
@@ -421,7 +445,7 @@ public partial class ConnectionTreeViewModel : ObservableObject
         // Name, folder, read-only flag and environment do not affect the connection itself; anything else invalidates a live
         // session and a connect still in flight.
         if (old with { Name = updated.Name, Folder = updated.Folder, ReadOnly = updated.ReadOnly, Environment = updated.Environment } == updated)
-            _sessions.Find(updated.Id)?.UpdateConfig(updated);
+            _sessions.FindAny(updated.Id)?.UpdateConfig(updated);
         else
             Disconnect(updated.Id);
 
@@ -510,6 +534,7 @@ public partial class ConnectionTreeViewModel : ObservableObject
     /// <summary>Appends the connection to the group (it must share the group's engine). False when refused.</summary>
     public bool AddToGroup(ConnectionConfig connection, ConnectionGroup group)
     {
+        if (RefuseGroups(connection)) return false;
         if (CurrentGroup(group) is not { } current) return false;
         if (current.ConnectionIds.Contains(connection.Id))
         {
@@ -531,6 +556,14 @@ public partial class ConnectionTreeViewModel : ObservableObject
 
     private ConnectionGroup? CurrentGroup(ConnectionGroup group) => Config.Groups.FirstOrDefault(g => g.Id == group.Id);
 
+    /// <summary>True, after saying why, when the engine of <paramref name="connection"/> cannot be in a group.</summary>
+    private bool RefuseGroups(ConnectionConfig connection)
+    {
+        if (EngineCapabilities.For(connection.Kind).HasGroups) return false;
+        _status.Info(ConnectionNodeViewModel.NotAvailableTip(connection.Kind));
+        return true;
+    }
+
     // ---- connecting ----
 
     /// <summary>Connects (off the UI thread) and fills the node with the schema. Never throws.</summary>
@@ -551,11 +584,20 @@ public partial class ConnectionTreeViewModel : ObservableObject
         using var busy = _status.Busy($"Connecting to {config.Name}…", () => cts.Cancel());
         try
         {
+            if (EngineCapabilities.For(config.Kind).IsDocument)
+            {
+                // A document session has no routines and writes no metadata cache: the table names are all there is.
+                var document = await _sessions.GetOrOpenDocumentAsync(config, cts.Token);
+                CatchUpConfig(document, node);
+                ApplyDocumentTables(node, document);
+                node.State = ConnectionState.Connected;
+                var tables = document.Tables.Count;
+                _status.Success($"Connected to {config.Name}: {tables} {(tables == 1 ? "table" : "tables")}.", config.Id);
+                return;
+            }
+
             var session = await _sessions.GetOrOpenAsync(config, cts.Token);
-            // Settings edited while the connect was running (read-only flag, name): the session was built from the config
-            // captured above, the node holds the latest.
-            if (session.Config != node.Config && SessionManager.SameTarget(session.Config, node.Config))
-                session.UpdateConfig(node.Config);
+            CatchUpConfig(session, node);
             ApplySchema(node, session);
             node.State = ConnectionState.Connected;
             _ = LoadRoutinesInBackgroundAsync(node, session);
@@ -577,6 +619,16 @@ public partial class ConnectionTreeViewModel : ObservableObject
         {
             _connecting.Remove(config.Id);
         }
+    }
+
+    /// <summary>
+    /// Settings edited while the connect was running (read-only flag, name): the session was built from the config captured
+    /// before it, the node holds the latest.
+    /// </summary>
+    private static void CatchUpConfig(OpenSession session, ConnectionNodeViewModel node)
+    {
+        if (session.Config != node.Config && SessionManager.SameTarget(session.Config, node.Config))
+            session.UpdateConfig(node.Config);
     }
 
     public void Disconnect(Guid connectionId)
@@ -826,6 +878,11 @@ public partial class ConnectionTreeViewModel : ObservableObject
     public void NewScriptOn(ConnectionNodeViewModel? node)
     {
         if (node is null) return;
+        if (node.NoScriptsTip is { } refused)
+        {
+            _status.Info(refused);
+            return;
+        }
         SelectedNode = node;
         ScriptOpener?.Invoke();
     }
@@ -835,6 +892,11 @@ public partial class ConnectionTreeViewModel : ObservableObject
     public void PickTableOn(ConnectionNodeViewModel? node)
     {
         if (node is null) return;
+        if (node.NoScriptsTip is { } refused)
+        {
+            _status.Info(refused);
+            return;
+        }
         SelectedNode = node;
         TablePickerOpener?.Invoke();
     }
@@ -890,6 +952,7 @@ public partial class ConnectionTreeViewModel : ObservableObject
     {
         if (node is null) return;
         var connection = node.Config;
+        if (RefuseGroups(connection)) return;   // before the editor: it would take the connection as a first member
         var candidates = Config.Groups
             .Where(g => !g.ConnectionIds.Contains(connection.Id)
                         && GroupRules.MembersOf(Config, g).All(m => m.Kind == connection.Kind))
@@ -1133,6 +1196,12 @@ public partial class ConnectionTreeViewModel : ObservableObject
     private async Task RefreshAsync(ConnectionNodeViewModel? node)
     {
         if (node is null || !node.IsConnected) return;
+        if (node.Capabilities.IsDocument)
+        {
+            await RefreshDocumentAsync(node);
+            return;
+        }
+
         using var busy = _status.Busy($"Refreshing {node.Config.Name}...");
         try
         {
@@ -1149,6 +1218,31 @@ public partial class ConnectionTreeViewModel : ObservableObject
         {
             _status.Error($"Cannot refresh {node.Config.Name}: {ErrorText.Describe(e)}");
         }
+    }
+
+    /// <summary>Lists the tables of a document connection again. A disconnect during the listing makes it a no-op.</summary>
+    private async Task RefreshDocumentAsync(ConnectionNodeViewModel node)
+    {
+        var id = node.Config.Id;
+        var name = node.Config.Name;
+        using var busy = _status.Busy($"Refreshing {name}...");
+        try
+        {
+            await _sessions.RefreshDocumentTablesAsync(id, CancellationToken.None);
+        }
+        catch (Exception e) when (e is ObjectDisposedException or OperationCanceledException && _sessions.FindDocument(id) is null)
+        {
+            return;   // the session was closed while it listed: the node already shows the disconnect
+        }
+        catch (Exception e)
+        {
+            _status.Error($"Cannot refresh {name}: {ErrorText.Describe(e)}");
+            return;
+        }
+
+        if (!node.IsConnected || _sessions.FindDocument(id) is not { } session) return;   // closed meanwhile
+        ApplyDocumentTables(node, session);
+        _status.Success($"Refreshed {name}.");
     }
 
     [RelayCommand]

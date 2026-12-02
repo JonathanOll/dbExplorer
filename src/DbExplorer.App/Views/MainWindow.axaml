@@ -445,13 +445,16 @@
                           <MenuItem Header="Show the error" Command="{Binding Tree.ShowErrorCommand}" CommandParameter="{Binding}" IsVisible="{Binding HasError}" />
                           <MenuItem Header="Disconnect" Command="{Binding Tree.DisconnectNodeCommand}" CommandParameter="{Binding}" IsVisible="{Binding IsConnected}" />
                           <Separator />
-                          <MenuItem Header="New SQL script" Command="{Binding Tree.NewScriptOnCommand}" CommandParameter="{Binding}" InputGesture="{views:ShortcutGesture file.new-script}">
+                          <MenuItem Header="New SQL script" Command="{Binding Tree.NewScriptOnCommand}" CommandParameter="{Binding}" InputGesture="{views:ShortcutGesture file.new-script}"
+                                    IsEnabled="{Binding Capabilities.HasSqlScripts}" ToolTip.Tip="{Binding NoScriptsTip}" ToolTip.ShowOnDisabled="True">
                             <MenuItem.Icon><PathIcon Data="{StaticResource IconScript}" /></MenuItem.Icon>
                           </MenuItem>
-                          <MenuItem Header="Go to table…" Command="{Binding Tree.PickTableOnCommand}" CommandParameter="{Binding}" InputGesture="{views:ShortcutGesture go.table}">
+                          <MenuItem Header="Go to table…" Command="{Binding Tree.PickTableOnCommand}" CommandParameter="{Binding}" InputGesture="{views:ShortcutGesture go.table}"
+                                    IsEnabled="{Binding Capabilities.HasSqlScripts}" ToolTip.Tip="{Binding NoScriptsTip}" ToolTip.ShowOnDisabled="True">
                             <MenuItem.Icon><PathIcon Data="{StaticResource IconTable}" /></MenuItem.Icon>
                           </MenuItem>
-                          <MenuItem Header="ER diagram" Command="{Binding Tree.ShowDiagramCommand}" CommandParameter="{Binding}">
+                          <MenuItem Header="ER diagram" Command="{Binding Tree.ShowDiagramCommand}" CommandParameter="{Binding}"
+                                    IsEnabled="{Binding Capabilities.HasDiagrams}" ToolTip.Tip="{Binding NoDiagramTip}" ToolTip.ShowOnDisabled="True">
                             <MenuItem.Icon><PathIcon Data="{StaticResource IconDiagram}" /></MenuItem.Icon>
                           </MenuItem>
                           <MenuItem Header="Refresh schema" Command="{Binding Tree.RefreshCommand}" CommandParameter="{Binding}" IsVisible="{Binding IsConnected}"
@@ -459,7 +462,8 @@
                             <MenuItem.Icon><PathIcon Data="{StaticResource IconRefresh}" /></MenuItem.Icon>
                           </MenuItem>
                           <Separator />
-                          <MenuItem Header="Add to group…" Command="{Binding Tree.AddToGroupCommand}" CommandParameter="{Binding}">
+                          <MenuItem Header="Add to group…" Command="{Binding Tree.AddToGroupCommand}" CommandParameter="{Binding}"
+                                    IsEnabled="{Binding Capabilities.HasGroups}" ToolTip.Tip="{Binding NoGroupsTip}" ToolTip.ShowOnDisabled="True">
                             <MenuItem.Icon><PathIcon Data="{StaticResource IconGroup}" /></MenuItem.Icon>
                           </MenuItem>
                           <MenuItem Header="Read-only" ToggleType="CheckBox" IsChecked="{Binding IsReadOnly, Mode=OneWay}"
@@ -474,6 +478,23 @@
                         </ContextMenu>
                       </Border.ContextMenu>
                     </Border>
+                  </TreeDataTemplate>
+
+                  <!-- A document connection (DynamoDB): one "Tables" node, then its tables. Phase 1 lists them only: no command -->
+                  <TreeDataTemplate DataType="vm:DocumentTablesNodeViewModel" ItemsSource="{Binding Children}">
+                    <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent">
+                      <PathIcon Classes="dim" Data="{StaticResource IconTable}" Width="14" Height="14" />
+                      <TextBlock Text="{Binding Title}" FontWeight="Medium" VerticalAlignment="Center" />
+                      <TextBlock Classes="faint small" VerticalAlignment="Center"
+                                 Text="{Binding TableCount, Converter={x:Static views:Icons.CountInParens}}" />
+                    </StackPanel>
+                  </TreeDataTemplate>
+
+                  <TreeDataTemplate DataType="vm:DocumentTableNodeViewModel">
+                    <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent">
+                      <PathIcon Classes="dim" Data="{StaticResource IconTable}" Width="14" Height="14" />
+                      <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                    </StackPanel>
                   </TreeDataTemplate>
 
                   <!-- Groups: a section header, then one node per group, then shortcuts to the member connections -->

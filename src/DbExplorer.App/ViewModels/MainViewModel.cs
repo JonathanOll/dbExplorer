@@ -288,10 +288,23 @@ public partial class MainViewModel : ObservableObject
             return null;
         }
 
+        if (RefusesScripts(connection)) return null;
+
         var tab = CreateScriptTab(connection, null);
         Tabs.Add(tab);
         ActiveTab = tab;
         return tab;
+    }
+
+    /// <summary>
+    /// True, after saying why in the status bar, when <paramref name="connection"/> has no SQL scripts (a document engine): a
+    /// script tab on it could never run.
+    /// </summary>
+    private bool RefusesScripts(ConnectionConfig connection)
+    {
+        if (EngineCapabilities.For(connection.Kind).HasSqlScripts) return false;
+        Status.Info(ConnectionNodeViewModel.NotAvailableTip(connection.Kind));
+        return true;
     }
 
     [RelayCommand]
@@ -313,6 +326,7 @@ public partial class MainViewModel : ObservableObject
                 Status.Info("Select a connection in the tree or open a tab first" + KeyHint.ThenPress("file.open-script"));
                 return;
             }
+            if (RefusesScripts(connection)) return;
 
             var path = await _scriptFiles.PickOpenAsync();
             if (path is null) return;

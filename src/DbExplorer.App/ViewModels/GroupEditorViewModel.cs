@@ -228,7 +228,8 @@ public sealed partial class GroupEditorViewModel : ObservableObject
         var kind = Kind;
         var taken = Selected.Select(c => c.Id).ToHashSet();
         var filter = CandidateFilter.Trim();
-        var free = _config.Connections.Where(c => !taken.Contains(c.Id)).ToList();
+        // An engine that cannot be grouped is never offered, nor counted as "hidden by the engine filter".
+        var free = _config.Connections.Where(c => !taken.Contains(c.Id) && EngineCapabilities.For(c.Kind).HasGroups).ToList();
         HiddenCount = kind is null ? 0 : free.Count(c => c.Kind != kind);
         OnPropertyChanged(nameof(HiddenCount));
         OnPropertyChanged(nameof(HiddenText));

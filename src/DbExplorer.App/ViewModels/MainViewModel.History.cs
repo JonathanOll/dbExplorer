@@ -53,6 +53,7 @@ public partial class MainViewModel
         var connection = Tree.Config.Connections.FirstOrDefault(c => c.Id == entry.ConnectionId) ?? ScriptTarget();
         if (connection is null)
             throw new InvalidOperationException("The connection of this statement no longer exists and no other one is active. Select a connection first.");
+        if (RefusesScripts(connection)) return Task.CompletedTask;
 
         var tab = CreateScriptTab(connection, null);
         tab.Text = entry.Sql;

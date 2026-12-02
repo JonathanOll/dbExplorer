@@ -124,6 +124,7 @@ public sealed partial class ConnectionNodeViewModel(ConnectionConfig config) : T
 {
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Title), nameof(IsReadOnly), nameof(ConnectionEnvironment), nameof(Tooltip))]
+    [NotifyPropertyChangedFor(nameof(Capabilities), nameof(NoScriptsTip), nameof(NoDiagramTip), nameof(NoGroupsTip))]
     private ConnectionConfig _config = config;
 
     [ObservableProperty]
@@ -135,6 +136,24 @@ public sealed partial class ConnectionNodeViewModel(ConnectionConfig config) : T
     private string? _errorMessage;
 
     public override string Title => Config.Name;
+
+    /// <summary>What the engine offers: the context menu dims the relational commands of a document connection.</summary>
+    public EngineCapabilities Capabilities => EngineCapabilities.For(Config.Kind);
+
+    /// <summary>Why "New SQL script" and "Go to table…" are disabled; null (no tooltip) when they are enabled.</summary>
+    public string? NoScriptsTip => Capabilities.HasSqlScripts ? null : NotAvailableTip(Config.Kind);
+
+    /// <summary>Why "ER diagram" is disabled; null (no tooltip) when it is enabled.</summary>
+    public string? NoDiagramTip => Capabilities.HasDiagrams ? null : NoDiagramTipFor(Config.Kind);
+
+    /// <summary>Why "Add to group…" is disabled; null (no tooltip) when it is enabled.</summary>
+    public string? NoGroupsTip => Capabilities.HasGroups ? null : NotAvailableTip(Config.Kind);
+
+    /// <summary>The refusal of a relational command on an engine without it: "Not available for DynamoDB."</summary>
+    public static string NotAvailableTip(DbKind kind) => $"Not available for {kind.ShortName()}.";
+
+    /// <summary>The refusal of the ER diagram on an engine without foreign keys: "No foreign keys in DynamoDB."</summary>
+    public static string NoDiagramTipFor(DbKind kind) => $"No foreign keys in {kind.ShortName()}.";
 
     /// <summary>Owner whose commands the context menu binds to.</summary>
     public ConnectionTreeViewModel? Tree { get; set; }
@@ -169,11 +188,28 @@ public sealed partial class ConnectionNodeViewModel(ConnectionConfig config) : T
 
     private static string Target(ConnectionConfig c)
     {
+        if (EngineCapabilities.For(c.Kind).IsDocument) return DocumentTarget(c);
         if (c.Kind == DbKind.Sqlite) return c.Database;
         var host = string.IsNullOrWhiteSpace(c.Host) ? "localhost" : c.Host;
         var port = c.Port is { } p ? $":{p}" : "";
         var user = string.IsNullOrWhiteSpace(c.User) ? "" : $" · {c.User}";
         return $"{host}{port}/{c.Database}{user}";
+    }
+
+    /// <summary>"eu-west-3 · profile dev-sso", "us-east-1 · AKIA…" or "http://127.0.0.1:8000": where and as whom, never a secret.</summary>
+    private static string DocumentTarget(ConnectionConfig c)
+    {
+        var aws = c.Aws;
+        var where = !string.IsNullOrWhiteSpace(aws?.Endpoint) ? aws.Endpoint : aws?.Region;
+        var who = aws?.Auth switch
+        {
+            // No profile name means the default profile: nothing worth printing.
+            AwsAuthKind.Profile when !string.IsNullOrWhiteSpace(aws.Profile) => $"profile {aws.Profile}",
+            AwsAuthKind.AccessKeys when !string.IsNullOrWhiteSpace(c.User) => c.User,
+            _ => null,
+        };
+        // An empty region (the profile's own) leaves no dangling separator.
+        return string.Join(" · ", new[] { where, who }.Where(p => !string.IsNullOrWhiteSpace(p)));
     }
 
     public string ChipColor => ConnectionPalette.ColorFor(Config.Id);

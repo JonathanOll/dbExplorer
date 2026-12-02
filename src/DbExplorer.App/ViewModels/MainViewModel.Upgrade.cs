@@ -112,6 +112,7 @@ public partial class MainViewModel
                 Status.Info("Select a connection in the tree or open a tab first, then choose Upgrade database.");
                 return;
             }
+            if (RefusesScripts(current)) return;   // upgrade scripts are SQL
 
             var path = Tree.Config.DbUpdatePath;
             if (DbUpdateCatalog.Validate(path) is { } error)

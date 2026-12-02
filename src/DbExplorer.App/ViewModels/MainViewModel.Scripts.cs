@@ -104,6 +104,7 @@ public partial class MainViewModel
                 Status.Info("Select a connection in the tree or open a tab first, then open the script.");
                 return;
             }
+            if (RefusesScripts(connection)) return;
 
             var tab = ActiveTab is ScriptTabViewModel { FilePath: null } empty && string.IsNullOrWhiteSpace(empty.Text) ? empty : null;
             if (tab is null)

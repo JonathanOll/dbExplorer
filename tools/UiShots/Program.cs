@@ -420,6 +420,8 @@ internal static partial class Scenes
         ("er-diagram-large", ErDiagramLarge),
         ("er-diagram-export", ErDiagramExport),
         ("objects-tree", ObjectsTree),
+        ("navigator-dynamodb", d => NavigatorDynamoDb(d, menu: true)),
+        ("navigator-dynamodb-tooltip", d => NavigatorDynamoDb(d, menu: false)),
         ("object-definition", ObjectDefinition),
         ("quick-open-objects", d => QuickOpenObjectsScene(d, "order")),
         ("quick-open-columns", d => QuickOpenObjectsScene(d, "total")),

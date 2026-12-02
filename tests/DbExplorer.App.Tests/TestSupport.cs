@@ -1,5 +1,6 @@
 using DbExplorer.App.ViewModels;
 using DbExplorer.Core.Config;
+using DbExplorer.Core.Documents;
 using DbExplorer.Core.Metadata;
 using DbExplorer.Core.Model;
 using DbExplorer.Core.Sessions;
@@ -58,6 +59,62 @@ internal sealed class FakeDialogs : IDialogService
     }
 }
 
+/// <summary>A document client with canned table names; the listing can be held back or made to fail.</summary>
+internal sealed class FakeDocumentClient : IDocumentClient
+{
+    private int _disposed;
+
+    /// <summary>Completed by default; replace it with a pending one to hold the next listing back.</summary>
+    public TaskCompletionSource ListGate { get; set; } = Completed();
+    public TaskCompletionSource ListEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public IReadOnlyList<string> Tables { get; set; } = ["orders", "customers"];
+    public Exception? ListFailure { get; set; }
+    public bool Disposed => Volatile.Read(ref _disposed) != 0;
+
+    public async Task<IReadOnlyList<string>> ListTablesAsync(CancellationToken ct)
+    {
+        ListEntered.TrySetResult();
+        await ListGate.Task.ConfigureAwait(false);
+        if (ListFailure is { } failure) throw failure;
+        return Tables;
+    }
+
+    public Task TestAsync(CancellationToken ct) => Task.CompletedTask;
+
+    public void Dispose() => Interlocked.Exchange(ref _disposed, 1);
+
+    private static TaskCompletionSource Completed()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        gate.SetResult();
+        return gate;
+    }
+}
+
+/// <summary>A document driver that hands out <see cref="FakeDocumentClient"/>s and keeps them for the asserts.</summary>
+internal sealed class FakeDocumentDriver : IDocumentDriver
+{
+    private readonly object _lock = new();
+    private readonly List<FakeDocumentClient> _clients = [];
+
+    /// <summary>Builds each new client; defaults to one that answers at once.</summary>
+    public Func<FakeDocumentClient> NewClient { get; set; } = () => new FakeDocumentClient();
+
+    public IReadOnlyList<FakeDocumentClient> Clients
+    {
+        get { lock (_lock) return [.. _clients]; }
+    }
+
+    public DbKind Kind => DbKind.DynamoDb;
+
+    public IDocumentClient CreateClient(ConnectionConfig config, string? plainSecret)
+    {
+        var client = NewClient();
+        lock (_lock) _clients.Add(client);
+        return client;
+    }
+}
+
 /// <summary>A temp config dir with a real ConfigStore, SessionManager and tree view model.</summary>
 internal sealed class TreeFixture : IDisposable
 {
@@ -71,12 +128,17 @@ internal sealed class TreeFixture : IDisposable
     public StatusModel Status { get; } = new();
     public FakeDialogs Dialogs { get; } = new();
 
-    public TreeFixture()
+    public TreeFixture() : this(null)
+    {
+    }
+
+    /// <param name="documentDrivers">The document drivers of the session manager (fakes, so no test reaches AWS).</param>
+    public TreeFixture(Func<DbKind, IDocumentDriver>? documentDrivers)
     {
         Directory.CreateDirectory(Dir);
         Store = new ConfigStore(ConfigPath, Protector);
         Cache = new MetadataCache(Path.Combine(Dir, "cache"));
-        Sessions = new SessionManager(Store, Cache, Protector);
+        Sessions = new SessionManager(Store, Cache, Protector, documentDrivers: documentDrivers);
     }
 
     public ConnectionTreeViewModel CreateTree(AppConfig config) =>

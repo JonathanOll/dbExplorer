@@ -1,6 +1,10 @@
 using System.Data.Common;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using DbExplorer.App.ViewModels;
+using DbExplorer.App.Views;
+using DbExplorer.Core.Documents;
 using DbExplorer.Core.Drivers;
 using DbExplorer.Core.Model;
 using DbExplorer.Core.Sessions;
@@ -62,8 +66,71 @@ internal sealed class SampleRoutineDriver : IDbDriver
             """);
 }
 
+/// <summary>A document driver whose client lists nothing and reaches no AWS endpoint: the scene builds its session by hand.</summary>
+internal sealed class SampleDocumentDriver : IDocumentDriver, IDocumentClient
+{
+    public DbKind Kind => DbKind.DynamoDb;
+    public IDocumentClient CreateClient(ConnectionConfig config, string? plainSecret) => this;
+    public Task<IReadOnlyList<string>> ListTablesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<string>>([]);
+    public Task TestAsync(CancellationToken ct) => Task.CompletedTask;
+    public void Dispose() { }
+}
+
 internal static partial class Scenes
 {
+    /// <summary>
+    /// A DynamoDB connection in the Production folder, connected, its three tables listed. <paramref name="menu"/> opens its
+    /// context menu (relational items dimmed) with the tooltip of the dimmed "New SQL script"; otherwise the row's tooltip shows.
+    /// </summary>
+    private static async Task<Window?> NavigatorDynamoDb(Demo d, bool menu)
+    {
+        var config = new ConnectionConfig(new Guid("6d1f0c2e-6a55-4e1b-9a63-0f2f5b8a7c11"), "Orders (AWS)", DbKind.DynamoDb, "Production",
+            null, null, "eu-west-3", null, null, false, false, true)
+        {
+            Aws = new AwsConfig("eu-west-3", AwsAuthKind.Profile, "dev-sso"),
+        };
+        d.Tree.Config.Connections.Add(config);
+        d.Tree.Rebuild();
+        await Open(d);
+        d.AllConnectionNodes().First(n => n.Config == d.Shop).IsExpanded = false;
+        var node = d.AllConnectionNodes().First(n => n.Config.Id == config.Id);
+        var driver = new SampleDocumentDriver();
+        ConnectionTreeViewModel.ApplyDocumentTables(node, new DocumentSession(config, driver, driver, ["customers", "invoices", "orders"]));
+        node.State = ConnectionState.Connected;
+        node.Children[0].IsExpanded = true;
+        d.Tree.SelectedNode = node;
+        await Settle();
+
+        var row = d.Window.GetVisualDescendants().OfType<ConnectionRow>().First(r => r.DataContext == node);
+        if (!menu)
+        {
+            var tipped = row.GetVisualDescendants().OfType<Grid>().First(g => ToolTip.GetTip(g) is not null);   // the tip sits on the row's grid
+            ToolTip.SetPlacement(tipped, PlacementMode.Right);
+            ToolTip.SetIsOpen(tipped, true);
+            await Settle();
+            if (ToolTipOf(tipped) is { } rowTip && TopLevel.GetTopLevel(rowTip) is { } rowHost) Overlays.Add(rowHost);
+            return null;
+        }
+
+        var owner = (Control)row.GetVisualParent()!;
+        var contextMenu = owner.ContextMenu ?? throw new InvalidOperationException("the connection row has no context menu");
+        contextMenu.Placement = PlacementMode.RightEdgeAlignedTop;
+        contextMenu.Open(owner);
+        await Settle();
+        if (TopLevel.GetTopLevel(contextMenu) is { } menuHost) Overlays.Add(menuHost);
+        var script = contextMenu.Items.OfType<MenuItem>().First(i => Equals(i.Header, "New SQL script"));
+        ToolTip.SetPlacement(script, PlacementMode.Right);
+        ToolTip.SetIsOpen(script, true);
+        await Settle();
+        if (ToolTipOf(script) is { } tip && TopLevel.GetTopLevel(tip) is { } tipHost) Overlays.Add(tipHost);
+        return null;
+    }
+
+    // The ToolTip control of an element is kept in a non-public attached property.
+    private static Control? ToolTipOf(Control control) =>
+        typeof(ToolTip).GetField("ToolTipProperty", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+            ?.GetValue(null) is AvaloniaProperty property ? control.GetValue(property) as Control : null;
+
     private static Session SampleSession(Demo d)
     {
         var config = d.AllConnectionNodes().First(n => n.Config.Name == "Billing").Config;

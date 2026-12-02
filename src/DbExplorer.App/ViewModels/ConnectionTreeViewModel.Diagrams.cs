@@ -15,6 +15,9 @@ public partial class ConnectionTreeViewModel
     {
         switch (node)
         {
+            case ConnectionNodeViewModel { NoDiagramTip: { } refused }:
+                _status.Info(refused);
+                break;
             case ConnectionNodeViewModel connection:
                 DiagramOpener?.Invoke(connection.Config, new DiagramRequest());
                 break;
