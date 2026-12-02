@@ -370,8 +370,9 @@ public class ShortcutsPageTests
     public void PageFollowsChangesFromElsewhere()
     {
         var rig = new Rig();
+        // The view hears it through the row's chip collection (the section list stays the same instance, see below).
         var shown = 0;
-        rig.Page.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ShortcutsSettingsPage.VisibleSections)) shown++; };
+        rig.Row("go.table").Gestures.CollectionChanged += (_, _) => shown++;
 
         rig.Keys.Add("go.table", G("Ctrl+Shift+J"));
 
@@ -420,5 +421,50 @@ public class ShortcutsPageTests
         service.Update(s => s with { KeyBindings = new KeyBindingSettings { Overrides = new() { ["go.table"] = [] } } });
 
         Assert.True(page.Row("go.table")!.IsUnassigned);
+    }
+
+    // ---- what the view binds ----
+
+    [Fact]
+    public async Task AKeyChange_KeepsTheListInstance_SoTheViewIsNotRebuilt()
+    {
+        var rig = new Rig();
+        var before = rig.Page.VisibleSections;
+
+        await rig.Page.AssignAsync("go.table", G("Ctrl+Shift+J"));
+
+        Assert.Same(before, rig.Page.VisibleSections);
+    }
+
+    [Fact]
+    public async Task AssignCommand_AssignsTheGestureToItsRow()
+    {
+        var rig = new Rig();
+
+        await rig.Row("go.table").AssignCommand.ExecuteAsync(G("Ctrl+Shift+J"));
+
+        Assert.Equal(["Ctrl+T", "Ctrl+Shift+J"], rig.Chips("go.table"));
+    }
+
+    [Fact]
+    public async Task ResetTooltip_SaysWhyItIsDisabled_AndWhatItDoes()
+    {
+        var rig = new Rig();
+        Assert.Equal("Already the default", rig.Row("go.table").ResetTooltip);
+
+        await rig.Page.AssignAsync("go.table", G("Ctrl+Shift+J"));
+
+        Assert.Equal("Back to the default: Ctrl+T", rig.Row("go.table").ResetTooltip);
+    }
+
+    [Fact]
+    public void AddTooltip_SaysAnother_OnlyWhenTheRowHasKeys()
+    {
+        var rig = new Rig();
+        Assert.Equal("Add another shortcut", rig.Row("go.table").AddTooltip);
+
+        rig.Page.RemoveGesture("go.table", G("Ctrl+T"));
+
+        Assert.Equal("Add a shortcut", rig.Row("go.table").AddTooltip);
     }
 }

@@ -100,6 +100,25 @@ layout a punctuation key keeps its place in the shortcut but prints another char
 | `Ctrl+Space` / `Ctrl+click` on a header | result and table grids | Select (or unselect) whole columns |
 | `Esc` | result and table grids | Drop the cell or column selection |
 
+## Changing a shortcut
+
+Settings > **Shortcuts** (`Ctrl+,`) lists every command with its keys. Click the **+** key box of a row (or focus it and
+press `Enter` / `Space`): it says *Press keys...*; press the combination. Modifier keys alone wait, `Esc` cancels, clicking
+elsewhere cancels. The key is added to the row (a row can have several keys; the cross of a key removes it), and every menu,
+tooltip and key hint of the app follows at once.
+
+- A key needs `Ctrl` or `Alt` unless it is a function key (`F1`-`F24`), so typing is never stolen. A refused key leaves a red
+  line under the row that says why; click the box again to try another.
+- A key already used by another command asks before it is taken from it. A fixed key (the greyed rows: editor keys, chords,
+  grid keys) cannot be taken: the row says which command keeps it.
+- `Ctrl+Alt` with a character key is applied with an amber warning: on AZERTY and other layouts `AltGr` is `Ctrl+Alt`, so
+  that combination also types a character.
+- The undo button of a row puts back its default keys; **Reset to defaults** in the page header puts back all of them.
+
+The defaults are the table above; in the code they live in `ShortcutCatalogue` (`src/DbExplorer.Core/Shortcuts/`). Only the
+changes are saved, in `config.json` (section `Settings`, `KeyBindings.Overrides`: command id -> its keys, an empty list for a
+command left without a key), so a new default reaches every command you did not change.
+
 ## Other keyboard layouts
 
 The shortcuts follow the key, as in VS Code on Windows. Letters, `Enter`, `F` keys, arrows and the numpad are the same

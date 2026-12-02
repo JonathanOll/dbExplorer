@@ -397,7 +397,8 @@ internal static partial class Scenes
         ("settings-results", d => SettingsDialogScene(d, "results")),
         ("settings-history", d => SettingsDialogScene(d, "history")),
         ("settings-format", d => SettingsDialogScene(d, "format")),
-        ("settings-shortcuts", d => SettingsDialogScene(d, "shortcuts")),
+        ("settings-shortcuts", d => ShortcutsSettingsScene(d, capture: false)),
+        ("settings-shortcuts-capture", d => ShortcutsSettingsScene(d, capture: true)),
         ("settings-upgrade", d => SettingsDialogScene(d, "upgrade")),
         ("settings-claude", d => ClaudeSettingsScene(d, bottom: false)),
         ("settings-claude-activity", d => ClaudeSettingsScene(d, bottom: true)),
@@ -423,6 +424,7 @@ internal static partial class Scenes
         ("main-table-settings", d => Customised(d, MainTable)),
         ("script-settings", d => Customised(d, s => Script(s, false))),
         ("settings-appearance-125", d => Customised(d, s => SettingsDialogScene(s, "appearance"))),
+        ("settings-shortcuts-125", d => Customised(d, s => ShortcutsSettingsScene(s, capture: false))),
     ];
 
     private static string Theme = "light";
@@ -1021,6 +1023,33 @@ internal static partial class Scenes
         var dialog = new SettingsDialog { DataContext = vm };
         dialog.Show(d.Window);
         await Settle();
+        return dialog;
+    }
+
+    // The Shortcuts page with one row of each state, top of the list: a refused key (Command palette), a custom key (Go to
+    // table), an applied key with the AltGr warning (Go to table in all connections) and an unassigned row (navigator). The
+    // edits go through the page in this order because each change clears the messages of the rows; the refused one, which
+    // changes nothing, comes last. Its own settings service: the overrides do not leak into the next scenes.
+    private static async Task<Window?> ShortcutsSettingsScene(Demo d, bool capture)
+    {
+        await Open(d);
+        var service = new SettingsService(SettingsService.Instance.Current);
+        var keys = new KeyBindingService(service);
+        var ctx = new SettingsContext(service) { Keys = keys };
+        var vm = new SettingsViewModel(ctx, "shortcuts");
+        var page = (ShortcutsSettingsPage)vm.SelectedPage!;
+        keys.Add("go.table", DbExplorer.Core.Shortcuts.Gesture.Parse("Ctrl+Shift+J"));
+        keys.Remove("view.navigator", DbExplorer.Core.Shortcuts.Gesture.Parse("Ctrl+B"));
+        await page.AssignAsync("go.table-anywhere", DbExplorer.Core.Shortcuts.Gesture.Parse("Ctrl+Alt+E"));
+        await page.AssignAsync("app.command-palette", DbExplorer.Core.Shortcuts.Gesture.Parse("F1"));
+        var dialog = new SettingsDialog { DataContext = vm };
+        dialog.Show(d.Window);
+        await Settle();
+        if (capture)
+        {
+            page.Row("go.search")!.BeginCaptureCommand.Execute(null);
+            await Settle();
+        }
         return dialog;
     }
 

@@ -68,7 +68,16 @@ public sealed partial class ShortcutRowViewModel : ObservableObject
     /// <summary>The row's keys differ from the defaults.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ResetCommand))]
+    [NotifyPropertyChangedFor(nameof(ResetTooltip))]
     private bool _isCustomised;
+
+    /// <summary>The Reset button's tooltip: the default keys it brings back, or why it is disabled.</summary>
+    public string ResetTooltip => !IsCustomised ? "Already the default"
+        : Command.Defaults.Count == 0 ? "Back to the default: not assigned"
+        : "Back to the default: " + string.Join(" / ", Command.Defaults.Select(GestureKeys.UsText).Distinct().Select(KeyLabels.Show));
+
+    /// <summary>The tooltip of the key box that adds a key.</summary>
+    public string AddTooltip => Gestures.Count == 0 ? "Add a shortcut" : "Add another shortcut";
 
     /// <summary>A rebindable command with no key at all.</summary>
     [ObservableProperty] private bool _isUnassigned;
@@ -88,6 +97,10 @@ public sealed partial class ShortcutRowViewModel : ObservableObject
 
     [RelayCommand(CanExecute = nameof(IsCustomised))]
     private void Reset() => _page.ResetRow(Command.Id);
+
+    /// <summary>Gives the row the gesture the key box read (see <see cref="ShortcutsSettingsPage.AssignAsync"/>).</summary>
+    [RelayCommand]
+    private Task Assign(Gesture gesture) => _page.AssignAsync(Command.Id, gesture);
 
     internal void SetMessage(string? message, bool isWarning)
     {
@@ -116,6 +129,7 @@ public sealed partial class ShortcutRowViewModel : ObservableObject
         IsCapturing = false;
         SetMessage(null, false);
         OnPropertyChanged(nameof(KeysText));
+        OnPropertyChanged(nameof(AddTooltip));
     }
 
     /// <summary>The query is in the title, the description or a key (typed in US text or as the user's keyboard prints it).</summary>

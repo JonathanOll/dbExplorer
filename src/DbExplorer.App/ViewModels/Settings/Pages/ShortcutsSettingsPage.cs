@@ -185,10 +185,15 @@ public sealed partial class ShortcutsSettingsPage : SettingsPageViewModel, IDisp
             return kept;
         }
 
-        VisibleSections = _sections
+        var next = _sections
             .Select(s => new ShortcutGroupViewModel(s.Title, Keep(s.Title, s.Rows).ToList()))
             .Where(g => g.Rows.Count > 0)
             .ToList();
+        // A key change mostly leaves the same rows visible: keeping the list keeps the view (and its focus and scroll) as it is.
+        if (next.Count == VisibleSections.Count
+            && next.Zip(VisibleSections).All(p => p.First.Title == p.Second.Title && p.First.Rows.SequenceEqual(p.Second.Rows)))
+            return;
+        VisibleSections = next;
         OnPropertyChanged(nameof(VisibleSections));
         OnPropertyChanged(nameof(HasNoShortcuts));
     }

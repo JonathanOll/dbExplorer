@@ -7,7 +7,8 @@
   Bands:      Border.banner (+ error / warn / info / success), Border.panelHeader, Border.toolbar, Border.vsep
   Surfaces:   Border.surface, Border.card, StackPanel.empty (empty state)
   Chips:      Border.badge (+ warn / error / ok / info / success), Border.kbd
-  Text:       TextBlock.h1 / h2 / title / section / dim / faint / small / fielderror
+  Text:       TextBlock.h1 / h2 / title / section / dim / faint / small / fielderror / fieldwarn
+  Shortcuts:  Border.shortcutRow, Border.kbd.chip, Button.chipRemove / rowReset, ShortcutCaptureBox > Border.keycap (+ capturing)
   Misc:       PathIcon.spin, ProgressBar.thin, MenuItem.danger
 -->
 <Styles xmlns="https://github.com/avaloniaui"
@@ -673,5 +674,81 @@
     <Setter Property="FontSize" Value="11" />
     <Setter Property="FontFamily" Value="{DynamicResource DbxMonoFont}" />
     <Setter Property="Foreground" Value="{DynamicResource DbxTextDim}" />
+  </Style>
+
+  <!-- ================= Settings > Shortcuts ================= -->
+  <!-- a key chip with its remove button: the key text is the key cap's, the button a 16 px close glyph -->
+  <Style Selector="Border.kbd.chip"><Setter Property="Padding" Value="5,1,2,1" /></Style>
+  <Style Selector="Border.kbd.chip TextBlock">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontFamily" Value="{DynamicResource DbxMonoFont}" />
+    <Setter Property="Foreground" Value="{DynamicResource DbxText}" />
+  </Style>
+  <Style Selector="Button.chipRemove">
+    <Setter Property="MinWidth" Value="16" />
+    <Setter Property="MinHeight" Value="16" />
+    <Setter Property="Padding" Value="3" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DbxRadiusSm}" />
+  </Style>
+  <Style Selector="Button.rowReset">
+    <Setter Property="MinWidth" Value="26" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Padding" Value="5" />
+  </Style>
+  <Style Selector="Button.rowReset /template/ PathIcon#Ico">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+  </Style>
+  <!-- one row: hairline under it; a fixed row is disabled and greyed -->
+  <Style Selector="Border.shortcutRow">
+    <Setter Property="Padding" Value="0,6" />
+    <Setter Property="MinHeight" Value="38" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DbxBorderSubtle}" />
+  </Style>
+  <Style Selector="Border.shortcutRow:disabled"><Setter Property="Opacity" Value="0.62" /></Style>
+  <!-- the key box (ShortcutCaptureBox): a "+" key cap that records keys; while recording, an accent frame on accent soft -->
+  <Style Selector="views|ShortcutCaptureBox">
+    <Setter Property="FocusAdorner" Value="{StaticResource DbxFocusAdorner}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+  </Style>
+  <Style Selector="Border.keycap">
+    <Setter Property="MinWidth" Value="28" />
+    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="Padding" Value="7,1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DbxBorder}" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.12" />
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Border.keycap PathIcon.add">
+    <Setter Property="Foreground" Value="{DynamicResource DbxIcon}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.keycap TextBlock">
+    <Setter Property="FontSize" Value="{DynamicResource DbxSmallFontSize}" />
+    <Setter Property="Foreground" Value="{DynamicResource DbxText}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="views|ShortcutCaptureBox:pointerover Border.keycap">
+    <Setter Property="Background" Value="{DynamicResource DbxHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DbxBorderStrong}" />
+  </Style>
+  <Style Selector="views|ShortcutCaptureBox:pointerover PathIcon.add"><Setter Property="Foreground" Value="{DynamicResource DbxText}" /></Style>
+  <Style Selector="Border.keycap.capturing, views|ShortcutCaptureBox:pointerover Border.keycap.capturing">
+    <Setter Property="Background" Value="{DynamicResource DbxAccentSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DbxAccent}" />
+  </Style>
+  <!-- the warning twin of fielderror (an applied change that comes with a warning) -->
+  <Style Selector="TextBlock.fieldwarn">
+    <Setter Property="FontSize" Value="{DynamicResource DbxSmallFontSize}" />
+    <Setter Property="Foreground" Value="{DynamicResource DbxWarn}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="Margin" Value="0,3,0,0" />
   </Style>
 </Styles>

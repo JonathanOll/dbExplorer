@@ -19,15 +19,55 @@
     <ItemsControl ItemsSource="{Binding VisibleSections}">
       <ItemsControl.ItemTemplate>
         <DataTemplate DataType="vm:ShortcutGroupViewModel">
-          <StackPanel Margin="0,0,0,18" Spacing="2">
-            <TextBlock Classes="section" Text="{Binding Title}" Margin="0,0,0,6" />
+          <StackPanel Margin="0,0,0,18">
+            <TextBlock Classes="section" Text="{Binding Title}" Margin="0,0,0,4" />
             <ItemsControl ItemsSource="{Binding Rows}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="vm:ShortcutRowViewModel">
-                  <Grid ColumnDefinitions="190,*" Margin="0,4">
-                    <Border Classes="kbd" HorizontalAlignment="Left"><TextBlock Text="{Binding KeysText, Converter={x:Static views:KeyLabelConverter.Instance}}" /></Border>
-                    <TextBlock Grid.Column="1" Text="{Binding Description}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                  </Grid>
+                  <!-- A fixed row is disabled (greyed by the shortcutRow style) and says why in its tooltip. -->
+                  <Border Classes="shortcutRow" IsEnabled="{Binding !IsFixed}"
+                          ToolTip.Tip="{Binding ReservedTooltip}" ToolTip.ShowOnDisabled="True">
+                    <Grid ColumnDefinitions="*,260,30" RowDefinitions="Auto,Auto" ColumnSpacing="12">
+                      <TextBlock Text="{Binding Description}" TextWrapping="Wrap" VerticalAlignment="Center" />
+
+                      <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" ItemSpacing="6" LineSpacing="4">
+                        <ItemsControl ItemsSource="{Binding Gestures}" IsVisible="{Binding !IsUnassigned}">
+                          <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="4" /></ItemsPanelTemplate>
+                          </ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="vm:GestureChipViewModel">
+                              <Border Classes="kbd chip">
+                                <StackPanel Orientation="Horizontal" Spacing="2">
+                                  <TextBlock Text="{Binding Text, Converter={x:Static views:KeyLabelConverter.Instance}}" VerticalAlignment="Center" />
+                                  <Button Classes="close chipRemove" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconClose}"
+                                          Command="{Binding Remove}" IsVisible="{Binding CanRemove}"
+                                          ToolTip.Tip="{Binding Text, Converter={x:Static views:KeyLabelConverter.Instance}, StringFormat='Remove {0}'}"
+                                          AutomationProperties.Name="{Binding Text, Converter={x:Static views:KeyLabelConverter.Instance}, StringFormat='Remove {0}'}" />
+                                </StackPanel>
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Classes="faint small" Text="Not assigned" VerticalAlignment="Center" IsVisible="{Binding IsUnassigned}" />
+                        <views:ShortcutCaptureBox IsVisible="{Binding !IsFixed}"
+                                                  IsCapturing="{Binding IsCapturing, Mode=TwoWay}"
+                                                  StartCommand="{Binding BeginCaptureCommand}"
+                                                  Command="{Binding AssignCommand}"
+                                                  ToolTip.Tip="{Binding AddTooltip}"
+                                                  AutomationProperties.Name="{Binding Title, StringFormat='Add a shortcut to {0}'}" />
+                      </WrapPanel>
+
+                      <Button Grid.Column="2" Theme="{StaticResource DbxToolButton}" Classes="rowReset" Tag="{StaticResource IconUndo}"
+                              Command="{Binding ResetCommand}" IsVisible="{Binding !IsFixed}"
+                              ToolTip.Tip="{Binding ResetTooltip}" ToolTip.ShowOnDisabled="True"
+                              AutomationProperties.Name="{Binding Title, StringFormat='Reset the shortcut of {0}'}" />
+
+                      <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Message}"
+                                 Classes.fielderror="{Binding !MessageIsWarning}" Classes.fieldwarn="{Binding MessageIsWarning}"
+                                 IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    </Grid>
+                  </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>

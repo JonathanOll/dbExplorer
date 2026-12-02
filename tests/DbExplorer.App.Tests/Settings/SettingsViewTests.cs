@@ -1,7 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -310,6 +312,123 @@ public class SettingsViewTests : IDisposable
 
         Assert.False(editor.ShowLineNumbers);
         Assert.Equal(8, editor.Options.IndentationSize);
+        window.Close();
+    }
+
+    // ---- Shortcuts page ----
+
+    private static (SettingsDialog Window, ShortcutsSettingsPage Page) OpenShortcuts()
+    {
+        var (_, vm) = NewService("shortcuts");
+        var window = new SettingsDialog { DataContext = vm };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        return (window, (ShortcutsSettingsPage)vm.SelectedPage!);
+    }
+
+    private static ShortcutCaptureBox BoxOf(Window window, ShortcutRowViewModel row) =>
+        window.GetVisualDescendants().OfType<ShortcutCaptureBox>().Single(b => ReferenceEquals(b.DataContext, row));
+
+    [AvaloniaFact]
+    public void Page_ClickingAChip_CapturesAndAssigns()
+    {
+        var (window, page) = OpenShortcuts();
+        var row = page.Row("go.table")!;
+        var box = BoxOf(window, row);
+
+        ShortcutCaptureTests.Click(window, box);
+        Assert.True(row.IsCapturing);
+        Assert.Equal("Press keys...", box.ShownText);
+
+        window.KeyPressQwerty(PhysicalKey.E, RawInputModifiers.Control | RawInputModifiers.Alt);
+        window.KeyReleaseQwerty(PhysicalKey.E, RawInputModifiers.Control | RawInputModifiers.Alt);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(["Ctrl+T", "Ctrl+Alt+E"], row.Gestures.Select(g => g.Text));
+        Assert.False(row.IsCapturing);
+        Assert.False(box.IsCapturing);
+        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(),
+            t => t.Text == "On some keyboards (AZERTY for one) this combination types a character." && t.IsEffectivelyVisible);
+        // The list is not rebuilt under the user: the same box keeps the focus.
+        Assert.Same(box, BoxOf(window, row));
+        Assert.True(box.IsFocused);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Page_StartingCaptureOnAnotherRow_EndsTheFirst()
+    {
+        var (window, page) = OpenShortcuts();
+        var first = BoxOf(window, page.Row("go.table")!);
+        var second = BoxOf(window, page.Row("go.search")!);
+
+        ShortcutCaptureTests.Click(window, first);
+        ShortcutCaptureTests.Click(window, second);
+
+        Assert.False(first.IsCapturing);
+        Assert.False(page.Row("go.table")!.IsCapturing);
+        Assert.True(second.IsCapturing);
+        Assert.True(page.Row("go.search")!.IsCapturing);
+        window.Close();
+    }
+
+
+    [AvaloniaFact]
+    public void Page_ClickingElsewhere_EndsTheCapture()
+    {
+        var (window, page) = OpenShortcuts();
+        var row = page.Row("go.table")!;
+        var box = BoxOf(window, row);
+        ShortcutCaptureTests.Click(window, box);
+        Assert.True(box.IsCapturing);
+
+        // A click on text (nothing focusable there) must not leave the box recording the next key.
+        var description = window.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == row.Description);
+        ShortcutCaptureTests.Click(window, description);
+
+        Assert.False(box.IsCapturing);
+        Assert.False(row.IsCapturing);
+        window.Close();
+    }
+    [AvaloniaFact]
+    public void Page_FixedRow_HasNoCaptureBox()
+    {
+        var (window, page) = OpenShortcuts();
+        var visibleBoxes = window.GetVisualDescendants().OfType<ShortcutCaptureBox>().Where(b => b.IsEffectivelyVisible).ToList();
+
+        var fixedRows = page.VisibleSections.SelectMany(s => s.Rows).Where(r => r.IsFixed).ToList();
+        Assert.NotEmpty(fixedRows);
+        Assert.DoesNotContain(visibleBoxes, b => b.DataContext is ShortcutRowViewModel { IsFixed: true });
+        Assert.All(page.VisibleSections.SelectMany(s => s.Rows).Where(r => !r.IsFixed),
+            r => Assert.Contains(visibleBoxes, b => ReferenceEquals(b.DataContext, r)));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Page_EveryIconOnlyButton_HasANameAndATooltip()
+    {
+        var (window, page) = OpenShortcuts();
+        Dispatcher.UIThread.RunJobs();
+        var view = window.GetVisualDescendants().OfType<ShortcutsPageView>().Single();
+
+        var iconOnly = view.GetVisualDescendants().OfType<Button>()
+            .Where(b => b.IsEffectivelyVisible && !b.GetVisualDescendants().OfType<TextBlock>().Any(t => !string.IsNullOrEmpty(t.Text)))
+            .ToList();
+        Assert.NotEmpty(iconOnly);
+        Assert.All(iconOnly, b =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(Avalonia.Automation.AutomationProperties.GetName(b)), "button without a name");
+            Assert.NotNull(ToolTip.GetTip(b));
+            if (!b.IsEffectivelyEnabled) Assert.True(ToolTip.GetShowOnDisabled(b), "a disabled button says why");
+        });
+        Assert.Contains(iconOnly, b => Avalonia.Automation.AutomationProperties.GetName(b) == "Remove Ctrl+T");
+
+        var boxes = view.GetVisualDescendants().OfType<ShortcutCaptureBox>().Where(b => b.IsEffectivelyVisible).ToList();
+        Assert.All(boxes, b =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(Avalonia.Automation.AutomationProperties.GetName(b)));
+            Assert.NotNull(ToolTip.GetTip(b));
+        });
         window.Close();
     }
 }

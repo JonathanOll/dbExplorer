@@ -7,7 +7,8 @@ namespace DbExplorer.App.Views;
 
 /// <summary>
 /// The Settings dialog. Settings apply as they change, so there is only "Close": it first keeps a pending dbupdate folder (and
-/// stays open on that page when the folder is not usable). Esc clears the search, then closes without that check.
+/// stays open on that page when the folder is not usable). Esc clears the search, then closes without that check; while a
+/// shortcut key box is recording, Esc only ends the recording.
 /// </summary>
 public partial class SettingsDialog : Window
 {
@@ -28,6 +29,8 @@ public partial class SettingsDialog : Window
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
+        // This handler tunnels, so it sees a key before the shortcut box does: a key being recorded (Esc, Ctrl+F) is the box's.
+        if (e.Source is ShortcutCaptureBox { IsCapturing: true }) return;
         if (e is { Key: Key.F, KeyModifiers: KeyModifiers.Control })
         {
             SearchBox.Focus();

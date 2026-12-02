@@ -19,7 +19,7 @@ status bar says the setting is not saved (it still applies for the run).
 | Results | Grid font size, alternate row shading, default row limit of new scripts, NULL text (`NULL`, `(null)`, empty), thousands separator, date format (ISO or locale), longest cell text. Display only: filters, sorting, copy and edits keep the plain values |
 | Query history | Record the query history on or off, **Clear history** (confirmed), entry count and file size |
 | SQL formatting | Keyword case, indent (2, 4, 8 spaces or tab), comma position, maximum line width, live preview of a sample statement |
-| Shortcuts | Every shortcut (from the same list as F1) with a filter box and **Copy as markdown**. Read only |
+| Shortcuts | Every shortcut (from the same list as F1) with a filter box and **Copy as markdown**, editable: see [Changing a shortcut](shortcuts.md#changing-a-shortcut) |
 | Claude Code | The [Claude Code integration](claude-code.md): off by default, access per connection, activity log |
 | Updates | Automatic update check |
 | Database upgrade | The dbupdate folder (see [Database upgrade](database-upgrade.md)) |
