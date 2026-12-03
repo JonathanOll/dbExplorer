@@ -117,10 +117,12 @@ public partial class MainViewModel
     private IEnumerable<AppCommand> TableCommands()
     {
         var t = ActiveTab as TableTabViewModel;
-        var none = t is null ? "Open a table first" : null;
+        // A document table reloads like a table; the rest (columns, WHERE, count, edits) belongs to relational tables.
+        var none = t is not null ? null : ActiveTab is DocumentTabViewModel ? NotForDocumentTables : "Open a table first";
         var pending = none ?? (t!.HasPendingEdits ? null : "No pending changes");
 
-        yield return Entry("table.reload", "Table", "Reload the data", "IconRefresh", () => RefreshActiveTableAsync(), none, "refresh");
+        yield return Entry("table.reload", "Table", "Reload the data", "IconRefresh", () => RefreshActiveTableAsync(),
+            CanReloadActiveTab ? null : "Open a table first", "refresh");
         yield return Entry("table.jump-column", "Table", "Go to column…", "IconColumn", Do(JumpToColumn),
             none ?? (t!.Columns.Count == 0 ? "The columns are not loaded" : null), "jump find");
         yield return Entry("table.apply-filters", "Table", "Apply filters", "IconFilter", () => t!.ApplyFiltersAsync(), none, keywords: "where search");
@@ -139,6 +141,8 @@ public partial class MainViewModel
         yield return Entry("table.define-key", "Table", "Define a key…", "IconKey", () => t!.DefineKeyAsync(),
             none ?? (t!.CanDefineKey ? null : "Only for a table without primary key, on a writable connection"), keywords: "virtual primary");
     }
+
+    private const string NotForDocumentTables = "Not available for this table";
 
     // ---- copy and export of the grid on screen ----
 
@@ -205,7 +209,10 @@ public partial class MainViewModel
             HasConnections ? null : "Add a connection first", "schema relations foreign keys entity database");
         yield return Entry("diagram.neighbours", category, "Show ER diagram around this table", "IconDiagram",
             Do(() => OpenDiagram(table!.Connection, new DiagramRequest(Table: table.Table))),
-            table is null ? "Open a table first" : table.IsView ? "A view has no relations to draw" : null,
+            table is not null ? (table.IsView ? "A view has no relations to draw" : null)
+            : ActiveTab is DocumentTabViewModel { Connection: var c } && !EngineCapabilities.For(c.Kind).HasDiagrams
+                ? ConnectionNodeViewModel.NoDiagramTipFor(c.Kind)
+                : "Open a table first",
             keywords: "neighbours relations foreign keys");
         yield return Entry("diagram.reload", category, "Reload the diagram", "IconRefresh", () => diagram!.ReloadAsync(), none,
             keywords: "refresh schema");

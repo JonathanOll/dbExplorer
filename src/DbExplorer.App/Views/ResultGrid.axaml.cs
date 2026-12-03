@@ -1170,6 +1170,8 @@ public partial class ResultGrid : UserControl
         };
         var addItem = new MenuItem { Header = "Add row", InputGesture = new KeyGesture(Key.Insert) };
         addItem.Click += (_, _) => AddRowAndEdit();
+        // Rows of documents cannot be edited yet: the entry is there, dimmed, and says why.
+        var documentEditItem = new MenuItem { Header = "Edit…" };
         var editSeparator = new Separator();
 
         var (copyItems, copyOpening) = BuildCopyMenu();
@@ -1178,7 +1180,7 @@ public partial class ResultGrid : UserControl
         foreach (var item in new List<Control>([.. copyItems, .. compareItems])
                  {
                      new Separator(), viewItem, filterSeparator, filterItem, excludeItem, followItem,
-                     editSeparator, editItem, nullItem, deleteItem, restoreItem, addItem,
+                     editSeparator, editItem, nullItem, deleteItem, restoreItem, addItem, documentEditItem,
                  })
             menu.Items.Add(item);
 
@@ -1210,6 +1212,13 @@ public partial class ResultGrid : UserControl
             deleteItem.IsVisible = canEdit && !deleted;
             restoreItem.IsVisible = canEdit && deleted;
             addItem.IsVisible = _editing?.CanInsert == true;
+            var documents = DocumentHost;
+            documentEditItem.IsVisible = documents is not null;
+            if (documents is not null)
+            {
+                editSeparator.IsVisible = true;
+                Explain(documentEditItem, documents.EditDisabledReason);
+            }
         };
         return menu;
     }

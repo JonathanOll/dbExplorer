@@ -1,0 +1,188 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DbExplorer.App.ViewModels"
+             xmlns:views="using:DbExplorer.App.Views"
+             x:Class="DbExplorer.App.Views.DocumentTabView"
+             x:DataType="vm:DocumentTabViewModel">
+  <UserControl.Styles>
+    <!-- one field of the key bar or of a filter row: a small label over its box, the inline error under it -->
+    <Style Selector="StackPanel.field"><Setter Property="Spacing" Value="3" /></Style>
+    <Style Selector="StackPanel.field > TextBlock.section"><Setter Property="Margin" Value="2,0,0,0" /></Style>
+    <Style Selector="TextBox.value"><Setter Property="FontFamily" Value="{DynamicResource DbxMonoFont}" /></Style>
+  </UserControl.Styles>
+
+  <DockPanel>
+    <!-- Production: said in words on every tab of such a connection -->
+    <Border DockPanel.Dock="Top" Classes="banner error" IsVisible="{Binding ProductionNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Grid ColumnDefinitions="Auto,*">
+        <PathIcon Classes="bi" Data="{StaticResource IconWarning}" Margin="0,0,8,0" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding ProductionNotice}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+    <!-- The last read failed: the items of the previous read stay underneath -->
+    <Border DockPanel.Dock="Top" Classes="banner error" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <PathIcon Classes="bi" Data="{StaticResource IconError}" Margin="0,0,8,0" VerticalAlignment="Center" />
+        <TextBlock x:Name="ErrorText" Grid.Column="1" Text="{Binding ErrorMessage}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button Grid.Column="2" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconRefresh}" Content="Reload" Margin="8,0,0,0"
+                Command="{Binding ReloadCommand}" ToolTip.Tip="{views:ShortcutText 'Describe the table and read page 1 again', table.reload}" />
+      </Grid>
+    </Border>
+
+    <!-- Toolbar: actions only (the item viewer toggle joins it later) -->
+    <Border DockPanel.Dock="Top" Classes="toolbar">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Button x:Name="ReloadButton" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconRefresh}" Command="{Binding ReloadCommand}"
+                ToolTip.Tip="{views:ShortcutText 'Reload: describe the table and read page 1 again', table.reload}"
+                AutomationProperties.Name="Reload" />
+      </StackPanel>
+    </Border>
+
+    <!-- The key bar: what to read (table or index, key condition), then the filters, then the one primary action -->
+    <Border DockPanel.Dock="Top" Background="{DynamicResource DbxContentBg}" BorderBrush="{DynamicResource DbxBorderSubtle}"
+            BorderThickness="0,0,0,1" Padding="12,8,12,10">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="*,Auto">
+          <WrapPanel Orientation="Horizontal" ItemSpacing="12" LineSpacing="6">
+            <StackPanel x:Name="IndexField" Classes="field" IsVisible="{Binding ShowIndexPicker}">
+              <TextBlock Classes="section" Text="Read from" />
+              <ComboBox x:Name="IndexBox" MinWidth="170" ItemsSource="{Binding IndexChoices}" SelectedIndex="{Binding IndexChoice}"
+                        AutomationProperties.Name="Table or index to read" ToolTip.Tip="The table itself, or one of its indexes" />
+            </StackPanel>
+            <StackPanel Classes="field">
+              <TextBlock x:Name="PartitionLabel" Classes="section" Text="{Binding PartitionLabel}" />
+              <TextBox x:Name="PartitionBox" Classes="value" Width="220" Text="{Binding PartitionText}" Classes.error="{Binding PartitionError, Converter={x:Static ObjectConverters.IsNotNull}}"
+                       Watermark="Blank: Scan the whole table" AutomationProperties.Name="Partition key value"
+                       ToolTip.Tip="A value reads only the items with this partition key (Query); blank reads every item (Scan)">
+                <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding ReadCommand}" /></TextBox.KeyBindings>
+              </TextBox>
+              <TextBlock x:Name="PartitionError" Classes="fielderror" Text="{Binding PartitionError}" MaxWidth="220" TextWrapping="Wrap"
+                         IsVisible="{Binding PartitionError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            </StackPanel>
+            <StackPanel x:Name="SortField" Classes="field" IsVisible="{Binding HasSortKey}">
+              <TextBlock Classes="section" Text="{Binding SortKeyName}" />
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <ComboBox x:Name="SortOpBox" MinWidth="130" ItemsSource="{x:Static vm:DocumentTabViewModel.SortOpChoices}" SelectedIndex="{Binding SortOpChoice}"
+                          AutomationProperties.Name="Sort key condition" ToolTip.Tip="A condition on the sort key (needs a partition key value)" />
+                <TextBox x:Name="SortBox" Classes="value" Width="160" Text="{Binding SortText}" IsVisible="{Binding HasSortCondition}"
+                         Classes.error="{Binding SortError, Converter={x:Static ObjectConverters.IsNotNull}}"
+                         Watermark="Value" AutomationProperties.Name="Sort key value">
+                  <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding ReadCommand}" /></TextBox.KeyBindings>
+                </TextBox>
+                <TextBlock Classes="dim" Text="and" VerticalAlignment="Center" IsVisible="{Binding IsBetween}" />
+                <TextBox x:Name="Sort2Box" Classes="value" Width="160" Text="{Binding SortText2}" IsVisible="{Binding IsBetween}"
+                         Classes.error="{Binding Sort2Error, Converter={x:Static ObjectConverters.IsNotNull}}"
+                         Watermark="Upper value" AutomationProperties.Name="Sort key upper value">
+                  <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding ReadCommand}" /></TextBox.KeyBindings>
+                </TextBox>
+              </StackPanel>
+              <TextBlock Classes="fielderror" Text="{Binding SortError}" MaxWidth="460" TextWrapping="Wrap"
+                         IsVisible="{Binding SortError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <TextBlock Classes="fielderror" Text="{Binding Sort2Error}" MaxWidth="460" TextWrapping="Wrap"
+                         IsVisible="{Binding Sort2Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            </StackPanel>
+          </WrapPanel>
+          <Button x:Name="ReadButton" Grid.Column="1" Classes="accent" Content="Read" MinWidth="84" VerticalAlignment="Top" Margin="12,19,0,0"
+                  Command="{Binding ReadCommand}" ToolTip.Tip="Read page 1 with this key condition and these filters (Enter)" />
+        </Grid>
+        <!-- an index the table no longer has (a reopened tab): said here, the picker may be hidden -->
+        <TextBlock Classes="fielderror" Text="{Binding IndexError}" TextWrapping="Wrap"
+                   IsVisible="{Binding IndexError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+        <!-- Filters: applied by DynamoDB after reading, which the section says -->
+        <StackPanel x:Name="FiltersSection" Spacing="6" ToolTip.Tip="{x:Static vm:DocumentTabViewModel.FilterTip}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="section" Text="Filters" VerticalAlignment="Center" />
+            <PathIcon Classes="dim" Data="{StaticResource IconInfo}" Width="12" Height="12" VerticalAlignment="Center" />
+            <TextBlock Classes="faint small" Text="{x:Static vm:DocumentTabViewModel.FilterTip}" VerticalAlignment="Center" />
+          </StackPanel>
+          <ItemsControl x:Name="FilterRows" ItemsSource="{Binding Filters}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:DocumentFilterEditor">
+                <StackPanel Spacing="3">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBox Classes="value" Width="180" Text="{Binding Name}" Watermark="Attribute"
+                             Classes.error="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"
+                             AutomationProperties.Name="Filter attribute" />
+                    <ComboBox MinWidth="120" ItemsSource="{x:Static vm:DocumentFilterEditor.OpChoices}" SelectedIndex="{Binding OpChoice}"
+                              AutomationProperties.Name="Filter operator" />
+                    <ComboBox MinWidth="82" ItemsSource="{x:Static vm:DocumentFilterEditor.TypeChoices}" SelectedItem="{Binding Type}"
+                              IsVisible="{Binding NeedsValue}" AutomationProperties.Name="Filter value type"
+                              ToolTip.Tip="S: text, N: number, BOOL: true or false" />
+                    <TextBox Classes="value" Width="200" Text="{Binding Value}" Watermark="Value" IsVisible="{Binding NeedsValue}"
+                             AutomationProperties.Name="Filter value">
+                      <TextBox.KeyBindings>
+                        <KeyBinding Gesture="Enter" Command="{Binding $parent[ItemsControl].((vm:DocumentTabViewModel)DataContext).ReadCommand}" />
+                      </TextBox.KeyBindings>
+                    </TextBox>
+                    <Button Theme="{StaticResource DbxToolButton}" Classes="close" Tag="{StaticResource IconClose}" VerticalAlignment="Center"
+                            Command="{Binding $parent[ItemsControl].((vm:DocumentTabViewModel)DataContext).RemoveFilterCommand}" CommandParameter="{Binding}"
+                            ToolTip.Tip="Remove this filter" AutomationProperties.Name="Remove this filter" />
+                  </StackPanel>
+                  <TextBlock Classes="fielderror" Text="{Binding Error}" TextWrapping="Wrap"
+                             IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button x:Name="AddFilterButton" Classes="ghost" HorizontalAlignment="Left" Command="{Binding AddFilterCommand}"
+                  ToolTip.Tip="Add a condition on an attribute" AutomationProperties.Name="Add a filter">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource IconAdd}" Width="12" Height="12" />
+              <TextBlock Text="Add filter" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- A short or empty page, or nothing at all: why, and what to do -->
+    <Border DockPanel.Dock="Top" Classes="banner info" IsVisible="{Binding PageHint, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Grid ColumnDefinitions="Auto,*">
+        <PathIcon Classes="bi" Data="{StaticResource IconInfo}" Margin="0,0,8,0" VerticalAlignment="Center" />
+        <TextBlock x:Name="PageHintText" Grid.Column="1" Text="{Binding PageHint}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <!-- Status strip: paging by cursor (no last page, no page jump), what was read, the estimate -->
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource DbxToolbarBg}" BorderBrush="{DynamicResource DbxBorderSubtle}"
+            BorderThickness="0,1,0,0" Padding="6,1" MinHeight="32">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="PreviousButton" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconChevronLeft}" Command="{Binding PreviousCommand}"
+                  IsEnabled="{Binding CanPrevious}" ToolTip.Tip="{Binding PreviousPageTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Previous page" />
+          <TextBlock x:Name="PageText" Text="{Binding PageNumber, StringFormat='Page {0}'}" MinWidth="64" TextAlignment="Center" VerticalAlignment="Center"
+                     Margin="2,0" FontWeight="SemiBold" />
+          <Button x:Name="NextButton" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconChevronRight}" Command="{Binding NextCommand}"
+                  IsEnabled="{Binding CanNext}" ToolTip.Tip="{Binding NextPageTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Next page" />
+          <Border Classes="vsep" />
+        </StackPanel>
+        <TextBlock x:Name="TotalText" DockPanel.Dock="Right" Classes="dim small" Text="{Binding TotalText}" VerticalAlignment="Center" Margin="10,0,6,0"
+                   ToolTip.Tip="Scan: the table's item count as AWS estimates it (updated about every six hours). Query: the items read so far." />
+        <PathIcon DockPanel.Dock="Right" Classes="spin dim" Data="{StaticResource IconRefresh}" Width="12" Height="12" Margin="12,0,0,0"
+                  VerticalAlignment="Center" IsVisible="{Binding IsLoading}" />
+        <TextBlock x:Name="StatusText" Classes="dim small" Text="{Binding StatusText}" VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" Margin="6,0" ToolTip.Tip="{Binding StatusText}" />
+      </DockPanel>
+    </Border>
+
+    <!-- The grid: read-only, no filter row, no server sort; the empty states sit over it -->
+    <Grid>
+      <views:ResultGrid x:Name="ItemsGrid" Columns="{Binding GridColumns}" ItemsSource="{Binding Rows}" />
+      <StackPanel x:Name="NotLoadedState" Classes="empty" Margin="0,60,0,0" IsVisible="{Binding NotLoaded}">
+        <PathIcon Data="{StaticResource IconTable}" />
+        <TextBlock Classes="h2" Text="Not loaded" />
+        <TextBlock Classes="dim" TextWrapping="Wrap" TextAlignment="Center" Text="Press F5 to read. Nothing is read from this table until you ask." />
+        <Button Content="Reload" Command="{Binding ReloadCommand}" HorizontalAlignment="Center"
+                ToolTip.Tip="{views:ShortcutText 'Describe the table and read page 1', table.reload}" />
+      </StackPanel>
+      <StackPanel Classes="empty" Margin="0,60,0,0" IsVisible="{Binding ShowFirstRead}">
+        <PathIcon Classes="spin" Data="{StaticResource IconRefresh}" IsVisible="{Binding ShowFirstRead}" />
+        <TextBlock Classes="h2" Text="Reading items…" />
+      </StackPanel>
+    </Grid>
+  </DockPanel>
+</UserControl>

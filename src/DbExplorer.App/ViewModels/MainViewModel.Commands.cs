@@ -68,11 +68,13 @@ public partial class MainViewModel
         }
     }
 
-    private string[] ContextCategories() => ActiveTab switch
+    /// <summary>The palette categories that belong to the active tab: they are listed first.</summary>
+    public string[] ContextCategories() => ActiveTab switch
     {
         ScriptTabViewModel { SelectedResultTab: PlanResultTab } => ["Plan", "Script"],
         ScriptTabViewModel => ["Script", "Grid", "Plan", "Compare"],
         TableTabViewModel => ["Table", "Grid", "Compare"],
+        DocumentTabViewModel => ["Table"],
         CompareTabViewModel => ["Compare", "Grid"],
         DiagramTabViewModel => ["Diagram"],
         _ => [],

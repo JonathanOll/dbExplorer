@@ -480,7 +480,7 @@
                     </Border>
                   </TreeDataTemplate>
 
-                  <!-- A document connection (DynamoDB): one "Tables" node, then its tables. Phase 1 lists them only: no command -->
+                  <!-- A document connection (DynamoDB): one "Tables" node, then its tables; a table opens in its own tab -->
                   <TreeDataTemplate DataType="vm:DocumentTablesNodeViewModel" ItemsSource="{Binding Children}">
                     <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent">
                       <PathIcon Classes="dim" Data="{StaticResource IconTable}" Width="14" Height="14" />
@@ -494,6 +494,12 @@
                     <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent">
                       <PathIcon Classes="dim" Data="{StaticResource IconTable}" Width="14" Height="14" />
                       <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                      <StackPanel.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="Open" Click="OnOpenTableNode" FontWeight="SemiBold" InputGesture="Enter" />
+                          <MenuItem Header="Copy name" Click="OnCopyNodeName" />
+                        </ContextMenu>
+                      </StackPanel.ContextMenu>
                     </StackPanel>
                   </TreeDataTemplate>
 

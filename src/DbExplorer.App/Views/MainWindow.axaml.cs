@@ -420,7 +420,7 @@ public partial class MainWindow : Window
 
     private async void OnOpenTableNode(object? sender, RoutedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is TableNodeViewModel table) await Safe(() => Activate(table));
+        if ((sender as Control)?.DataContext is { } node and (TableNodeViewModel or DocumentTableNodeViewModel)) await Safe(() => Activate(node));
     }
 
     // "ER diagram" of a schema or a table.
@@ -441,6 +441,7 @@ public partial class MainWindow : Window
         {
             ConnectionNodeViewModel c => c.Title,
             TableNodeViewModel t => t.Table.Ref.ToString(),
+            DocumentTableNodeViewModel d => d.Name,
             RoutineNodeViewModel r => r.Routine.Ref.ToString(),
             _ => null,
         };
@@ -456,6 +457,9 @@ public partial class MainWindow : Window
         {
             case TableNodeViewModel table:
                 await tree.OpenTableAsync(table); // reports failures to the status bar itself
+                break;
+            case DocumentTableNodeViewModel document:
+                await tree.OpenDocumentTableAsync(document); // reports failures to the status bar itself
                 break;
             case RoutineNodeViewModel routine:
                 await tree.OpenDefinitionAsync(routine); // reports failures to the status bar itself

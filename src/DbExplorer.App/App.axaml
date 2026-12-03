@@ -43,6 +43,9 @@
     <DataTemplate DataType="vm:DiagramTabViewModel">
       <views:DiagramView />
     </DataTemplate>
+    <DataTemplate DataType="vm:DocumentTabViewModel">
+      <views:DocumentTabView />
+    </DataTemplate>
     <!-- Tab content templates; later features add one per TabViewModel subclass. -->
     <DataTemplate DataType="vm:PlaceholderTabViewModel">
       <TextBlock Text="{Binding Title}" Margin="16" Opacity="0.7" />

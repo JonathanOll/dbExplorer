@@ -177,6 +177,7 @@ current-cell frame: 2 px accent, inside the cell).
   "Amazon DynamoDB · eu-west-3 · profile dev-sso" (or the endpoint). Its menu dims "New SQL script", "Go to table…", "ER diagram"
   and "Add to group…" with the reason as tooltip ("Not available for DynamoDB.", "No foreign keys in DynamoDB."); the same
   commands reached another way (shortcut, palette, drag onto a group) refuse with that message in the status bar.
+  Double-click, `Enter` or the menu's "Open" on a table opens its document tab; the menu also has "Copy name".
   Scenes: `navigator-dynamodb`, `navigator-dynamodb-tooltip`, `navigator-dynamodb-keys`.
 - **Environment** ([docs/environments.md](../environments.md)): always `views:EnvironmentBadge` (a word on a status-tinted pill:
   success, info, warn, error for DEV, TEST, PRE-PROD, PROD), wherever a connection is named. Script and table tabs of a
@@ -195,6 +196,20 @@ current-cell frame: 2 px accent, inside the cell).
   The grid header is a name band (type-aware, sort in accent, context menu) over a lighter filter band with typed hints. Edited
   cells are bold with a "Was: …" tooltip; empty cells of a new row say `DEFAULT`. `Ctrl+C` / `Ctrl+Shift+C` copy, `Delete`, `Insert`,
   `Alt+Enter` opens the value viewer (full text, JSON indented, hex for binary).
+- **Document table tab** (`DocumentTabView`, a DynamoDB table): one tab per connection and table (opening it again shows it).
+  The production banner (`Production · name · region or endpoint`, plus "Read-only: writes are refused." when read-only), the
+  error banner with Reload, an actions-only toolbar (Reload), then the key bar: "Read from" (the table or an index, picked by
+  position; shown only when the table has an index), the partition value box labelled with the key attribute (blank = Scan),
+  the sort key operator and its value boxes (shown only when the chosen key schema has a sort key; two boxes for between), each
+  with its `fielderror` line, and **Read**, the one accent button (`Enter` in any box). Under it the filter rows (attribute,
+  operator, type, value, remove; "Add filter"), whose section says and tooltips "Applied after reading: ...". A `banner info`
+  line explains a short or empty page. The grid is a plain `ResultGrid`: no filter row, no header sort, no edit; its cell menu
+  copies whole items with "Copy as > JSON" and dims "SQL INSERT / UPDATE" and "Edit…" with the reason. The status strip pages by
+  cursor (Previous / "Page N" / Next, no last page, no page jump; a dimmed Next says why), then the status text (mode, page,
+  items, read / returned with filters, RCU) and, right, the estimate ("about N (AWS estimate)") or "N items so far". A tab
+  restored or reopened shows the "Not loaded" state with a secondary Reload and reads nothing until F5. A Scan of a big table
+  asks first (`ConfirmRequest`, danger tone: red "Scan", Cancel is the default and focused). Scenes: `document-tab`,
+  `document-scan-confirm`.
 - **Structure sub-tab**: columns, foreign keys and indexes share the height (`SharedHeightPanel`): a short section takes
   what it needs, the long ones split the rest and scroll their own rows (`ContentHeightDataGrid`). Never give a `DataGrid`
   an unbounded height (inside a `StackPanel` or a `ScrollViewer`): rows become unreachable and the scroll jumps.
@@ -330,7 +345,9 @@ section of the navigator), `group-editor`, `group-editor-warning` (one member + 
 `group-schema-diff` (schema-difference report with an unreachable member), `group-switch-table` and `group-switch-script`
 (the database selector in a table and a script tab), `group-run` and `group-run-differences` (a read-only run of one statement on
 three databases: status panel and All / Differences), `navigator-dynamodb` (a DynamoDB connection's tables, its menu with the
-dimmed relational items and one reason tooltip) and `navigator-dynamodb-tooltip` (its row tooltip) and `navigator-dynamodb-keys` (a table open on its keys and indexes). The `group-*` scenes use a demo config with three
+dimmed relational items and one reason tooltip) and `navigator-dynamodb-tooltip` (its row tooltip) and `navigator-dynamodb-keys` (a table open on its keys and indexes), `document-tab` (a DynamoDB table queried by
+key with a filter: map, list, binary and NULL cells, a short page) and `document-scan-confirm` (the confirmation before a
+full Scan of a big table, Cancel focused). The `group-*` scenes use a demo config with three
 groups; the Group icon is `IconGroup` / `IconGroupAdd` in `Icons.axaml`. The navigator is 304 px wide by default.
 The "before" images were made from the same tool at the original UI (commit `024c5ff`, with the one grid fix of commit `a5d3399`,
 without which a second table tab showed no grid). If writing a PNG straight into the repository folder fails on your machine,

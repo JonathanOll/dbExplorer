@@ -21,6 +21,11 @@ public partial class MainViewModel : ObservableObject
         Status = status;
         _cache = cache;
         Tree.TableOpener = OpenTable;
+        Tree.DocumentTableOpener = (session, table) =>
+        {
+            OpenDocumentTable(session.Config, table);
+            return Task.CompletedTask;
+        };
         Tree.DefinitionOpener = (session, name, sql) => OpenDefinition(session, name, sql);
         Tree.ScriptOpener = connection => NewScript(connection);
         Tree.TablePickerOpener = ShowTablePicker;
@@ -94,6 +99,12 @@ public partial class MainViewModel : ObservableObject
     public bool HasActiveScript => ActiveTab is ScriptTabViewModel;
 
     public bool HasActiveTable => ActiveTab is TableTabViewModel;
+
+    /// <summary>
+    /// The active tab shows a table's data that F5 reads again: a table tab or a document table. Wider than
+    /// <see cref="HasActiveTable"/>, which gates the commands only a relational table has (Go to column).
+    /// </summary>
+    public bool CanReloadActiveTab => ActiveTab is TableTabViewModel or DocumentTabViewModel;
 
     private const string NoScriptTab = "Open a script tab first";
 
@@ -260,9 +271,11 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(ActiveScript));
         OnPropertyChanged(nameof(HasActiveScript));
         OnPropertyChanged(nameof(HasActiveTable));
+        OnPropertyChanged(nameof(CanReloadActiveTab));
         NotifyMenuTips();
         Status.ClearOtherConnections(CurrentConnection?.Id);
-        // A restored table tab connects and loads when it is first selected (never before).
+        // A restored table tab connects and loads when it is first selected (never before). A document tab never reads on
+        // selection: a new one started its read when opened, a restored one waits for F5 (each read is billed).
         if (!_restoringTabs && newValue is TableTabViewModel { IsDeferred: true } deferred) _ = deferred.EnsureLoadedAsync();
         ScheduleSessionSave();
     }
@@ -959,6 +972,7 @@ public partial class MainViewModel : ObservableObject
             (tab as DiagramTabViewModel)?.Close();
             (tab as CompareTabViewModel)?.Close();
             (tab as TableTabViewModel)?.Close();
+            (tab as DocumentTabViewModel)?.Close();
             Tabs.RemoveAt(index);
             if (ReferenceEquals(ActiveTab, tab) || ActiveTab is null)
                 ActiveTab = Tabs.Count == 0 ? null : Tabs[Math.Min(index, Tabs.Count - 1)];
@@ -1025,6 +1039,9 @@ public partial class MainViewModel : ObservableObject
 
     private sealed record ClosedScript(Guid ConnectionId, string Text, string? FilePath) : ClosedTab(ConnectionId);
 
+    /// <summary>A document table with its filter bar (never its items nor its cursor: it comes back not loaded).</summary>
+    private sealed record ClosedDocument(Guid ConnectionId, string Table, Core.Documents.DocumentQuerySpec Spec) : ClosedTab(ConnectionId);
+
     /// <summary>How many closed tabs are remembered; the oldest are forgotten first.</summary>
     public const int MaxClosedTabs = 50;
 
@@ -1045,6 +1062,7 @@ public partial class MainViewModel : ObservableObject
                 string.IsNullOrWhiteSpace(t.RawWhere) ? null : t.RawWhere),
             ScriptTabViewModel s when !string.IsNullOrWhiteSpace(s.Text) || s.FilePath is not null =>
                 new ClosedScript(s.Connection.Id, s.Text, s.FilePath),
+            DocumentTabViewModel d => new ClosedDocument(d.Connection.Id, d.Table, d.CurrentSpec()),
             _ => null,   // an empty script or a placeholder: nothing worth bringing back
         };
         if (entry is null) return;
@@ -1072,6 +1090,7 @@ public partial class MainViewModel : ObservableObject
             {
                 ClosedTable t => new RecentTab(entry, $"{name} · {t.Table}", "IconTable"),
                 ClosedScript s => new RecentTab(entry, $"{name} · {ScriptLabel(s)}", "IconScript"),
+                ClosedDocument d => new RecentTab(entry, $"{name} · {d.Table}", "IconTable"),
                 _ => new RecentTab(entry, name, "IconTable"),
             });
         }
@@ -1123,6 +1142,11 @@ public partial class MainViewModel : ObservableObject
                         if (await Tree.EnsureConnectedAsync(config) is not { } session) return;   // reported by the tree; kept for later
                         _closedTabs.Remove(entry);
                         await OpenTable(session, closed.Table, closed.Filters, closed.RawWhere);
+                        break;
+                    case ClosedDocument closed:
+                        // Back not loaded, like a restored tab: reopening is not a request to read (and pay) again.
+                        _closedTabs.Remove(entry);
+                        OpenDocumentTable(config, closed.Table, closed.Spec, restored: true);
                         break;
                     case ClosedScript closed:
                         _closedTabs.Remove(entry);
@@ -1198,16 +1222,24 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
-    /// F5 in a table tab: reloads the page on screen (asking about pending edits first, as the refresh button does).
+    /// F5 in a table tab: reloads the page on screen (asking about pending edits first, as the refresh button does). In a
+    /// document tab: describes the table again and reads page 1 (a restored one connects here).
     /// Does nothing for other tabs: F5 in a script tab runs the script and is handled by the editor.
     /// </summary>
     [RelayCommand]
     public async Task RefreshActiveTableAsync()
     {
-        if (ActiveTab is not TableTabViewModel tab) return;
         try
         {
-            await tab.RefreshAsync();
+            switch (ActiveTab)
+            {
+                case TableTabViewModel table:
+                    await table.RefreshAsync();
+                    break;
+                case DocumentTabViewModel document:
+                    await document.RefreshAsync();
+                    break;
+            }
         }
         catch (Exception e)
         {

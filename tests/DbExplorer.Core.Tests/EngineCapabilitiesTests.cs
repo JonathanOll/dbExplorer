@@ -57,12 +57,17 @@ public class EngineCapabilitiesTests
         Assert.False(c.HasSchemaCompare);
         Assert.False(c.HasUpgrade);
         Assert.False(c.HasDataSearch);
+        Assert.True(c.HasTableTabs);   // the item browser
         Assert.False(c.ExactCount);
         Assert.False(c.OffsetPaging);
         Assert.False(c.HasNetworkEndpoint);
         Assert.Null(c.DefaultPort);
         Assert.True(c.ReadOnlyByDefault);
     }
+
+    [Fact]
+    public void HasTableTabs_IsTrueForEveryKind() =>
+        Assert.All(Enum.GetValues<DbKind>(), k => Assert.True(EngineCapabilities.For(k).HasTableTabs));
 
     [Theory]
     [InlineData(DbKind.Postgres, "PostgreSQL")]

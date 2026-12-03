@@ -118,6 +118,12 @@ public partial class ConnectionTreeViewModel : ObservableObject
     /// <summary>Called when a table node is activated; wired to <see cref="MainViewModel.OpenTable"/>.</summary>
     public Func<Session, TableRef, Task>? TableOpener { get; set; }
 
+    /// <summary>Called when a document table node is activated; wired to <see cref="MainViewModel.OpenDocumentTable"/>.</summary>
+    public Func<DocumentSession, string, Task>? DocumentTableOpener { get; set; }
+
+    /// <summary>The dialogs of the window: tabs that ask before acting (a big Scan) use them too.</summary>
+    public IDialogService Dialogs => _dialogs;
+
     /// <summary>Node currently selected in the navigator (two-way bound by the view); quick-open uses it as fallback.</summary>
     [ObservableProperty] private TreeNodeViewModel? _selectedNode;
 
@@ -205,6 +211,26 @@ public partial class ConnectionTreeViewModel : ObservableObject
 
         if (!node.IsConnected || _sessions.Find(config.Id) is null) await ConnectAsync(node, ct);
         var session = node.IsConnected ? _sessions.Find(config.Id) : null;
+        if (session is null && node.State is ConnectionState.Connecting)
+            _status.Info($"{config.Name} is still connecting, try again in a moment.");
+        return session;
+    }
+
+    /// <summary>
+    /// The document session of <paramref name="config"/>, connecting it first through its node (spinner, tables and state
+    /// follow) when needed. Null, after the status bar said why, when it cannot connect or is not a document connection.
+    /// </summary>
+    public async Task<DocumentSession?> EnsureDocumentConnectedAsync(ConnectionConfig config, CancellationToken ct = default)
+    {
+        if (!_connectionNodes.TryGetValue(config.Id, out var node))
+        {
+            _status.Error($"Connection '{config.Name}' no longer exists.");
+            return null;
+        }
+        if (!node.Capabilities.IsDocument) return null;
+
+        if (!node.IsConnected || _sessions.FindDocument(config.Id) is null) await ConnectAsync(node, ct);
+        var session = node.IsConnected ? _sessions.FindDocument(config.Id) : null;
         if (session is null && node.State is ConnectionState.Connecting)
             _status.Info($"{config.Name} is still connecting, try again in a moment.");
         return session;
@@ -1269,6 +1295,25 @@ public partial class ConnectionTreeViewModel : ObservableObject
         catch (Exception e)
         {
             _status.Error($"Cannot open {node.Table.Ref}: {ErrorText.Describe(e)}");
+        }
+    }
+
+    /// <summary>
+    /// Opens a document table through <see cref="DocumentTableOpener"/>, reconnecting first when its connection was closed
+    /// since the node was listed. A failed connect opens nothing (the status bar has the reason).
+    /// </summary>
+    public async Task OpenDocumentTableAsync(DocumentTableNodeViewModel? node)
+    {
+        if (node is null || DocumentTableOpener is null) return;
+        var config = Config.Connections.FirstOrDefault(c => c.Id == node.Session.Config.Id) ?? node.Session.Config;
+        try
+        {
+            if (await EnsureDocumentConnectedAsync(config) is not { } session) return;
+            await DocumentTableOpener(session, node.Name);
+        }
+        catch (Exception e)
+        {
+            _status.Error($"Cannot open {node.Name}: {ErrorText.Describe(e)}");
         }
     }
 

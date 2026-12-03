@@ -25,6 +25,7 @@ public partial class ConnectionTreeViewModel
         {
             ScriptTabViewModel { FilePath: { } path } when RevealScript(path) is { } script => script,
             TableTabViewModel table => RevealTable(table),
+            DocumentTabViewModel document => RevealDocumentTable(document),
             _ => RevealConnection(tab.Connection.Id),
         };
         if (target is null)
@@ -60,6 +61,19 @@ public partial class ConnectionTreeViewModel
             return (TreeNodeViewModel?)FindTable(connection, tab.Table) ?? connection;
         schemaNode.IsExpanded = true;
         return (TreeNodeViewModel?)FindTable(schemaNode, tab.Table) ?? schemaNode;
+    }
+
+    private TreeNodeViewModel? RevealDocumentTable(DocumentTabViewModel tab)
+    {
+        var connection = RevealConnection(tab.Connection.Id);
+        if (connection is not { IsConnected: true }) return connection;
+
+        connection.IsExpanded = true;
+        if (connection.Children.OfType<DocumentTablesNodeViewModel>().FirstOrDefault() is not { } tables) return connection;
+        tables.IsExpanded = true;
+        tables.RealizeChildren();   // the table nodes are created lazily
+        return (TreeNodeViewModel?)tables.Children.OfType<DocumentTableNodeViewModel>()
+            .FirstOrDefault(t => string.Equals(t.Name, tab.Table, StringComparison.Ordinal)) ?? tables;
     }
 
     /// <summary>The table node under <paramref name="parent"/>, or the view node inside its Views group (expanded for it).</summary>

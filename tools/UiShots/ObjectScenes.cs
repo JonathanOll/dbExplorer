@@ -74,7 +74,16 @@ internal sealed class SampleDocumentDriver : IDocumentDriver, IDocumentClient
     public Task<IReadOnlyList<string>> ListTablesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<string>>([]);
     public Task TestAsync(CancellationToken ct) => Task.CompletedTask;
 
-    public Task<TableDescription> DescribeTableAsync(string table, CancellationToken ct) => Task.FromResult(table == "orders"
+    public Task<TableDescription> DescribeTableAsync(string table, CancellationToken ct) => Task.FromResult(table switch
+    {
+        "customers" => new TableDescription(table,
+            [new KeyAttribute("region", "S", KeyRole.Partition), new KeyAttribute("customer_id", "S", KeyRole.Sort)],
+            [new IndexDescription("by-email", IndexKind.Global, [new KeyAttribute("email", "S", KeyRole.Partition)], "ALL", null, null)],
+            "PAY_PER_REQUEST", null, null, 48_210, 21_400_000, null, null, "ACTIVE"),
+        // big enough for the Scan guard (100 MB by default)
+        "events" => new TableDescription(table, [new KeyAttribute("event_id", "S", KeyRole.Partition)], [], "PROVISIONED",
+            50, 10, 31_000_000, 4_509_715_660, null, null, "ACTIVE"),
+        _ => table == "orders"
         ? new TableDescription(table,
             [new KeyAttribute("customer_id", "S", KeyRole.Partition), new KeyAttribute("created_at", "N", KeyRole.Sort)],
             [
@@ -85,10 +94,43 @@ internal sealed class SampleDocumentDriver : IDocumentDriver, IDocumentClient
             ],
             "PAY_PER_REQUEST", null, null, 1200, 480_000, null, null, "ACTIVE")
         : new TableDescription(table, [new KeyAttribute("id", "S", KeyRole.Partition)], [], "PAY_PER_REQUEST",
-            null, null, 0, 0, null, null, "ACTIVE"));
+            null, null, 0, 0, null, null, "ACTIVE"),
+    });
 
     public Task<DocumentPage> ReadPageAsync(DocumentPageRequest request, CancellationToken ct) =>
-        Task.FromResult(new DocumentPage([], null, 0, null));
+        Task.FromResult(request.Table == "customers" ? Customers() : new DocumentPage([], null, 0, null));
+
+    // Customers of one region: flat attributes, a map, a list, a binary, a NULL and an attribute only some items have.
+    private static DocumentPage Customers()
+    {
+        static KeyValuePair<string, DocumentValue> A(string name, DocumentValue value) => new(name, value);
+        static DocumentItem Customer(string id, string name, string email, string city, string[] tags, bool vip, string since, byte[]? avatar,
+            DocumentValue? note = null)
+        {
+            List<KeyValuePair<string, DocumentValue>> attributes =
+            [
+                A("region", new DocString("eu-west")), A("customer_id", new DocString(id)), A("name", new DocString(name)),
+                A("avatar", avatar is null ? new DocNull() : new DocBinary(avatar)),
+                A("address", new DocMap([A("city", new DocString(city)), A("zip", new DocString("750" + id[^2..])), A("country", new DocString("FR"))])),
+                A("tags", new DocList(tags.Select(t => (DocumentValue)new DocString(t)).ToList())),
+                A("vip", new DocBool(vip)), A("since", new DocNumber(since)), A("email", new DocString(email)),
+            ];
+            if (note is not null) attributes.Add(A("note", note));
+            return new DocumentItem(attributes);
+        }
+
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D];
+        return new DocumentPage(
+        [
+            Customer("C-1001", "Ada Martin", "ada@example.com", "Paris", ["newsletter", "b2b"], true, "2019", png),
+            Customer("C-1002", "Basile Roy", "basile@example.com", "Lyon", ["newsletter"], false, "2021", null, new DocNull()),
+            Customer("C-1007", "Chloé Petit", "chloe@example.com", "Nantes", [], false, "2020", png),
+            Customer("C-1012", "Damien Leroy", "damien@example.com", "Lille", ["b2b", "late-payer", "priority"], true, "2018", null,
+                new DocString("Prefers phone calls")),
+            Customer("C-1019", "Émilie Garnier", "emilie@example.com", "Bordeaux", ["newsletter"], false, "2022", png),
+            Customer("C-1023", "Farid Haddad", "farid@example.com", "Marseille", ["b2b"], true, "2017", null),
+        ], new DocumentCursor([A("region", new DocString("eu-west")), A("customer_id", new DocString("C-1023"))]), 8, 1.5);
+    }
 
     public void Dispose() { }
 }
@@ -155,6 +197,57 @@ internal static partial class Scenes
         ToolTip.SetIsOpen(script, true);
         await Settle();
         if (ToolTipOf(script) is { } tip && TopLevel.GetTopLevel(tip) is { } tipHost) Overlays.Add(tipHost);
+        return null;
+    }
+
+    /// <summary>
+    /// A DynamoDB table open in its tab, on a hand-built session (nothing reaches AWS). <paramref name="scanConfirm"/> opens a
+    /// big table instead and shows the Scan confirmation over it, through the real dialog service.
+    /// </summary>
+    private static async Task<Window?> DocumentTab(Demo d, bool scanConfirm)
+    {
+        var config = new ConnectionConfig(new Guid("6d1f0c2e-6a55-4e1b-9a63-0f2f5b8a7c11"), "Orders (AWS)", DbKind.DynamoDb, "Production",
+            null, null, "eu-west-3", null, null, false, false, true)
+        {
+            Aws = new AwsConfig("eu-west-3", AwsAuthKind.Profile, "dev-sso"),
+        };
+        d.Tree.Config.Connections.Add(config);
+        d.Tree.Rebuild();
+        await Open(d);
+        d.AllConnectionNodes().First(n => n.Config == d.Shop).IsExpanded = false;
+        var node = d.AllConnectionNodes().First(n => n.Config.Id == config.Id);
+        var driver = new SampleDocumentDriver();
+        var session = new DocumentSession(config, driver, driver, ["customers", "events", "invoices", "orders"]);
+        ConnectionTreeViewModel.ApplyDocumentTables(node, session);
+        node.State = ConnectionState.Connected;
+        node.Children[0].IsExpanded = true;
+
+        var table = scanConfirm ? "events" : "customers";
+        IDialogService dialogs = scanConfirm ? new DbExplorer.App.DialogService(d.Window) : d.Dialogs;
+        var tab = new DocumentTabViewModel(config, table, new DocumentTabHooks((_, _) => Task.FromResult(session), dialogs, d.Main.Status));
+        d.Main.Tabs.Add(tab);
+        d.Main.ActiveTab = tab;
+        d.Tree.SelectedNode = node.Children[0].Children.First(c => c.Title == table);
+        if (scanConfirm)
+        {
+            _ = tab.ApplyAsync();   // waits on the dialog, which the shot shows
+            await Settle();
+            var dialog = d.Window.OwnedWindows.Last();
+            // Cancel holds the focus from the start; moved there by keyboard here so the ring the user sees after Tab is drawn
+            // (focusing the focused element again would not mark it as keyboard focus)
+            var buttons = dialog.GetVisualDescendants().OfType<Button>().ToList();
+            buttons.First(b => Equals(b.Content, "Scan")).Focus(Avalonia.Input.NavigationMethod.Tab);
+            buttons.First(b => Equals(b.Content, "Cancel")).Focus(Avalonia.Input.NavigationMethod.Tab);
+            await Settle();
+            return dialog;
+        }
+
+        tab.PartitionText = "eu-west";
+        tab.SortOp = SortOp.BeginsWith;
+        tab.SortText = "C-10";
+        tab.Filters.Add(new DocumentFilterEditor { Name = "vip", Op = FilterOp.Ne, Value = "false", Type = "BOOL" });
+        await tab.ApplyAsync();
+        await Settle();
         return null;
     }
 

@@ -19,6 +19,7 @@ public sealed record EngineCapabilities(
     bool HasSchemaCompare,
     bool HasUpgrade,
     bool HasDataSearch,
+    bool HasTableTabs,
     bool ExactCount,
     bool OffsetPaging,
     bool HasNetworkEndpoint,
@@ -32,10 +33,12 @@ public sealed record EngineCapabilities(
     private static readonly EngineCapabilities Sqlite = Relational(statistics: false, upgrade: false, network: false, port: null);
     private static readonly EngineCapabilities MySql = Relational(statistics: false, upgrade: false, network: true, port: 3306);
 
-    // A document engine has no relational feature; it is read-only until the user opts in to writes.
+    // A document engine has no relational feature; it is read-only until the user opts in to writes. Its tables open in the
+    // item browser (HasTableTabs), not in the relational table tab.
     private static readonly EngineCapabilities DynamoDb = new(
         EngineFamily.Document, HasSqlScripts: false, HasPlans: false, HasStatistics: false, HasDiagrams: false, HasGroups: false,
-        HasSqlExport: false, HasSchemaCompare: false, HasUpgrade: false, HasDataSearch: false, ExactCount: false,
+        HasSqlExport: false, HasSchemaCompare: false, HasUpgrade: false, HasDataSearch: false,
+        HasTableTabs: true, ExactCount: false,
         OffsetPaging: false, HasNetworkEndpoint: false, DefaultPort: null, ReadOnlyByDefault: true);
 
     public static EngineCapabilities For(DbKind kind) => kind switch
@@ -50,6 +53,7 @@ public sealed record EngineCapabilities(
 
     private static EngineCapabilities Relational(bool statistics, bool upgrade, bool network, int? port) => new(
         EngineFamily.Relational, HasSqlScripts: true, HasPlans: true, HasStatistics: statistics, HasDiagrams: true, HasGroups: true,
-        HasSqlExport: true, HasSchemaCompare: true, HasUpgrade: upgrade, HasDataSearch: true, ExactCount: true,
+        HasSqlExport: true, HasSchemaCompare: true, HasUpgrade: upgrade, HasDataSearch: true,
+        HasTableTabs: true, ExactCount: true,
         OffsetPaging: true, HasNetworkEndpoint: network, DefaultPort: port, ReadOnlyByDefault: false);
 }

@@ -78,13 +78,15 @@ public sealed partial class DocumentTabViewModel : TabViewModel
 
     /// <summary>
     /// The position of <see cref="IndexName"/> in <see cref="IndexChoices"/> (0 = the table), for a picker: an index may
-    /// share the table's name, so the choice is told by position, not by text.
+    /// share the table's name, so the choice is told by position, not by text. -1 (no choice) until described: a picker bound
+    /// while its list is empty drops a 0, and would not take the same 0 again once the list arrives.
     /// </summary>
     public int IndexChoice
     {
         get
         {
-            if (Description is not { } d || string.IsNullOrEmpty(IndexName)) return 0;
+            if (Description is not { } d) return -1;
+            if (string.IsNullOrEmpty(IndexName)) return 0;
             var at = d.Indexes.ToList().FindIndex(i => string.Equals(i.Name, IndexName, StringComparison.Ordinal));
             return at < 0 ? 0 : at + 1;
         }
@@ -109,7 +111,11 @@ public sealed partial class DocumentTabViewModel : TabViewModel
             Filters.Select(f => f.ToSpec()).ToList());
     }
 
-    partial void OnIndexNameChanged(string? value) => OnPropertyChanged(nameof(IndexChoice));
+    partial void OnIndexNameChanged(string? value)
+    {
+        OnPropertyChanged(nameof(IndexChoice));
+        OnKeySchemaChanged();
+    }
 
     private void SetFieldErrors(IReadOnlyList<DocumentQueryError> errors)
     {

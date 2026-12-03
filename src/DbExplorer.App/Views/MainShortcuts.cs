@@ -98,7 +98,7 @@ public static class MainShortcuts
             case "tab.previous-database" when !overlay && main.ActiveTab is not null:
                 if (Ready()) main.PreviousGroupMemberCommand.Execute(null);
                 return true;
-            case "table.reload" when !overlay && main.ActiveTab is TableTabViewModel:
+            case "table.reload" when !overlay && main.CanReloadActiveTab:
                 if (Ready()) main.RefreshActiveTableCommand.Execute(null);
                 return true;
             // Everything else that resolves is a fixed key handled elsewhere (menus, the editor, a control).

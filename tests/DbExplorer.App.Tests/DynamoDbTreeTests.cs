@@ -569,4 +569,110 @@ public sealed class DynamoDbTreeTests : IDisposable
 
         Assert.True(_tree.NoMatch);
     }
+    // ---- opening a table ----
+
+    private static TaskCompletionSource Pending() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private static async Task Until(Func<bool> condition)
+    {
+        for (var i = 0; i < 500 && !condition(); i++) await Task.Delay(10);
+        Assert.True(condition());
+    }
+
+    private static int ReadCount(FakeDocumentClient client)
+    {
+        lock (client.Requests) return client.Requests.Count;
+    }
+
+    [Fact]
+    public async Task OpenTable_OnDoubleClick_AddsAnUnloadedThenLoadingTab()
+    {
+        var main = new MainViewModel(_tree, _fx.Status);
+        var (table, client) = await ConnectedTableAsync();
+        client.ReadGate = Pending();
+
+        await _tree.OpenDocumentTableAsync(table);   // what Activate (double-click, Enter, menu "Open") calls
+
+        var tab = Assert.IsType<DocumentTabViewModel>(Assert.Single(main.Tabs));
+        Assert.Same(tab, main.ActiveTab);
+        Assert.Equal("orders", tab.Table);
+        Assert.Equal(_doc.Id, tab.Connection.Id);
+        Assert.Empty(tab.Rows);
+        await client.ReadEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(tab.IsLoading);
+
+        client.ReadGate.SetResult();
+        await Until(() => !tab.IsLoading);
+        Assert.Equal(1, ReadCount(client));
+        Assert.Null(tab.ErrorMessage);
+        Assert.Equal("Scan", tab.ModeText);
+        Assert.Null(_fx.Sessions.Find(_doc.Id));   // no relational path was reached
+    }
+
+    [Fact]
+    public async Task OpenTable_Twice_ReusesTheTab()
+    {
+        var main = new MainViewModel(_tree, _fx.Status);
+        var (table, client) = await ConnectedTableAsync();
+        await _tree.OpenDocumentTableAsync(table);
+        var first = Assert.IsType<DocumentTabViewModel>(Assert.Single(main.Tabs));
+        await Until(() => !first.IsLoading && ReadCount(client) == 1);
+        main.NewScript(_sqlite);   // another tab in front
+
+        await _tree.OpenDocumentTableAsync(table);
+
+        Assert.Same(first, Assert.Single(main.Tabs.OfType<DocumentTabViewModel>()));
+        Assert.Same(first, main.ActiveTab);
+        await Task.Delay(50);
+        Assert.Equal(1, ReadCount(client));   // showing it again is not a read
+    }
+
+    [Fact]
+    public async Task OpenTable_ConnectionFails_ShowsTheStageMessage_AndAddsNoTab()
+    {
+        var main = new MainViewModel(_tree, _fx.Status);
+        var (table, _) = await ConnectedTableAsync();
+        _tree.Disconnect(_doc.Id);   // the node was listed by a session that is now closed
+        _driver.NewClient = () => new FakeDocumentClient
+        {
+            ListFailure = new ConnectionStageException(ConnectionStage.AwsCredentials,
+                "Your AWS sign-in has expired. Run \"aws sso login --profile dev-sso\" in a terminal, then retry."),
+        };
+
+        await _tree.OpenDocumentTableAsync(table);
+
+        Assert.Empty(main.Tabs);
+        Assert.Equal(ConnectionState.Failed, Node.State);
+        Assert.Equal(StatusSeverity.Error, _fx.Status.Severity);
+        Assert.Contains("aws sso login --profile dev-sso", _fx.Status.Message);
+    }
+
+    [Fact]
+    public async Task OpenTable_ClosesOnDisconnect_Not()
+    {
+        var main = new MainViewModel(_tree, _fx.Status);
+        var (table, client) = await ConnectedTableAsync();
+        await _tree.OpenDocumentTableAsync(table);
+        var tab = Assert.IsType<DocumentTabViewModel>(Assert.Single(main.Tabs));
+        await Until(() => !tab.IsLoading && ReadCount(client) == 1);
+
+        // a read in flight when the connection is closed: the tab stays and says how to read again
+        client.ReadGate = Pending();
+        client.ReadEntered = Pending();
+        var refresh = tab.RefreshAsync();
+        await client.ReadEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        _tree.Disconnect(_doc.Id);
+        client.ReadFailure = new ObjectDisposedException("DynamoDB client");
+        client.ReadGate.SetResult();
+        await refresh.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Same(tab, Assert.Single(main.Tabs));
+        Assert.Equal(DocumentTabViewModel.ConnectionClosedText, tab.ErrorMessage);
+
+        // F5 reconnects through the navigator and reads again
+        await tab.RefreshAsync();
+        Assert.Null(tab.ErrorMessage);
+        Assert.Equal(ConnectionState.Connected, Node.State);
+        Assert.Equal(2, _driver.Clients.Count);
+    }
 }

@@ -108,13 +108,20 @@ public abstract class TabViewModel : ObservableObject
 
     public DbEnvironment ConnectionEnvironment => SavedConnection.Environment;
 
-    /// <summary>The line of the production banner of script and table tabs; null on any other environment.</summary>
+    /// <summary>The line of the production banner of script, table and document tabs; null on any other environment.</summary>
     public string? ProductionNotice
     {
         get
         {
             var c = SavedConnection;
             if (!c.IsProduction) return null;
+            if (EngineCapabilities.For(c.Kind).IsDocument)
+            {
+                // Where it lives is the endpoint or the region (as in the navigator); there are no writes to confirm yet.
+                var where = !string.IsNullOrWhiteSpace(c.Aws?.Endpoint) ? c.Aws.Endpoint : c.Aws?.Region;
+                var line = string.Join(" · ", new[] { "Production", c.Name, where }.Where(p => !string.IsNullOrWhiteSpace(p)));
+                return c.ReadOnly ? $"{line}. Read-only: writes are refused." : line;
+            }
             var consequence = c.ReadOnly ? "Read-only: writes are refused." : "Writes ask for confirmation.";
             var database = c.Kind == DbKind.Sqlite ? Path.GetFileName(c.Database) : c.Database;
             return $"Production · {c.Name} · {database}. {consequence}";

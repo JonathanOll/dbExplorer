@@ -33,6 +33,10 @@ public partial class ResultGrid : IGridCommands
     private IGridExportHost? ExportHost =>
         this.GetVisualAncestors().OfType<Control>().Select(c => c.DataContext).OfType<IGridExportHost>().FirstOrDefault();
 
+    /// <summary>The tab whose rows are documents (their JSON, and why SQL copy and editing are off); null for any other grid.</summary>
+    private IDocumentGridHost? DocumentHost =>
+        this.GetVisualAncestors().OfType<Control>().Select(c => c.DataContext).OfType<IDocumentGridHost>().FirstOrDefault();
+
     private ExportContext ContextFor(GridSlice? slice)
     {
         var columns = Columns ?? [];
@@ -76,6 +80,13 @@ public partial class ResultGrid : IGridCommands
         // An IN list is about one column: the clicked or current one when whole rows are selected.
         if (kind == ExportKind.InList && column is { } c && slice.Columns.Contains(c)) slice = slice with { Columns = [c] };
         return PutAsync(() => GridCopy.As(ContextFor(slice), kind));
+    }
+
+    private Task CopyItemsJsonAsync(IDocumentGridHost host)
+    {
+        if (MenuSlice() is not { } slice) return Task.CompletedTask;
+        var rows = slice.Rows;
+        return PutAsync(() => new CopyResult(host.ItemsJson(rows), rows.Count == 1 ? "Copied the item as JSON." : $"Copied {rows.Count} items as JSON."));
     }
 
     private async Task PutAsync(Func<CopyResult> make)
@@ -153,11 +164,16 @@ public partial class ResultGrid : IGridCommands
         var advanced = Item("Advanced copy…", () => ShowAdvancedCopyAsync(MenuSlice()), new KeyGesture(Key.C, KeyModifiers.Control | KeyModifiers.Alt));
         var copyAs = new MenuItem { Header = "Copy as" };
         var update = (MenuItem?)null;
+        var insert = (MenuItem?)null;
         foreach (var kind in ResultFormats.CopyAs)
         {
             var name = GridCopy.Name(kind);
-            var item = Item(char.ToUpperInvariant(name[0]) + name[1..], () => CopyAsAsync(kind, MenuSlice(), _contextCell?.Index));
+            // Rows of documents copy as JSON whole: the cells show shortened, one-line text of nested values.
+            var item = Item(char.ToUpperInvariant(name[0]) + name[1..], () => kind == ExportKind.Json && DocumentHost is { } host
+                ? CopyItemsJsonAsync(host)
+                : CopyAsAsync(kind, MenuSlice(), _contextCell?.Index));
             if (kind == ExportKind.SqlUpdate) update = item;
+            if (kind == ExportKind.SqlInsert) insert = item;
             copyAs.Items.Add(item);
         }
         var export = Item("Export…", () => ShowExportAsync(MenuSlice()), new KeyGesture(Key.E, KeyModifiers.Control));
@@ -175,6 +191,22 @@ public partial class ResultGrid : IGridCommands
                 item.IsEnabled = services?.Dialogs is not null;
                 ToolTip.SetShowOnDisabled(item, true);
                 ToolTip.SetTip(item, item.IsEnabled ? null : "Not available for this grid");
+            }
+            if (DocumentHost is { } documents)
+            {
+                foreach (var sql in new[] { insert, update })
+                {
+                    if (sql is null) continue;
+                    sql.IsEnabled = false;
+                    ToolTip.SetShowOnDisabled(sql, true);
+                    ToolTip.SetTip(sql, documents.CopyAsSqlDisabledReason);
+                }
+                return;
+            }
+            if (insert is not null)
+            {
+                insert.IsEnabled = true;
+                ToolTip.SetTip(insert, null);
             }
             if (update is null) return;
             var keyed = ContextFor(null).KeyColumns.Count > 0;
