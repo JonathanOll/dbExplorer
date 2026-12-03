@@ -21,6 +21,7 @@ public static class ScriptSplitter
     /// <summary>
     /// The statements a script run sends: as <see cref="Split"/>, except that a SQL Server batch which declares a variable stays
     /// whole (GO still separates), because the variable does not exist for a command sent after the one that declared it.
+    /// A batch with a BEGIN ... END block stays whole too: a ';' inside the block does not end the statement.
     /// </summary>
     public static IReadOnlyList<ScriptStatement> SplitForRun(string script, DbKind kind)
     {
@@ -31,10 +32,26 @@ public static class ScriptSplitter
         foreach (var batch in SplitCore(script, kind, blankLines: false, semicolons: false))
         {
             var inside = statements.Where(s => s.Start >= batch.Start && s.End <= batch.End).ToList();
-            if (inside.Count > 1 && DeclaresVariable(batch.Text)) result.Add(batch with { IsBatch = true });
+            if (inside.Count > 1 && (DeclaresVariable(batch.Text) || HasBeginBlock(batch.Text))) result.Add(batch with { IsBatch = true });
             else result.AddRange(inside);
         }
         return result;
+    }
+
+    // BEGIN ... END (also BEGIN TRY / CATCH): a ';' inside is not a boundary, cutting there leaves "IF ... BEGIN UPDATE ..." and a
+    // lone "END". BEGIN TRAN[SACTION], BEGIN DISTRIBUTED / DIALOG / CONVERSATION are statements, not blocks.
+    private static bool HasBeginBlock(string text)
+    {
+        var tokens = SqlLexer.Tokenize(text, SqlLexOptions.For(DbKind.SqlServer));
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            if (!IsWord(text, tokens[i], "BEGIN")) continue;
+            var next = i + 1 < tokens.Count ? tokens[i + 1] : (SqlToken?)null;
+            if (next is { } n && (IsWord(text, n, "TRAN") || IsWord(text, n, "TRANSACTION") || IsWord(text, n, "DISTRIBUTED")
+                || IsWord(text, n, "DIALOG") || IsWord(text, n, "CONVERSATION"))) continue;
+            return true;
+        }
+        return false;
     }
 
     // DECLARE @name: a cursor declared by name outlives its command, a variable does not.

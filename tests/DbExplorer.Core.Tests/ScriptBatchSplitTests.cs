@@ -18,6 +18,28 @@ public class ScriptBatchSplitTests
         Assert.Equal(statements[0].Text.Length, statements[0].End);
     }
 
+    [Fact]
+    public void SqlServer_BeginEndBlock_StaysWhole_AndGoStillSeparates()
+    {
+        const string first = "IF NOT EXISTS (SELECT 1 FROM t WHERE a = '20270101')\nBEGIN\n    UPDATE t SET b = 1 WHERE b < '20270101';\nEND";
+        const string second = "IF NOT EXISTS (SELECT 1 FROM t WHERE a = 2)\nBEGIN\n    INSERT INTO t (a) VALUES (2);\nEND";
+
+        var statements = ScriptSplitter.SplitForRun($"{first}\nGO\n\n{second}\nGO\n", DbKind.SqlServer);
+
+        Assert.Equal([first, second], statements.Select(s => s.Text).ToArray());
+        Assert.All(statements, s => Assert.True(s.IsBatch));
+    }
+
+    [Theory]
+    [InlineData("BEGIN TRY SELECT 1; END TRY BEGIN CATCH SELECT 2; END CATCH", 1)]
+    [InlineData("WHILE 1 = 0 BEGIN SELECT 1; SELECT 2; END", 1)]
+    [InlineData("BEGIN TRAN; SELECT 1; COMMIT", 3)]
+    [InlineData("BEGIN TRANSACTION; SELECT 1; COMMIT", 3)]
+    [InlineData("SELECT 'BEGIN'; SELECT 2", 2)]
+    [InlineData("-- BEGIN\nSELECT 1; SELECT 2", 2)]
+    public void SqlServer_OnlyARealBlockKeepsTheBatch(string script, int count) =>
+        Assert.Equal(count, ScriptSplitter.SplitForRun(script, DbKind.SqlServer).Count);
+
     [Theory]
     [InlineData("DECLARE @t TABLE (a int); INSERT INTO @t VALUES (1)", 1)]
     [InlineData("SELECT 'DECLARE @x'; SELECT 2", 2)]
