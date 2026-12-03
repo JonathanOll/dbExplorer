@@ -76,7 +76,9 @@ There is **no condition key that denies a full `Scan`**. The Service Authorizati
 `dynamodb:PartiQLSelect`.
 
 So the supported way to forbid full table scans is to **grant `Query` and not `Scan`**. dbExplorer then still lists,
-describes and queries the tables; choosing "Scan" in a tab shows the AWS permission error instead of reading.
+describes and queries the tables; choosing "Scan" in a tab shows the AWS permission error instead of reading. A table
+opens in Scan mode, so with this policy its first read fails on the missing `dynamodb:Scan` permission until you type a
+partition key value and press Read.
 
 ```json
 {

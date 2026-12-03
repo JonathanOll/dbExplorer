@@ -132,6 +132,16 @@ and export them, or every row of the query, to a file. [Copy and export](export.
 **Compare results**: right-click a table or query result, **Select for compare**, then **Compare with selected** on
 another one, across tabs and connections. [Compare results](compare.md)
 
+## DynamoDB tables
+
+A DynamoDB table opens in a **document tab**, read-only. With an empty partition key box it reads by **Scan**; type a
+partition key value (and optionally a sort key condition: `=`, `<`, `<=`, `>`, `>=`, between, begins with) to read by
+**Query**, on the table or on one of its indexes. Attribute filters are applied after reading: the read is still billed and
+a page can come back short. Pages of 100 items follow the engine's cursor: **Next** reads on, **Previous** reads the page
+before again. A Scan of a table (or index) bigger than the threshold in **Settings > Data** (100 MB by default) asks first,
+with its size and an estimate of the read capacity units it costs. The cell menu copies an item as JSON and the item viewer
+shows its typed values. See [DynamoDB IAM policy](dynamodb-iam.md) for the permissions it needs.
+
 ## Command palette
 
 `Ctrl+Shift+K` (or View > Command palette...) lists every command of the app in one searchable box.

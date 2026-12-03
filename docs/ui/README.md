@@ -173,10 +173,11 @@ current-cell frame: 2 px accent, inside the cell).
   `Delete` is `MenuItem.danger`. Drag a connection onto a folder or a group (the target is highlighted). Drag a folder before or
   after another folder (a 2 px accent insertion line; no nesting); the folder menu also has "Move up" / "Move down".
   A document connection (DynamoDB) has the `IconDocumentDb` engine icon (braces; `EngineIcon` picks it by family through
-  `EngineCapabilities`), one "Tables (n)" node and its tables (`IconTable`, no command yet); a table opens on a "Keys" node (`IconKey`: `pk (S)`, partition first) and an "Indexes" node (`IconIndex`: `gsi1 · global · gk (S), gs (N) · ALL`, ellipsis and tooltip when long), each described on first expansion only (one cached describe per table, an error row with the stage message on failure); its tooltip reads
-  "Amazon DynamoDB · eu-west-3 · profile dev-sso" (or the endpoint). Its menu dims "New SQL script", "Go to table…", "ER diagram"
-  and "Add to group…" with the reason as tooltip ("Not available for DynamoDB.", "No foreign keys in DynamoDB."); the same
+  `EngineCapabilities`), one "Tables (n)" node and its tables (`IconTable`, menu: **Open** in a document tab, `Enter`, and "Copy name"); a table opens on a "Keys" node (`IconKey`: `pk (S)`, partition first) and an "Indexes" node (`IconIndex`: `gsi1 · global · gk (S), gs (N) · ALL`, ellipsis and tooltip when long), each described on first expansion only (one cached describe per table, an error row with the stage message on failure); its tooltip reads
+  "Amazon DynamoDB · eu-west-3 · profile dev-sso" (or the endpoint). Its menu dims "New SQL script", "ER diagram" and "Add to group…"
+  with the reason as tooltip ("Not available for DynamoDB.", "No foreign keys in DynamoDB."); the same
   commands reached another way (shortcut, palette, drag onto a group) refuse with that message in the status bar.
+  "Go to table…" stays enabled: a DynamoDB table opens in a tab, so the table picker lists the tables.
   Everywhere else a relational feature is offered for a DynamoDB connection or tab it is dimmed with one of the spec's sentences,
   all from `ConnectionNodeViewModel` (`NotAvailableTip`, `NoDiagramTipFor`, `NoPlanTipFor`, `NoSqlExportTipFor`, `NoEditTipFor`,
   `NoDataSearchTip`): the palette rows (connection rows use the engine icon), File > New SQL script / Open script file, Upgrade
