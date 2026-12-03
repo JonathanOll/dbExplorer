@@ -96,25 +96,32 @@ public static class DocumentQueryPlanner
     public static DocumentPageRequest WithCursor(DocumentPageRequest request, DocumentCursor? cursor) =>
         request with { Cursor = cursor };
 
-    // An empty sort row is the same as no sort condition.
+    // Whether a Scan should complain about the sort row: an operator left with empty boxes is ignored there. The upper box
+    // counts only for Between: any other operator does not read it.
     private static bool IsSet(DocumentSortSpec? sort) =>
-        sort != null && !(string.IsNullOrWhiteSpace(sort.Text) && string.IsNullOrWhiteSpace(sort.Text2));
+        sort != null
+        && (!string.IsNullOrWhiteSpace(sort.Text) || (sort.Op == SortOp.Between && !string.IsNullOrWhiteSpace(sort.Text2)));
 
+    // A null sort is "no condition" (no operator chosen); a chosen operator needs its value, or the key would be sent empty.
     private static SortCondition? PlanSort(DocumentSortSpec? sort, KeyAttribute? sortKey, List<DocumentQueryError> errors)
     {
-        if (!IsSet(sort)) return null;
+        if (sort == null) return null;
         if (sortKey == null)
         {
             errors.Add(new DocumentQueryError("Sort", "This key has no sort key."));
             return null;
         }
-        if (sort!.Op == SortOp.BeginsWith && sortKey.Type == "N")
+        if (sort.Op == SortOp.BeginsWith && sortKey.Type == "N")
         {
             errors.Add(new DocumentQueryError("Sort", "begins_with works on text and binary keys."));
             return null;
         }
 
-        var value = ParseKey(sortKey, sort.Text, "Sort", errors);
+        DocumentValue? value = null;
+        if (string.IsNullOrWhiteSpace(sort.Text))
+            errors.Add(new DocumentQueryError("Sort", "Enter a value."));
+        else
+            value = ParseKey(sortKey, sort.Text, "Sort", errors);
         DocumentValue? value2 = null;
         if (sort.Op == SortOp.Between)
         {
@@ -187,6 +194,12 @@ public static class DocumentQueryPlanner
                 errors.Add(new DocumentQueryError(field, $"\"{text}\" is not a number ({filter.Name} is a number)."));
                 return null;
             case "BOOL":
+                // The engine orders booleans only by equality: < and > on a BOOL is a ValidationException.
+                if (filter.Op is FilterOp.Lt or FilterOp.Le or FilterOp.Gt or FilterOp.Ge)
+                {
+                    errors.Add(new DocumentQueryError(field, "true / false only compare with = or <>."));
+                    return null;
+                }
                 if (string.Equals(text, "true", StringComparison.OrdinalIgnoreCase))
                     return new AttributeFilter(filter.Name, filter.Op, new DocBool(true));
                 if (string.Equals(text, "false", StringComparison.OrdinalIgnoreCase))

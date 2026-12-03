@@ -15,7 +15,8 @@ public sealed class DocumentSession : OpenSession
     // One entry per table, the shared request itself: a second caller waits on it instead of describing again. The request
     // is bound to the session's life, not to the first caller, so one caller giving up never cancels the others.
     private readonly object _describeLock = new();
-    private readonly Dictionary<string, Task<TableDescription>> _described = new(StringComparer.OrdinalIgnoreCase);
+    // Ordinal: DynamoDB table names are case-sensitive, and the cached description's name is the target of every read.
+    private readonly Dictionary<string, Task<TableDescription>> _described = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _lifetime = new();
 
     public DocumentSession(ConnectionConfig config, IDocumentDriver driver, IDocumentClient client, IReadOnlyList<string> tables)
@@ -86,8 +87,16 @@ public sealed class DocumentSession : OpenSession
     public override void Dispose()
     {
         if (!TryBeginDispose()) return;
-        _lifetime.Cancel();
-        _client.Dispose();
+        // A cancellation callback that throws must not leave the client (and its HTTP handler) open.
+        try
+        {
+            _lifetime.Cancel();
+        }
+        finally
+        {
+            _client.Dispose();
+            _lifetime.Dispose();
+        }
     }
 
     private static IReadOnlyList<string> Sorted(IReadOnlyList<string> tables) =>

@@ -252,6 +252,44 @@ public class DocumentQueryPlannerTests
         AssertSingleError(plan, "Sort2", "Between needs two values.");
     }
 
+    // A blank lower bound would be sent as an empty key value, which the server refuses with a ValidationException.
+    [Fact]
+    public void Plan_Rejects_BetweenWithoutItsFirstValue()
+    {
+        var table = Table with { Keys = [TableKeys[0], new KeyAttribute("sk", "S", KeyRole.Sort)] };
+
+        var plan = DocumentQueryPlanner.Plan(
+            table, Spec(partition: "u1", sort: new DocumentSortSpec(SortOp.Between, "", "b")));
+
+        AssertSingleError(plan, "Sort", "Enter a value.");
+    }
+
+    // A chosen operator is a request for a condition: a blank value is an error, not a silent "no condition".
+    [Theory]
+    [InlineData(SortOp.Eq)]
+    [InlineData(SortOp.Lt)]
+    [InlineData(SortOp.BeginsWith)]
+    public void Plan_Rejects_ASortOperatorWithoutValue(SortOp op)
+    {
+        var table = Table with { Keys = [TableKeys[0], new KeyAttribute("sk", "S", KeyRole.Sort)] };
+
+        var plan = DocumentQueryPlanner.Plan(table, Spec(partition: "u1", sort: new DocumentSortSpec(op, " ", null)));
+
+        AssertSingleError(plan, "Sort", "Enter a value.");
+    }
+
+    [Theory]
+    [InlineData(FilterOp.Lt)]
+    [InlineData(FilterOp.Le)]
+    [InlineData(FilterOp.Gt)]
+    [InlineData(FilterOp.Ge)]
+    public void Plan_Rejects_AnOrderingComparisonOnABool(FilterOp op)
+    {
+        var plan = DocumentQueryPlanner.Plan(Table, Spec(filters: Filter("done", op, "true", "BOOL")));
+
+        AssertSingleError(plan, "Filter0", "true / false only compare with = or <>.");
+    }
+
     [Fact]
     public void Plan_Rejects_BeginsWithOnANumberSortKey()
     {

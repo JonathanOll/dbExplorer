@@ -53,11 +53,42 @@ public sealed class DocumentSessionDescribeTests : IDisposable
         var session = NewSession(client);
 
         var first = await session.DescribeAsync("orders", CancellationToken.None);
-        var again = await session.DescribeAsync("ORDERS", CancellationToken.None);
+        var again = await session.DescribeAsync("orders", CancellationToken.None);
         await session.DescribeAsync("customers", CancellationToken.None);
 
         Assert.Same(first, again);
         Assert.Equal(["orders", "customers"], client.Described);
+    }
+
+    // DynamoDB table names are case-sensitive: "Orders" and "orders" are two tables, and the cached name is the request target.
+    [Fact]
+    public async Task Describe_NamesThatDifferOnlyByCase_AreTwoTables()
+    {
+        var client = new FakeDocumentClient();
+        var session = NewSession(client);
+
+        var lower = await session.DescribeAsync("orders", CancellationToken.None);
+        var upper = await session.DescribeAsync("Orders", CancellationToken.None);
+
+        Assert.Equal(["orders", "Orders"], client.Described);
+        Assert.Equal("orders", lower.Name);
+        Assert.Equal("Orders", upper.Name);
+    }
+
+    [Fact]
+    public void Dispose_DisposesTheClient_EvenWhenACancellationCallbackThrows()
+    {
+        var client = new FakeDocumentClient();
+        var session = NewSession(client);
+        // A describe in flight registers on the session's lifetime token; a throwing callback must not skip the client.
+        var lifetime = (CancellationTokenSource)typeof(DocumentSession)
+            .GetField("_lifetime", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .GetValue(session)!;
+        lifetime.Token.Register(() => throw new InvalidOperationException("callback"));
+
+        Assert.ThrowsAny<Exception>(session.Dispose);
+
+        Assert.True(client.Disposed);
     }
 
     [Fact]
