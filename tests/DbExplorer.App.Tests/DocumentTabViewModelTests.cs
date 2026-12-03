@@ -525,6 +525,23 @@ public sealed class DocumentTabViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Load_SessionClosedDuringDescribe_ShowsTheReconnectMessage()
+    {
+        Describe(sortKey: null);
+        _client.DescribeGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tab = Tab();
+
+        var load = tab.ApplyAsync();
+        while (DescribeCount == 0) await Task.Delay(10);
+        _fx.Sessions.Close(_conn.Id);   // cancels the session's shared describe request
+        await load.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal("The connection was closed. Press F5 to reconnect and read again.", tab.ErrorMessage);
+        Assert.Empty(Requests);
+        Assert.False(tab.IsLoading);
+    }
+
+    [Fact]
     public async Task Load_ConnectionCannotOpen_ShowsTheStageMessage()
     {
         _driver.NewClient = () => new FakeDocumentClient { ListFailure = new ConnectionStageException(ConnectionStage.AwsCredentials, "the SSO session expired.") };

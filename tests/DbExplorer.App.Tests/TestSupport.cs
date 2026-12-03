@@ -99,7 +99,8 @@ internal sealed class FakeDocumentClient : IDocumentClient
     public async Task<TableDescription> DescribeTableAsync(string table, CancellationToken ct)
     {
         lock (Described) Described.Add(table);
-        await DescribeGate.Task.ConfigureAwait(false);
+        // Like the SDK: the session's lifetime token ends a held describe when the session closes.
+        await DescribeGate.Task.WaitAsync(ct).ConfigureAwait(false);
         if (DescribeFailure is { } failure) throw failure;
         return Descriptions.TryGetValue(table, out var description)
             ? description

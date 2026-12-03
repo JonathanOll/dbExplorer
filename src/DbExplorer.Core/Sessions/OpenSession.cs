@@ -27,7 +27,7 @@ public abstract class OpenSession : IDisposable
     /// True once the session was closed, possibly before its teardown ran (<see cref="SessionManager.CloseInBackground"/>
     /// disposes on the thread pool): from then on nothing may open or run on it, as after <see cref="Dispose"/>.
     /// </summary>
-    internal bool IsClosed => _closed || IsDisposed;
+    public bool IsClosed => _closed || IsDisposed;
 
     /// <summary>Refuses further use at once; <see cref="Dispose"/> still does the teardown.</summary>
     internal void MarkClosed() => _closed = true;

@@ -87,12 +87,12 @@ public sealed partial class DocumentTabViewModel
         // Captured now: what is typed while the session opens belongs to the next Apply.
         var spec = move == Move.First ? CurrentSpec() : null;
         Action? undo = null;
+        DocumentSession? session = null;
         IsLoading = true;
         try
         {
             DocumentPageRequest request;
             DocumentReadPlan? plan = null;
-            DocumentSession session;
             using (Busy($"Reading {Table}…", cts))
             {
                 session = await _hooks.ResolveSessionAsync(Config, ct);
@@ -169,7 +169,8 @@ public sealed partial class DocumentTabViewModel
         {
             undo?.Invoke();   // cancelled by the user or the tab closing: not a failure
         }
-        catch (ObjectDisposedException)
+        // Closing the session cancels its shared describe: that surfaces as a cancellation the tab did not ask for.
+        catch (Exception e) when (e is ObjectDisposedException || (e is OperationCanceledException && session is { IsClosed: true }))
         {
             undo?.Invoke();
             Fail(ConnectionClosedText);
