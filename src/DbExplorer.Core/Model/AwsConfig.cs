@@ -17,7 +17,7 @@ public enum AwsAuthKind
 /// The DynamoDB settings of a connection. A connection of any other kind has none.
 /// </summary>
 /// <param name="Region">Empty: the profile's region (Profile), or the signing default (Local, or a custom endpoint).</param>
-/// <param name="Profile">Profile name; null: the default profile.</param>
+/// <param name="Profile">Profile name, required by a Profile source (even "default" is named); null for the other sources.</param>
 /// <param name="Endpoint">Custom endpoint (DynamoDB Local, LocalStack); null: the AWS service endpoint of the region.</param>
 /// <param name="RoleArn">Kept on load and save, unused until role assumption is supported.</param>
 public sealed record AwsConfig(

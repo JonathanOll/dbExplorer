@@ -372,6 +372,7 @@ internal static partial class Scenes
         ("connection-dialog-entra", ConnectionEntraScene),
         ("connection-dialog-ssh", ConnectionSshScene),
         ("connection-dialog-tls", ConnectionTlsScene),
+        ("connection-dialog-dynamodb", ConnectionDynamoDbScene),
         ("host-key-dialog", HostKeyScene),
         ("sql-preview", SqlPreview),
         ("virtual-key", VirtualKey),

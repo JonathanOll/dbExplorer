@@ -32,9 +32,9 @@
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="TextElement.Foreground" Value="{DynamicResource DbxAccent}" />
     </Style>
-    <!-- Four engine cards on one row: narrower side padding so "MySQL / MariaDB" fits on one line like the others -->
+    <!-- Five engine cards on one row: narrow side padding; a long name ("Amazon DynamoDB") wraps to a second line -->
     <Style Selector="ListBox#EngineList ListBoxItem.choice">
-      <Setter Property="Padding" Value="6,10" />
+      <Setter Property="Padding" Value="4,10" />
     </Style>
     <Style Selector="TextBlock.optdesc">
       <Setter Property="FontSize" Value="{DynamicResource DbxSmallFontSize}" />
@@ -84,11 +84,11 @@
           </ListBox.ItemsPanel>
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="model:DbKind">
-              <!-- Icon above the name: four cards side by side leave no room for both on one line -->
+              <!-- Icon above the name: five cards side by side leave no room for both on one line -->
               <StackPanel HorizontalAlignment="Center" Spacing="6">
                 <views:EngineIcon Kind="{Binding .}" Width="18" Height="18" HorizontalAlignment="Center" />
                 <TextBlock Text="{Binding ., Converter={x:Static views:Icons.EngineName}}" FontWeight="SemiBold" HorizontalAlignment="Center"
-                         Classes="small" TextWrapping="NoWrap" TextAlignment="Center" />
+                         Classes="small" TextWrapping="Wrap" TextAlignment="Center" />
               </StackPanel>
             </DataTemplate>
           </ListBox.ItemTemplate>
@@ -152,7 +152,7 @@
             </StackPanel>
           </Grid>
 
-          <Grid ColumnDefinitions="92,*">
+          <Grid ColumnDefinitions="92,*" IsVisible="{Binding ShowDatabase}">
             <Label Classes="cap" Content="{Binding DatabaseLabel}" Target="{Binding #DatabaseBox}" />
             <StackPanel Grid.Column="1" Spacing="4">
               <Grid ColumnDefinitions="*,Auto">
@@ -165,6 +165,47 @@
                          IsVisible="{Binding DatabaseError, Converter={x:Static ObjectConverters.IsNotNull}}" />
             </StackPanel>
           </Grid>
+
+
+          <!-- AWS (Amazon DynamoDB): region, then where the credentials come from -->
+          <StackPanel x:Name="AwsSection" Spacing="12" IsVisible="{Binding IsDocument}">
+            <Grid ColumnDefinitions="92,*">
+              <Label Classes="cap" Content="_Region" Target="{Binding #AwsRegionBox}" />
+              <StackPanel Grid.Column="1" Spacing="4">
+                <ComboBox x:Name="AwsRegionBox" IsEditable="True" HorizontalAlignment="Stretch" ItemsSource="{Binding AwsRegionChoices}"
+                          Text="{Binding AwsRegion}" PlaceholderText="e.g. eu-west-3" AutomationProperties.Name="AWS region"
+                          Classes.error="{Binding AwsRegionError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBlock Classes="fielderror" Text="{Binding AwsRegionError}"
+                           IsVisible="{Binding AwsRegionError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="92,*">
+              <Label Classes="cap" Content="_Credentials" Target="{Binding #AwsAuthBox}" />
+              <StackPanel Grid.Column="1" Spacing="4">
+                <ComboBox x:Name="AwsAuthBox" HorizontalAlignment="Stretch" ItemsSource="{Binding AwsAuthOptions}"
+                          SelectedItem="{Binding SelectedAwsAuthOption}" AutomationProperties.Name="AWS credentials">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AwsAuthOption">
+                      <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Classes="optdesc" Text="{Binding AwsAuthHint}" />
+              </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="92,*" IsVisible="{Binding ShowAwsProfile}">
+              <Label Classes="cap" Content="_Profile" Target="{Binding #AwsProfileBox}" />
+              <StackPanel Grid.Column="1" Spacing="4">
+                <ComboBox x:Name="AwsProfileBox" HorizontalAlignment="Stretch" ItemsSource="{Binding AwsProfileNames}"
+                          SelectedItem="{Binding AwsProfile}" PlaceholderText="Choose a profile" AutomationProperties.Name="AWS profile"
+                          Classes.error="{Binding AwsProfileError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBlock Classes="fielderror" Text="{Binding AwsProfileError}"
+                           IsVisible="{Binding AwsProfileError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
 
           <Grid ColumnDefinitions="92,*" IsVisible="{Binding IsNetwork}">
             <Label Classes="cap" Content="_Sign in" Target="{Binding #AuthBox}" />
@@ -202,10 +243,41 @@
                                 AutomationProperties.Name="Show password" ToolTip.Tip="Show or hide the password" />
                 </TextBox.InnerRightContent>
               </TextBox>
+              <TextBlock Classes="fielderror" Text="{Binding AwsSecretError}" Margin="0,-4,0,0"
+                         IsVisible="{Binding AwsSecretError, Converter={x:Static ObjectConverters.IsNotNull}}" />
               <CheckBox Content="Remove the saved password" IsChecked="{Binding ClearSavedPassword}"
                         IsVisible="{Binding HasSavedPassword}" />
             </StackPanel>
           </Grid>
+
+          <!-- AWS endpoint: folded away unless an emulator or a VPC endpoint needs it -->
+          <StackPanel Spacing="12" IsVisible="{Binding IsDocument}">
+            <ToggleButton x:Name="AwsAdvancedToggle" Classes="fold" IsChecked="{Binding ShowAwsAdvanced}" HorizontalAlignment="Left"
+                          Margin="88,0,0,0" AutomationProperties.Name="Advanced" ToolTip.Tip="Show or hide the custom endpoint">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Panel VerticalAlignment="Center">
+                  <PathIcon Data="{StaticResource IconChevronRight}" Width="10" Height="10" IsVisible="{Binding !ShowAwsAdvanced}" />
+                  <PathIcon Data="{StaticResource IconChevronDown}" Width="10" Height="10" IsVisible="{Binding ShowAwsAdvanced}" />
+                </Panel>
+                <TextBlock Text="Advanced" />
+              </StackPanel>
+            </ToggleButton>
+            <Grid ColumnDefinitions="92,*" IsVisible="{Binding ShowAwsAdvanced}">
+              <Label Classes="cap" Content="_Endpoint" Target="{Binding #AwsEndpointBox}" />
+              <StackPanel Grid.Column="1" Spacing="4">
+                <TextBox x:Name="AwsEndpointBox" Text="{Binding AwsEndpointText}" Watermark="http://127.0.0.1:8000"
+                         AutomationProperties.Name="Custom endpoint"
+                         Classes.error="{Binding AwsEndpointError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBlock Classes="fielderror" Text="{Binding AwsEndpointError}"
+                           IsVisible="{Binding AwsEndpointError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBlock Classes="optdesc" Text="{Binding AwsEndpointNote}"
+                           IsVisible="{Binding AwsEndpointNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBlock Classes="fieldwarn" Text="{Binding AwsEndpointWarning}"
+                           IsVisible="{Binding AwsEndpointWarning, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBlock Classes="optdesc" Text="Empty: the AWS endpoint of the region." />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
         </StackPanel>
 
         <!-- TLS (PostgreSQL, MySQL / MariaDB): the mode, then only the files that mode can use -->

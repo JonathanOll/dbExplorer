@@ -3,6 +3,7 @@ using Avalonia.VisualTree;
 using DbExplorer.App;
 using DbExplorer.App.ViewModels;
 using DbExplorer.App.Views;
+using DbExplorer.Core.Documents;
 using DbExplorer.Core.Model;
 using DbExplorer.Core.Sessions;
 using DbExplorer.Core.Tunnels;
@@ -66,6 +67,26 @@ internal static partial class Scenes
         await vm.TestConnectionAsync();
         await Settle();
         dialog.GetVisualDescendants().OfType<ScrollViewer>().First().ScrollToEnd();
+        await Settle();
+        return dialog;
+    }
+
+    // Amazon DynamoDB: an AWS profile (fake list: no real profile name reaches the shots) and the Advanced fold open with
+    // "localhost" typed, so the note about 127.0.0.1 shows.
+    private static async Task<Window?> ConnectionDynamoDbScene(Demo d)
+    {
+        await Open(d);
+        IReadOnlyList<AwsProfileInfo> profiles = [new("default", "us-east-1"), new("dev-sso", "eu-west-3")];
+        var vm = new ConnectionDialogViewModel(new PlainProtector(), ["Production", "Staging"], [], awsProfiles: () => profiles)
+        {
+            Name = "Orders (DynamoDB)", Kind = DbKind.DynamoDb,
+        };
+        vm.AwsProfile = "dev-sso";
+        vm.AwsRegion = "eu-west-3";
+        vm.ShowAwsAdvanced = true;
+        vm.AwsEndpointText = "http://localhost:8000";
+        var dialog = new ConnectionDialog { DataContext = vm };
+        dialog.Show(d.Window);
         await Settle();
         return dialog;
     }

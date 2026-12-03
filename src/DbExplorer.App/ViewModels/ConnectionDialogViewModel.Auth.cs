@@ -63,12 +63,13 @@ public partial class ConnectionDialogViewModel
 
     public string AuthHint => SelectedAuthOption?.Hint ?? "";
     public bool HasAuthHint => AuthHint.Length > 0;
-    public bool ShowUser => IsNetwork && AuthModes.UsesUser(Kind, Auth);
-    public bool ShowPassword => IsNetwork && AuthModes.UsesPassword(Auth);
-    public string UserLabel => Auth == AuthMode.EntraServicePrincipal ? "Client _ID" : "_User";
-    public string PasswordLabel => Auth == AuthMode.EntraServicePrincipal ? "_Secret" : "_Password";
+    // A document connection reuses the user and password rows for an access key id and its secret.
+    public bool ShowUser => IsDocument ? AwsAuth == AwsAuthKind.AccessKeys : IsNetwork && AuthModes.UsesUser(Kind, Auth);
+    public bool ShowPassword => IsDocument ? AwsAuth == AwsAuthKind.AccessKeys : IsNetwork && AuthModes.UsesPassword(Auth);
+    public string UserLabel => IsDocument ? "Access key _ID" : Auth == AuthMode.EntraServicePrincipal ? "Client _ID" : "_User";
+    public string PasswordLabel => IsDocument ? "_Secret access key" : Auth == AuthMode.EntraServicePrincipal ? "_Secret" : "_Password";
 
-    public string UserPlaceholder => Auth switch
+    public string UserPlaceholder => IsDocument ? "" : Auth switch
     {
         AuthMode.EntraInteractive or AuthMode.EntraIntegrated => "Optional: name@example.com",
         AuthMode.EntraDefault => "Optional: client ID of a managed identity",
@@ -88,7 +89,8 @@ public partial class ConnectionDialogViewModel
 
     private void FollowKindWithAuth()
     {
-        if (!AuthModes.For(Kind).Contains(Auth)) Auth = AuthMode.Password;
+        // A document kind has no sign-in modes: the relational choice is kept for a switch back, and the save uses Password.
+        if (!IsDocument && !AuthModes.For(Kind).Contains(Auth)) Auth = AuthMode.Password;
         OnPropertyChanged(nameof(AuthOptions));
         OnPropertyChanged(nameof(SelectedAuthOption));
         OnPropertyChanged(nameof(AuthHint));
@@ -103,12 +105,13 @@ public partial class ConnectionDialogViewModel
         && (a == AuthMode.EntraServicePrincipal) == (b == AuthMode.EntraServicePrincipal);
 
     private string? UserProblem() =>
+        IsDocument ? (ShowAwsKeys && string.IsNullOrWhiteSpace(User) ? "Access key ID is required." : null) :
         IsNetwork && Auth is AuthMode.EntraPassword or AuthMode.EntraServicePrincipal && string.IsNullOrWhiteSpace(User)
             ? (Auth == AuthMode.EntraServicePrincipal ? "Client ID is required." : "User is required.")
             : null;
 
     private string? AuthProblem() =>
-        Kind == DbKind.Postgres && Auth == AuthMode.Integrated && UseSsh
+        !IsDocument && Kind == DbKind.Postgres && Auth == AuthMode.Integrated && UseSsh
             ? "PostgreSQL Windows authentication does not work through an SSH tunnel."
             : null;
 }

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DbExplorer.Core.Config;
+using DbExplorer.Core.Documents;
 using DbExplorer.Core.Model;
 using DbExplorer.Core.Sessions;
 
@@ -22,14 +23,21 @@ public partial class ConnectionDialogViewModel : ObservableObject
     private readonly Func<ConnectionConfig, string?, CancellationToken, Task> _test;
 
     /// <param name="test">Opens a throw-away connection (the session manager's, which knows SSH tunnels); direct by default.</param>
+    /// <param name="awsProfiles">Lists the AWS profiles, read once the first time the kind is a document kind; the AWS files by default.</param>
     public ConnectionDialogViewModel(
         ISecretProtector protector, IReadOnlyList<string> folders, IReadOnlyCollection<string> takenNames,
-        ConnectionConfig? existing = null, Func<ConnectionConfig, string?, CancellationToken, Task>? test = null)
+        ConnectionConfig? existing = null, Func<ConnectionConfig, string?, CancellationToken, Task>? test = null,
+        Func<IReadOnlyList<AwsProfileInfo>>? awsProfiles = null)
     {
         _test = test ?? SessionManager.TestConnectionAsync;
         _protector = protector;
         _takenNames = takenNames;
         _existing = existing;
+        _awsProfiles = awsProfiles ?? (() => AwsProfileFiles.Read());
+        // No edit across families: saved table tabs would come back on a document connection, and AWS settings would be lost.
+        Kinds = existing is null
+            ? AllKinds
+            : [.. AllKinds.Where(k => EngineCapabilities.For(k).Family == EngineCapabilities.For(existing.Kind).Family)];
         // "None", like the environment; a folder that is itself named "None" keeps the old wording so it stays choosable.
         NoFolderLabel = folders.Contains("None", StringComparer.OrdinalIgnoreCase) ? "(no folder)" : "None";
         FolderChoices = [NoFolderLabel, .. folders];
@@ -50,9 +58,16 @@ public partial class ConnectionDialogViewModel : ObservableObject
         Encrypt = existing.Encrypt;   // choosing the mode above may have ticked it: the saved value wins
         LoadSsh(existing.Ssh);
         LoadTls(existing.Tls);
+        LoadAws(existing.Aws);
     }
 
-    public IReadOnlyList<DbKind> Kinds { get; } = [DbKind.Postgres, DbKind.SqlServer, DbKind.MySql, DbKind.Sqlite];
+    private static readonly DbKind[] AllKinds = [DbKind.Postgres, DbKind.SqlServer, DbKind.MySql, DbKind.Sqlite, DbKind.DynamoDb];
+
+    /// <summary>The engine cards: all kinds for a new connection, only those of the same family for an edit.</summary>
+    public IReadOnlyList<DbKind> Kinds { get; }
+
+    /// <summary>What the chosen engine offers; the form branches on it, never on a kind.</summary>
+    public EngineCapabilities Capabilities => EngineCapabilities.For(Kind);
 
     /// <summary>The empty choice of the folder drop-down (the connection sits at the root of the tree).</summary>
     public string NoFolderLabel { get; }
@@ -78,14 +93,19 @@ public partial class ConnectionDialogViewModel : ObservableObject
     public string OkText => IsEdit ? "Save" : "Add connection";
 
     /// <summary>The connection has a saved password that stays unless a new one is typed (or its removal is ticked).</summary>
-    public bool HasSavedPassword => !string.IsNullOrEmpty(_existing?.ProtectedPassword) && SameSecretKind(_existing!.Auth, Auth);
+    public bool HasSavedPassword =>
+        !string.IsNullOrEmpty(_existing?.ProtectedPassword)
+        && (IsDocument ? AwsAuth == AwsAuthKind.AccessKeys : SameSecretKind(_existing!.Auth, Auth));
 
-    public string PasswordHint => HasSavedPassword && !ClearSavedPassword ? "Saved. Type to replace it" : "Optional";
+    public string PasswordHint =>
+        HasSavedPassword && !ClearSavedPassword ? "Saved. Type to replace it"
+        : IsDocument ? ""   // a secret access key is required
+        : "Optional";
 
     [ObservableProperty] private string _name = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsSqlite), nameof(IsNetwork), nameof(IsSqlServer), nameof(DatabaseLabel), nameof(DatabasePlaceholder), nameof(ShowSsh), nameof(IsPostgres), nameof(ShowTls), nameof(PortWatermark))]
+    [NotifyPropertyChangedFor(nameof(IsSqlite), nameof(IsNetwork), nameof(IsSqlServer), nameof(DatabaseLabel), nameof(DatabasePlaceholder), nameof(ShowSsh), nameof(IsPostgres), nameof(ShowTls), nameof(PortWatermark), nameof(Capabilities), nameof(IsDocument), nameof(ShowDatabase))]
     private DbKind _kind = DbKind.Postgres;
 
     [ObservableProperty] private string _host = "";
@@ -109,6 +129,10 @@ public partial class ConnectionDialogViewModel : ObservableObject
     [ObservableProperty] private bool _trustServerCertificate;
     [ObservableProperty] private bool _readOnly;
 
+    // On a new connection Read-only follows the engine's default until the user ticks or unticks it.
+    private bool _readOnlyTouched;
+    private bool _followingReadOnly;
+
     /// <summary>The first problem found by <see cref="TryConfirm"/>, or a failure that belongs to no field (the file picker).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasGeneralError))]
@@ -127,7 +151,8 @@ public partial class ConnectionDialogViewModel : ObservableObject
     private bool HasConnectionFieldError =>
         HostError is not null || PortError is not null || DatabaseError is not null || UserError is not null || AuthError is not null
         || SshHostError is not null || SshPortError is not null || SshUserError is not null || SshKeyError is not null
-        || TlsCertificateError is not null;
+        || TlsCertificateError is not null
+        || AwsRegionError is not null || AwsProfileError is not null || AwsEndpointError is not null || AwsSecretError is not null;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(TestTip))] private bool _isTesting;
     [ObservableProperty] private bool _testSucceeded;
@@ -141,7 +166,10 @@ public partial class ConnectionDialogViewModel : ObservableObject
     public ConnectionConfig? Result { get; private set; }
 
     public bool IsSqlite => Kind == DbKind.Sqlite;
-    public bool IsNetwork => Kind != DbKind.Sqlite;
+    public bool IsNetwork => Capabilities.HasNetworkEndpoint;
+
+    /// <summary>The database (or file) row; a document connection stores its region there instead.</summary>
+    public bool ShowDatabase => !IsDocument;
     public bool IsSqlServer => Kind == DbKind.SqlServer;
     public string DatabaseLabel => IsSqlite ? "Data_base file" : "_Database";
     public string DatabasePlaceholder => IsSqlite ? @"C:\data\my.db" : "";
@@ -166,7 +194,29 @@ public partial class ConnectionDialogViewModel : ObservableObject
             PortText = EngineCapabilities.For(newValue).DefaultPort?.ToString() ?? "";
     }
 
-    partial void OnKindChanged(DbKind value) { FollowKindWithAuth(); FollowKindWithTls(); ResetTest(); RefreshErrors(); }
+    partial void OnKindChanged(DbKind value)
+    {
+        FollowKindWithAuth();
+        FollowKindWithTls();
+        FollowKindWithAws();
+        FollowKindWithReadOnly();
+        ResetTest();
+        RefreshErrors();
+    }
+
+    private void FollowKindWithReadOnly()
+    {
+        if (IsEdit || _readOnlyTouched) return;   // an edit keeps what was saved
+        _followingReadOnly = true;
+        try { ReadOnly = Capabilities.ReadOnlyByDefault; }
+        finally { _followingReadOnly = false; }
+    }
+
+    partial void OnReadOnlyChanged(bool value)
+    {
+        if (!_followingReadOnly) _readOnlyTouched = true;
+    }
+
     partial void OnNameChanged(string value) => RefreshErrors();
     partial void OnHostChanged(string value) { ResetTest(); RefreshErrors(); }
     partial void OnPortTextChanged(string value) { ResetTest(); RefreshErrors(); }
@@ -202,7 +252,7 @@ public partial class ConnectionDialogViewModel : ObservableObject
     private string? HostProblem() => IsNetwork && string.IsNullOrWhiteSpace(Host) ? "Host is required." : null;
 
     private string? DatabaseProblem() =>
-        string.IsNullOrWhiteSpace(Database) ? (IsSqlite ? "Database file is required." : "Database is required.") : null;
+        ShowDatabase && string.IsNullOrWhiteSpace(Database) ? (IsSqlite ? "Database file is required." : "Database is required.") : null;
 
     private string? PortProblem() =>
         IsNetwork && !string.IsNullOrWhiteSpace(PortText) && !(int.TryParse(PortText, out var port) && port is > 0 and <= 65535)
@@ -223,6 +273,10 @@ public partial class ConnectionDialogViewModel : ObservableObject
         SshUserError = _showConnectionErrors ? SshUserProblem() : null;
         SshKeyError = _showConnectionErrors ? SshKeyProblem() : null;
         TlsCertificateError = _showConnectionErrors ? TlsCertificateProblem() : null;
+        AwsRegionError = _showConnectionErrors ? AwsRegionProblem() : null;
+        AwsProfileError = _showConnectionErrors ? AwsProfileProblem() : null;
+        AwsSecretError = _showConnectionErrors ? AwsSecretProblem() : null;
+        AwsEndpointError = _showConnectionErrors ? AwsEndpointProblem() : null;
         if (Error is not null && NameError is null && !HasConnectionFieldError) Error = null;
     }
 
@@ -230,6 +284,7 @@ public partial class ConnectionDialogViewModel : ObservableObject
     public string? Validate() => NameProblem(includeEmpty: true) ?? ConnectionProblem();
 
     private string? ConnectionProblem() =>
+        IsDocument ? DocumentProblem() :
         HostProblem() ?? PortProblem() ?? DatabaseProblem() ?? AuthProblem() ?? UserProblem() ?? TlsCertificateProblem()
         ?? SshHostProblem() ?? SshPortProblem() ?? SshUserProblem() ?? SshKeyProblem();
 
@@ -256,12 +311,13 @@ public partial class ConnectionDialogViewModel : ObservableObject
             return;
         }
 
-        var plain = !AuthModes.UsesPassword(Auth) ? null
+        var plain = IsDocument ? (ShowAwsKeys ? (Password.Length > 0 ? Password : ClearSavedPassword ? null : ExistingPlainPassword()) : null)
+            : !AuthModes.UsesPassword(Auth) ? null
             : Password.Length > 0 ? Password : ClearSavedPassword ? null : ExistingPlainPassword();
         _testCts?.Dispose();
         _testCts = new CancellationTokenSource();
         IsTesting = true;
-        TestMessage = Auth == AuthMode.EntraInteractive
+        TestMessage = !IsDocument && Auth == AuthMode.EntraInteractive
             ? "Testing connection… Complete the sign-in in the window that opens."
             : "Testing connection…";
         TestSucceeded = false;
@@ -306,6 +362,7 @@ public partial class ConnectionDialogViewModel : ObservableObject
 
     private string? ProtectedPasswordForSave()
     {
+        if (IsDocument && !ShowAwsKeys) return null;   // a profile or an emulator keeps no secret, even one typed before
         if (IsSqlite || !AuthModes.UsesPassword(Auth)) return null;
         if (Password.Length > 0) return _protector.Protect(Password);
         return ClearSavedPassword || !HasSavedPassword ? null : _existing?.ProtectedPassword;
@@ -313,6 +370,7 @@ public partial class ConnectionDialogViewModel : ObservableObject
 
     private ConnectionConfig BuildConfig(string? protectedPassword)
     {
+        if (IsDocument) return BuildDocumentConfig(protectedPassword);
         var network = IsNetwork;
         return new ConnectionConfig(
             _existing?.Id ?? Guid.NewGuid(),

@@ -49,7 +49,7 @@ public class DialogViewTests : IDisposable
         var window = Show(new ConnectionDialog { DataContext = vm });
         var tiles = window.FindControl<ListBox>("EngineList")!;
 
-        Assert.Equal(4, tiles.ItemCount);
+        Assert.Equal(5, tiles.ItemCount);
         Assert.Equal(DbKind.Postgres, tiles.SelectedItem);
         Assert.True(window.FindControl<TextBox>("HostBox")!.IsEffectivelyVisible);
 
@@ -60,6 +60,31 @@ public class DialogViewTests : IDisposable
         Assert.False(window.FindControl<TextBox>("HostBox")!.IsEffectivelyVisible);
         Assert.False(window.FindControl<TextBox>("PasswordBox")!.IsEffectivelyVisible);
         Assert.NotNull(ButtonNamed(window, "Browse…"));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void ConnectionDialog_DynamoDb_ShowsRegionAndCredentials_NotHost()
+    {
+        var vm = new ConnectionDialogViewModel(_fx.Protector, [], [], awsProfiles: () => [new("dev-sso", "eu-west-3")])
+        {
+            Kind = DbKind.DynamoDb,
+        };
+        var window = Show(new ConnectionDialog { DataContext = vm });
+
+        Assert.True(window.FindControl<ComboBox>("AwsRegionBox")!.IsEffectivelyVisible);
+        Assert.True(window.FindControl<ComboBox>("AwsAuthBox")!.IsEffectivelyVisible);
+        Assert.True(window.FindControl<ComboBox>("AwsProfileBox")!.IsEffectivelyVisible);
+        Assert.False(window.FindControl<TextBox>("HostBox")!.IsEffectivelyVisible);
+        Assert.False(window.FindControl<TextBox>("DatabaseBox")!.IsEffectivelyVisible);
+        Assert.False(window.FindControl<CheckBox>("SshCheck")!.IsEffectivelyVisible);
+        Assert.False(window.FindControl<ComboBox>("AuthBox")!.IsEffectivelyVisible);
+
+        vm.AwsAuth = Core.Model.AwsAuthKind.AccessKeys;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(window.FindControl<TextBox>("UserBox")!.IsEffectivelyVisible);
+        Assert.True(window.FindControl<TextBox>("PasswordBox")!.IsEffectivelyVisible);
+        Assert.False(window.FindControl<ComboBox>("AwsProfileBox")!.IsEffectivelyVisible);
         window.Close();
     }
 
