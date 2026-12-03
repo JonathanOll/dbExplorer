@@ -132,6 +132,49 @@ public sealed class DynamoDbTreeTests : IDisposable
         Assert.NotEqual(StatusSeverity.Error, _fx.Status.Severity);
     }
 
+    // A disposed SDK client can fail its request as a network error: the real client then reports "Cannot reach DynamoDB".
+    private static ConnectionStageException NetworkFailure() =>
+        new(ConnectionStage.AwsEndpoint, "Cannot reach DynamoDB at eu-west-3: A task was canceled.");
+
+    [Fact]
+    public async Task Refresh_DocumentConnection_ClosedDuringTheListing_NetworkFailure_ShowsNoError()
+    {
+        await _tree.ConnectAsync(Node);
+        var client = _driver.Clients.Single();
+        client.ListGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var refresh = _tree.RefreshCommand.ExecuteAsync(Node);
+        await client.ListEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        _tree.Disconnect(_doc.Id);
+        client.ListFailure = NetworkFailure();
+        client.ListGate.SetResult();
+        await refresh.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ConnectionState.Disconnected, Node.State);
+        Assert.NotEqual(StatusSeverity.Error, _fx.Status.Severity);
+    }
+
+    [Fact]
+    public async Task Refresh_DocumentConnection_SessionReplacedDuringTheListing_ShowsNoError()
+    {
+        await _tree.ConnectAsync(Node);
+        var old = _driver.Clients.Single();
+        old.ListGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var refresh = _tree.RefreshCommand.ExecuteAsync(Node);
+        await old.ListEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        _tree.Disconnect(_doc.Id);   // as an edit does before reconnecting
+        await _tree.ConnectAsync(Node);
+        Assert.Equal(2, _driver.Clients.Count);
+        old.ListFailure = NetworkFailure();
+        old.ListGate.SetResult();
+        await refresh.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ConnectionState.Connected, Node.State);
+        Assert.NotEqual(StatusSeverity.Error, _fx.Status.Severity);
+        Assert.Equal(2, TablesOf(Node).TableCount);
+    }
+
     [Fact]
     public async Task Refresh_DocumentConnection_ListingFails_ShowsTheError()
     {

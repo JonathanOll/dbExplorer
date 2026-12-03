@@ -206,7 +206,8 @@ public class SessionManager(
     {
         var session = FindDocument(id);
         if (session is null) return;
-        // Taken now: a close during the listing is then caught by the check below rather than failing the refresh.
+        // A close during the listing disposes this client, so the listing usually throws: the caller decides whether that
+        // still matters. Only a listing that succeeds is checked below, so it never writes into a closed or replaced session.
         var client = session.Client;
         var tables = await Task.Run(() => client.ListTablesAsync(ct), ct).ConfigureAwait(false);
 

@@ -1220,19 +1220,24 @@ public partial class ConnectionTreeViewModel : ObservableObject
         }
     }
 
-    /// <summary>Lists the tables of a document connection again. A disconnect during the listing makes it a no-op.</summary>
+    /// <summary>
+    /// Lists the tables of a document connection again. A disconnect or a reconnect during the listing makes it a no-op.
+    /// </summary>
     private async Task RefreshDocumentAsync(ConnectionNodeViewModel node)
     {
         var id = node.Config.Id;
         var name = node.Config.Name;
+        var started = _sessions.FindDocument(id);
         using var busy = _status.Busy($"Refreshing {name}...");
         try
         {
             await _sessions.RefreshDocumentTablesAsync(id, CancellationToken.None);
         }
-        catch (Exception e) when (e is ObjectDisposedException or OperationCanceledException && _sessions.FindDocument(id) is null)
+        // Closing disposes the SDK client mid-request, which may then fail as a cancellation or a network error, not only
+        // ObjectDisposedException: whatever it threw belongs to a session the node no longer shows.
+        catch (Exception) when (!ReferenceEquals(_sessions.FindDocument(id), started))
         {
-            return;   // the session was closed while it listed: the node already shows the disconnect
+            return;
         }
         catch (Exception e)
         {
