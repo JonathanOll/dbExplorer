@@ -106,7 +106,7 @@ internal sealed class SampleDocumentDriver : IDocumentDriver, IDocumentClient
     {
         static KeyValuePair<string, DocumentValue> A(string name, DocumentValue value) => new(name, value);
         static DocumentItem Customer(string id, string name, string email, string city, string[] tags, bool vip, string since, byte[]? avatar,
-            DocumentValue? note = null)
+            DocumentValue? note = null, bool empties = false)
         {
             List<KeyValuePair<string, DocumentValue>> attributes =
             [
@@ -118,13 +118,15 @@ internal sealed class SampleDocumentDriver : IDocumentDriver, IDocumentClient
                 A("vip", new DocBool(vip)), A("since", new DocNumber(since)), A("email", new DocString(email)),
             ];
             if (note is not null) attributes.Add(A("note", note));
+            // an empty string and an empty set: present but empty, which the item viewer must say without printing the braces
+            if (empties) attributes.InsertRange(3, [A("nickname", new DocString("")), A("badges", new DocStringSet([]))]);
             return new DocumentItem(attributes);
         }
 
         byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D];
         return new DocumentPage(
         [
-            Customer("C-1001", "Ada Martin", "ada@example.com", "Paris", ["newsletter", "b2b"], true, "2019", png),
+            Customer("C-1001", "Ada Martin", "ada@example.com", "Paris", ["newsletter", "b2b"], true, "2019", png, empties: true),
             Customer("C-1002", "Basile Roy", "basile@example.com", "Lyon", ["newsletter"], false, "2021", null, new DocNull()),
             Customer("C-1007", "Chloé Petit", "chloe@example.com", "Nantes", [], false, "2020", png),
             Customer("C-1012", "Damien Leroy", "damien@example.com", "Lille", ["b2b", "late-payer", "priority"], true, "2018", null,

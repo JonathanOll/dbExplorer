@@ -253,8 +253,8 @@
                           <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Top" Margin="0,0,6,0" />
                           <TextBlock Grid.Column="1" Classes="faint mono" Text="{Binding TypeLabel, StringFormat='({0})'}" VerticalAlignment="Top" Margin="0,2,8,0" />
                           <Panel Grid.Column="2">
-                            <TextBlock Classes="mono" Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Top" Margin="0,2,0,0" />
-                            <TextBlock Classes="faint" FontStyle="Italic" Text="empty" IsVisible="{Binding IsEmptyValue}" VerticalAlignment="Top" />
+                            <TextBlock x:Name="ValueText" Classes="mono" Text="{Binding Text}" IsVisible="{Binding !IsEmptyValue}" TextWrapping="Wrap" VerticalAlignment="Top" Margin="0,2,0,0" />
+                            <TextBlock x:Name="EmptyText" Classes="faint" FontStyle="Italic" Text="empty" IsVisible="{Binding IsEmptyValue}" VerticalAlignment="Top" />
                           </Panel>
                           <Grid.ContextMenu>
                             <ContextMenu>

@@ -247,6 +247,36 @@ public sealed class DocumentItemViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Panel_EmptySet_ShowsEmpty_WithoutTheBraces()
+    {
+        _client.Descriptions["orders"] = new TableDescription("orders", [new KeyAttribute("pk", "S", KeyRole.Partition)], [],
+            "PAY_PER_REQUEST", null, null, 1, 100, null, null, "ACTIVE");
+        _client.Pages[""] = new DocumentPage(
+            [Item(A("pk", new DocString("a")), A("codes", new DocStringSet([])), A("note", new DocString("")))], null, 1, null);
+        var tab = Tab();
+        var view = new DocumentTabView { DataContext = tab };
+        var window = new Window { Content = view, Width = 1200, Height = 700 };
+        window.Show();
+        await tab.RefreshAsync();
+        tab.ShowItemViewer = true;
+        tab.SelectedRowIndex = 0;
+        await Pump();
+
+        var tree = view.GetVisualDescendants().OfType<TreeView>().Single(t => t.Name == "ItemTree");
+        var rows = tree.GetVisualDescendants().OfType<TreeViewItem>().ToList();
+        foreach (var name in new[] { "codes", "note" })
+        {
+            var row = rows.Single(r => r.DataContext is ItemNodeViewModel n && n.Name == name && r.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == name));
+            var texts = row.GetVisualDescendants().OfType<TextBlock>().ToList();
+            Assert.True(texts.Single(t => t.Name == "EmptyText").IsEffectivelyVisible);
+            Assert.False(texts.Single(t => t.Name == "ValueText").IsEffectivelyVisible);   // "{}" would print under "empty"
+        }
+        Assert.True(rows.Single(r => r.DataContext is ItemNodeViewModel { Name: "pk" }).GetVisualDescendants().OfType<TextBlock>()
+            .Single(t => t.Name == "ValueText").IsEffectivelyVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task Panel_ToggleShowsAndHides()
     {
         TwoItems();

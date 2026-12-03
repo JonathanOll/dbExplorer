@@ -358,7 +358,7 @@ three databases: status panel and All / Differences), `navigator-dynamodb` (a Dy
 dimmed relational items and one reason tooltip) and `navigator-dynamodb-tooltip` (its row tooltip) and `navigator-dynamodb-keys` (a table open on its keys and indexes), `document-tab` (a DynamoDB table queried by
 key with a filter: map, list, binary and NULL cells, a short page) and `document-scan-confirm` (the confirmation before a
 full Scan of a big table, Cancel focused), `document-structure` (its Structure sub-tab) and `document-item` (the item viewer on
-the first row, its address and geo maps open, "Copy as JSON" with the keyboard focus ring). The `group-*` scenes use a demo config with three
+the first row: an empty string and an empty set reading "empty", its address and geo maps open, "Copy as JSON" with the keyboard focus ring). The `group-*` scenes use a demo config with three
 groups; the Group icon is `IconGroup` / `IconGroupAdd` in `Icons.axaml`. The navigator is 304 px wide by default.
 The "before" images were made from the same tool at the original UI (commit `024c5ff`, with the one grid fix of commit `a5d3399`,
 without which a second table tab showed no grid). If writing a PNG straight into the repository folder fails on your machine,
