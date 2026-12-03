@@ -20,7 +20,7 @@ internal static partial class Scenes
         if (extra is not null) Demo.Exec(d.Shop.Database, extra);
         await Open(d);
         d.AllConnectionNodes().First(n => n.Config == d.Shop).IsExpanded = false;
-        var tab = d.Main.OpenDiagram(d.Shop, request);
+        var tab = d.Main.OpenDiagram(d.Shop, request)!;
         await tab.Pending;
         await Settle();
         return tab;
