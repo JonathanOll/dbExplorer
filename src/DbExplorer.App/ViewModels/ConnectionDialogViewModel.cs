@@ -362,8 +362,15 @@ public partial class ConnectionDialogViewModel : ObservableObject
 
     private string? ProtectedPasswordForSave()
     {
-        if (IsDocument && !ShowAwsKeys) return null;   // a profile or an emulator keeps no secret, even one typed before
-        if (IsSqlite || !AuthModes.UsesPassword(Auth)) return null;
+        if (IsDocument)
+        {
+            // A profile or an emulator keeps no secret, even one typed before. The relational Auth is stale here: ignore it.
+            if (!ShowAwsKeys) return null;
+        }
+        else if (IsSqlite || !AuthModes.UsesPassword(Auth))
+        {
+            return null;
+        }
         if (Password.Length > 0) return _protector.Protect(Password);
         return ClearSavedPassword || !HasSavedPassword ? null : _existing?.ProtectedPassword;
     }

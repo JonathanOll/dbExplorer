@@ -222,6 +222,27 @@ public class DynamoDbConnectionDialogTests : IDisposable
         Assert.Equal(vm.Result.ProtectedPassword, edited.Result!.ProtectedPassword);
     }
 
+    [Theory]
+    [InlineData(DbKind.Postgres, AuthMode.Integrated)]
+    [InlineData(DbKind.SqlServer, AuthMode.EntraInteractive)]
+    public void AccessKeys_AfterARelationalModeWithoutPassword_SaveTheSecret(DbKind relational, AuthMode mode)
+    {
+        var vm = Dialog();
+        vm.Name = "orders";
+        vm.Kind = relational;
+        vm.Auth = mode;
+        vm.Kind = DbKind.DynamoDb;
+        vm.AwsRegion = "eu-west-1";
+        vm.AwsAuth = AwsAuthKind.AccessKeys;
+        vm.User = "AKIAEXAMPLE";
+        vm.Password = "secret";
+
+        Assert.True(vm.TryConfirm(), vm.Error);
+        Assert.NotNull(vm.Result!.ProtectedPassword);
+        Assert.Equal("secret", _fx.Protector.Unprotect(vm.Result.ProtectedPassword!));
+        Assert.Equal(AuthMode.Password, vm.Result.Auth);
+    }
+
     [Fact]
     public async Task ProfileAndLocal_StoreNoUserNorSecret()
     {
