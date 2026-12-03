@@ -166,6 +166,10 @@ synthetic data ("small": 8 connections; "large": 60 connections, 16 restored tab
   75 ms on the worker thread, longer than Avalonia's platform setup, so the UI thread waited for it. A file read before
   the window is usable belongs in `Config/StartupJsonContexts.cs`. A property with a default value in those types must be
   `set`, not `init` (the generator drops the default of a missing `init` property; `StartupJsonTests` checks it).
+- **Session file and downgrades.** New tab kinds are appended to `SavedTabKind` and written by name; a new build reads
+  every older `session.json` unchanged. An older build does not: one that meets a kind it does not know (`"Document"`,
+  the DynamoDB tabs) gets a `JsonException`, and `TabSessionStore.Load` moves the whole file aside as corrupt, so that run
+  restores no tab at all, not only the document ones. Unsaved scripts are not lost (they live in their own store).
 - **First launch after an update**: with only the app's own binaries new, about 3.0 s with the composite image against
   1.0 s with plain ReadyToRun (7 launches each), while a warm launch is about 165 ms faster with the composite (365 vs
   529 ms). Composite is kept. Taking SSH, Azure sign-in and crypto libraries out of the composite

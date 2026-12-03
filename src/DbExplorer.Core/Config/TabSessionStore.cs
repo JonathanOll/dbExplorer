@@ -4,12 +4,15 @@ using System.Text.Json.Serialization;
 namespace DbExplorer.Core.Config;
 
 [JsonConverter(typeof(JsonStringEnumConverter<SavedTabKind>))]
-public enum SavedTabKind { Table, Script }
+// New kinds go at the end: the names are what the file holds, and an older build that meets an unknown one sets the whole
+// file aside (see docs/development.md).
+public enum SavedTabKind { Table, Script, Document }
 
 /// <summary>
 /// One open tab as remembered between runs. <see cref="ConnectionId"/> is the connection the tab is on NOW (after a group
 /// switch, the member). Tables keep their filter boxes, raw WHERE and sort; scripts keep only their identity and file: the
-/// unsaved text lives in the script store, under the same <see cref="ScriptId"/>.
+/// unsaved text lives in the script store, under the same <see cref="ScriptId"/>. A document table keeps its name in
+/// <see cref="Table"/> and its filter bar in <see cref="Document"/>.
 /// </summary>
 public sealed record SavedTab(
     SavedTabKind Kind,
@@ -21,7 +24,24 @@ public sealed record SavedTab(
     string? SortColumn = null,
     bool SortDescending = false,
     Guid? ScriptId = null,
-    string? FilePath = null);
+    string? FilePath = null,
+    SavedDocumentQuery? Document = null);
+
+/// <summary>
+/// The filter bar of a document tab (DynamoDB) as typed: index, key condition and filters. Never items, a cursor or the table
+/// description: a restored tab reads again when asked. Operators are kept as their names, not as enums, so a name this build
+/// does not know loads (and is dropped by the tab) instead of making the whole session file unreadable.
+/// </summary>
+public sealed record SavedDocumentQuery(
+    string? Index = null,
+    string? PartitionText = null,
+    string? SortOp = null,
+    string? SortText = null,
+    string? SortText2 = null,
+    List<SavedDocumentFilter>? Filters = null);
+
+/// <summary>One filter of <see cref="SavedDocumentQuery"/>; <see cref="Op"/> is a filter operator's name.</summary>
+public sealed record SavedDocumentFilter(string Name, string Op, string? Value, string Type);
 
 /// <summary>The open tabs in order; <see cref="ActiveIndex"/> is the active one in <see cref="Tabs"/> (-1: none).</summary>
 public sealed record SavedTabs(int ActiveIndex, List<SavedTab> Tabs);

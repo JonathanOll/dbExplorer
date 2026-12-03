@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using DbExplorer.Core.Config;
 using DbExplorer.Core.Documents;
 using DbExplorer.Core.Model;
 
@@ -110,6 +111,77 @@ public sealed partial class DocumentTabViewModel : TabViewModel
             sort,
             Filters.Select(f => f.ToSpec()).ToList());
     }
+
+    // ---- saved between runs (session.json) ----
+
+    public const string DroppedFiltersText = "Some saved filters were not understood and were dropped.";
+
+    // Armed only by Restore (the session restore), never by the restored flag: a closed tab reopened is not a request to read.
+    private bool _reloadWhenSelected;
+
+    /// <summary>The tab as the session file keeps it: connection, table and filter bar; never items, a cursor or the description.</summary>
+    public SavedTab ToSavedState()
+    {
+        var spec = CurrentSpec();
+        return new SavedTab(SavedTabKind.Document, Connection.Id, Table: Table, Document: new SavedDocumentQuery(
+            spec.Index,
+            string.IsNullOrEmpty(spec.PartitionText) ? null : spec.PartitionText,
+            spec.Sort?.Op.ToString(),
+            spec.Sort?.Text,
+            spec.Sort?.Text2,
+            spec.Filters.Count == 0 ? null : spec.Filters.Select(f => new SavedDocumentFilter(f.Name, f.Op.ToString(), f.Value, f.Type)).ToList()));
+    }
+
+    /// <summary>
+    /// A tab of the last run, not loaded: it neither connects, describes nor reads until F5 or Read. A filter or sort operator
+    /// this build does not know is dropped and the tab says so (<see cref="DroppedFiltersText"/>); the rest is kept.
+    /// </summary>
+    public static DocumentTabViewModel Restore(ConnectionConfig config, SavedTab saved, DocumentTabHooks hooks)
+    {
+        var query = saved.Document ?? new SavedDocumentQuery();
+        var dropped = false;
+        DocumentSortSpec? sort = null;
+        if (!string.IsNullOrEmpty(query.SortOp))
+        {
+            if (TryParseName<SortOp>(query.SortOp, out var op)) sort = new DocumentSortSpec(op, query.SortText ?? "", query.SortText2);
+            else dropped = true;
+        }
+        var filters = new List<DocumentFilterSpec>();
+        foreach (var filter in query.Filters ?? [])
+        {
+            // A null entry or name comes from a hand-edited file: the JSON reader does not enforce the annotations.
+            if (filter is null || !TryParseName<FilterOp>(filter.Op, out var op))
+            {
+                dropped = true;
+                continue;
+            }
+            filters.Add(new DocumentFilterSpec(filter.Name ?? "", op, filter.Value, string.IsNullOrEmpty(filter.Type) ? "S" : filter.Type));
+        }
+
+        var spec = new DocumentQuerySpec(string.IsNullOrWhiteSpace(query.Index) ? null : query.Index, query.PartitionText ?? "", sort, filters);
+        var tab = new DocumentTabViewModel(config, saved.Table!, hooks, spec, restored: true)
+        {
+            _reloadWhenSelected = !string.IsNullOrWhiteSpace(spec.PartitionText),
+        };
+        if (dropped) tab.PageHint = DroppedFiltersText;
+        return tab;
+    }
+
+    /// <summary>
+    /// The shell selected this tab. A Query tab restored from the last run reads once, on its first selection, when the user
+    /// opted in (<c>ReloadRestoredQueries</c>); every other tab does nothing. Never throws.
+    /// </summary>
+    public Task OnSelectedAsync(bool reloadRestoredQueries)
+    {
+        if (!_reloadWhenSelected || _started || !reloadRestoredQueries) return Task.CompletedTask;
+        _reloadWhenSelected = false;
+        return RefreshAsync();
+    }
+
+    // Exact names only: Enum.TryParse also takes "42", "1" or "Eq, Lt" and returns some operator for them.
+    private static bool TryParseName<T>(string? name, out T value) where T : struct, Enum =>
+        Enum.TryParse(name, ignoreCase: false, out value) && Enum.IsDefined(value)
+        && string.Equals(value.ToString(), name, StringComparison.Ordinal);
 
     partial void OnIndexNameChanged(string? value)
     {

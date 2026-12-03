@@ -21,12 +21,14 @@ public sealed partial class MainViewModel
         }
 
         var latest = Tree.Config.Connections.FirstOrDefault(c => c.Id == config.Id) ?? config;
-        var tab = new DocumentTabViewModel(latest, table, new DocumentTabHooks(ResolveDocumentSessionAsync, Tree.Dialogs, Status), spec, restored);
+        var tab = new DocumentTabViewModel(latest, table, DocumentHooks(), spec, restored);
         Tabs.Add(tab);
         ActiveTab = tab;
         if (!restored) _ = tab.EnsureLoadedAsync();
         return tab;
     }
+
+    private DocumentTabHooks DocumentHooks() => new(ResolveDocumentSessionAsync, Tree.Dialogs, Status);
 
     /// <summary>
     /// The live document session of a connection, connecting it through the tree first (its node follows). Throws with the

@@ -274,9 +274,12 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(CanReloadActiveTab));
         NotifyMenuTips();
         Status.ClearOtherConnections(CurrentConnection?.Id);
-        // A restored table tab connects and loads when it is first selected (never before). A document tab never reads on
-        // selection: a new one started its read when opened, a restored one waits for F5 (each read is billed).
+        // A restored table tab connects and loads when it is first selected (never before). A document tab does not read on
+        // selection: a new one started its read when opened, a restored one waits for F5 (each read is billed), unless the
+        // user opted in to reading a restored Query again when its tab is selected.
         if (!_restoringTabs && newValue is TableTabViewModel { IsDeferred: true } deferred) _ = deferred.EnsureLoadedAsync();
+        if (!_restoringTabs && newValue is DocumentTabViewModel document)
+            _ = document.OnSelectedAsync(Settings.SettingsService.Instance.Current.Data.ReloadRestoredQueries);
         ScheduleSessionSave();
     }
 
@@ -435,12 +438,14 @@ public partial class MainViewModel : ObservableObject
     }
 
     // What the session holds: the connection (group switch), a table's filters, where and sort (and Rows: a query was applied),
-    // a script's file. A script's text is not here (its autosave has it).
+    // a script's file, a document tab's key bar (its filter rows are caught by Rows when applied). A script's text is not here
+    // (its autosave has it).
     private void OnTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(TabViewModel.Connection) or nameof(TableTabViewModel.Sort) or nameof(TableTabViewModel.RawWhere)
             or nameof(TableTabViewModel.ColumnFilters) or nameof(TableTabViewModel.Rows) or nameof(ScriptTabViewModel.FilePath)
-            or nameof(TabViewModel.HasUnsavedWork))
+            or nameof(TabViewModel.HasUnsavedWork) or nameof(DocumentTabViewModel.IndexName) or nameof(DocumentTabViewModel.PartitionText)
+            or nameof(DocumentTabViewModel.SortOp) or nameof(DocumentTabViewModel.SortText) or nameof(DocumentTabViewModel.SortText2))
             ScheduleSessionSave();
     }
 
@@ -582,6 +587,14 @@ public partial class MainViewModel : ObservableObject
                 return CreateRestoredTable(create, config, entry);
             case SavedTabKind.Script:
                 return CreateRestoredScript(config, entry, unsaved, problems);
+            case SavedTabKind.Document:
+                if (string.IsNullOrEmpty(entry.Table))
+                {
+                    problems.Add("A saved document tab has no table name and was not restored.");
+                    return null;
+                }
+                // Not through OpenDocumentTable: the restore adds the tab and picks the active one itself.
+                return DocumentTabViewModel.Restore(config, entry, DocumentHooks());
             default:
                 problems.Add($"A saved tab of kind {entry.Kind} was not restored.");
                 return null;
@@ -644,6 +657,7 @@ public partial class MainViewModel : ObservableObject
                     string.IsNullOrWhiteSpace(t.RawWhere) ? null : t.RawWhere,
                     t.Sort?.Column, t.Sort?.Descending ?? false),
                 ScriptTabViewModel { IsDiscarded: false, IsUnmodifiedDefinition: false } s => new SavedTab(SavedTabKind.Script, s.Connection.Id, ScriptId: s.Id, FilePath: s.FilePath),
+                DocumentTabViewModel d => d.ToSavedState(),
                 _ => null,   // a placeholder, or a script the user discarded on exit
             };
             if (entry is null) continue;
