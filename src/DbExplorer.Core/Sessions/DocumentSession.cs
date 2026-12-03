@@ -12,6 +12,12 @@ public sealed class DocumentSession : OpenSession
     private readonly IDocumentClient _client;
     private volatile IReadOnlyList<string> _tables;
 
+    // One entry per table, the shared request itself: a second caller waits on it instead of describing again. The request
+    // is bound to the session's life, not to the first caller, so one caller giving up never cancels the others.
+    private readonly object _describeLock = new();
+    private readonly Dictionary<string, Task<TableDescription>> _described = new(StringComparer.OrdinalIgnoreCase);
+    private readonly CancellationTokenSource _lifetime = new();
+
     public DocumentSession(ConnectionConfig config, IDocumentDriver driver, IDocumentClient client, IReadOnlyList<string> tables)
         : base(config)
     {
@@ -35,11 +41,53 @@ public sealed class DocumentSession : OpenSession
     /// <summary>The table names, sorted ignoring case; replaced as a whole by <see cref="SessionManager.RefreshDocumentTablesAsync"/>.</summary>
     public IReadOnlyList<string> Tables => _tables;
 
-    internal void ReplaceTables(IReadOnlyList<string> tables) => _tables = Sorted(tables);
+    /// <summary>The table list changed (a refresh): what was learned about a table may be stale, so the cache starts over.</summary>
+    internal void ReplaceTables(IReadOnlyList<string> tables)
+    {
+        _tables = Sorted(tables);
+        lock (_describeLock) _described.Clear();
+    }
+
+    /// <summary>
+    /// Keys, indexes and settings of a table, from the cache after the first call (metadata only, no item is read).
+    /// Concurrent calls share one request; a failed request is never cached. <paramref name="ct"/> only ends this caller's
+    /// wait. <paramref name="forceRefresh"/> asks the engine again and replaces the entry. Throws
+    /// <see cref="ObjectDisposedException"/> once the session is closed.
+    /// </summary>
+    public Task<TableDescription> DescribeAsync(string table, CancellationToken ct, bool forceRefresh = false)
+    {
+        var client = Client;
+        Task<TableDescription> request;
+        lock (_describeLock)
+        {
+            if (forceRefresh || !_described.TryGetValue(table, out request!) || request.IsFaulted || request.IsCanceled)
+            {
+                var token = _lifetime.Token;
+                request = Task.Run(() => client.DescribeTableAsync(table, token), token);
+                _described[table] = request;
+                var started = request;
+                // Forgets a failure; a refresh or a clear may have replaced the entry meanwhile, which stays.
+                _ = request.ContinueWith(t =>
+                {
+                    lock (_describeLock)
+                    {
+                        if (_described.TryGetValue(table, out var current) && ReferenceEquals(current, started)) _described.Remove(table);
+                    }
+
+                    _ = t.Exception;   // observed here: the callers see it through their own await
+                }, CancellationToken.None, TaskContinuationOptions.NotOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+            }
+        }
+
+        return request.WaitAsync(ct);
+    }
 
     public override void Dispose()
     {
-        if (TryBeginDispose()) _client.Dispose();
+        if (!TryBeginDispose()) return;
+        _lifetime.Cancel();
+        _client.Dispose();
     }
 
     private static IReadOnlyList<string> Sorted(IReadOnlyList<string> tables) =>

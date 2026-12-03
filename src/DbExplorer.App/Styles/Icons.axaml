@@ -26,6 +26,7 @@
   <StreamGeometry x:Key="IconParameter">M20.41 3c1.39 2.71 1.94 5.84 1.59 9-.2 3.16-1.3 6.29-3.17 9l-1.53-1c1.61-2.43 2.55-5.2 2.7-8 .34-2.8-.12-5.57-1.3-8l1.71-1zM5.17 3L6.7 4C5.09 6.43 4.15 9.2 4 12c-.34 2.8.12 5.57 1.3 8l-1.69 1C2.21 18.29 1.65 15.17 2 12c.2-3.16 1.3-6.29 3.17-9zm6.91 7.68l2.32-3.23h2.52l-3.77 5 2.2 4.92h-2.26L11.71 14l-2.43 3.33H6.76l3.9-5.12-2.13-4.76h2.27l1.28 3.23z</StreamGeometry>
   <StreamGeometry x:Key="IconFunction">M18 4H6v2l6.5 6L6 18v2h12v-3h-7l5-5-5-5h7z</StreamGeometry>
   <StreamGeometry x:Key="IconColumn">M10 18h5V5h-5v13zm-6 0h5V5H4v13zM16 5v13h5V5h-5z</StreamGeometry>
+  <StreamGeometry x:Key="IconIndex">M2 17h2v.5H3v1h1v.5H2v1h3v-4H2v1zm1-9h1V4H2v1h1v3zm-1 3h1.8L2 13.1v.9h3v-1H3.2L5 10.9V10H2v1zm5-6v2h14V5H7zm0 14h14v-2H7v2zm0-6h14v-2H7v2z</StreamGeometry>
   <StreamGeometry x:Key="IconKey">M12.65 10C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z</StreamGeometry>
   <StreamGeometry x:Key="IconLink">M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5z</StreamGeometry>
   <StreamGeometry x:Key="IconLock">M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z</StreamGeometry>

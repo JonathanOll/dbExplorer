@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using DbExplorer.App.ViewModels;
 using DbExplorer.App.Views;
+using DbExplorer.Core.Documents;
 using DbExplorer.Core.Model;
 using DbExplorer.Core.Sessions;
 using Xunit;
@@ -414,5 +415,158 @@ public sealed class DynamoDbTreeTests : IDisposable
         Assert.DoesNotContain(vm.Candidates, c => c.Id == _doc.Id);
         Assert.Contains(vm.Candidates, c => c.Id == _sqlite.Id);
         Assert.Equal(0, vm.HiddenCount);
+    }
+
+    // ---- keys and indexes under a table ----
+
+    private static readonly TableDescription Orders = new(
+        "orders",
+        [new KeyAttribute("pk", "S", KeyRole.Partition), new KeyAttribute("sk", "N", KeyRole.Sort)],
+        [new IndexDescription("gsi1", IndexKind.Global, [new KeyAttribute("gk", "S", KeyRole.Partition)], "ALL", null, null)],
+        "PAY_PER_REQUEST", null, null, 10, 2048, null, null, "ACTIVE");
+
+    private async Task<(DocumentTableNodeViewModel Table, FakeDocumentClient Client)> ConnectedTableAsync(string name = "orders")
+    {
+        await _tree.ConnectAsync(Node);
+        var client = _driver.Clients.Single();
+        client.Descriptions["orders"] = Orders;
+        var tables = TablesOf(Node);
+        tables.IsExpanded = true;
+        return (Assert.IsType<DocumentTableNodeViewModel>(tables.Children.Single(c => c.Title == name)), client);
+    }
+
+    private static (DocumentKeysNodeViewModel Keys, DocumentIndexesNodeViewModel Indexes) Groups(DocumentTableNodeViewModel table)
+    {
+        table.IsExpanded = true;
+        Assert.Equal(2, table.Children.Count);
+        return (Assert.IsType<DocumentKeysNodeViewModel>(table.Children[0]),
+            Assert.IsType<DocumentIndexesNodeViewModel>(table.Children[1]));
+    }
+
+    [Fact]
+    public async Task ExpandTable_ShowsKeysAndIndexes()
+    {
+        var (table, _) = await ConnectedTableAsync();
+        var (keys, indexes) = Groups(table);
+        Assert.Equal("Keys", keys.Title);
+        Assert.Equal("Indexes", indexes.Title);
+
+        keys.IsExpanded = true;
+        await keys.LoadAsync();
+        indexes.IsExpanded = true;
+        await indexes.LoadAsync();
+
+        Assert.Equal(["pk (S)", "sk (N)"], keys.Children.Select(c => c.Title));
+        Assert.All(keys.Children, c => Assert.IsType<DocumentKeyNodeViewModel>(c));
+        Assert.All(keys.Children, c => Assert.Equal("IconKey", ((DocumentKeyNodeViewModel)c).IconKey));
+        Assert.Equal(["gsi1 · global · gk (S) · ALL"], indexes.Children.Select(c => c.Title));
+        Assert.Equal("IconIndex", Assert.IsType<DocumentIndexNodeViewModel>(Assert.Single(indexes.Children)).IconKey);
+    }
+
+    [Fact]
+    public async Task Keys_PartitionComesFirst_AndAnIndexListsAllItsKeysAndItsProjection()
+    {
+        var (table, client) = await ConnectedTableAsync();
+        client.Descriptions["orders"] = Orders with
+        {
+            Keys = [new KeyAttribute("sk", "N", KeyRole.Sort), new KeyAttribute("pk", "S", KeyRole.Partition)],
+            Indexes =
+            [
+                new IndexDescription("gsi1", IndexKind.Global,
+                    [new KeyAttribute("gk", "S", KeyRole.Partition), new KeyAttribute("gs", "N", KeyRole.Sort)], "ALL", null, null),
+                new IndexDescription("lsi1", IndexKind.Local,
+                    [new KeyAttribute("pk", "S", KeyRole.Partition), new KeyAttribute("ls", "B", KeyRole.Sort)], "KEYS_ONLY", null, null),
+            ],
+        };
+        var (keys, indexes) = Groups(table);
+
+        keys.IsExpanded = true;
+        await keys.LoadAsync();
+        indexes.IsExpanded = true;
+        await indexes.LoadAsync();
+
+        Assert.Equal(["pk (S)", "sk (N)"], keys.Children.Select(c => c.Title));
+        Assert.Equal(["gsi1 · global · gk (S), gs (N) · ALL", "lsi1 · local · pk (S), ls (B) · KEYS_ONLY"],
+            indexes.Children.Select(c => c.Title));
+    }
+
+    [Fact]
+    public async Task Indexes_None_ShowsAMessage()
+    {
+        var (table, client) = await ConnectedTableAsync();
+        client.Descriptions["orders"] = Orders with { Indexes = [] };
+        var (_, indexes) = Groups(table);
+
+        indexes.IsExpanded = true;
+        await indexes.LoadAsync();
+
+        var message = Assert.IsType<MessageNodeViewModel>(Assert.Single(indexes.Children));
+        Assert.Equal("No indexes", message.Title);
+    }
+
+    [Fact]
+    public async Task DescribeFailure_ShowsTheStageMessageInTheNode()
+    {
+        var (table, client) = await ConnectedTableAsync();
+        client.DescribeFailure = new ConnectionStageException(ConnectionStage.AwsPermission, "DescribeTable was refused for orders.");
+        var (keys, _) = Groups(table);
+
+        keys.IsExpanded = true;
+        await keys.LoadAsync();
+
+        var message = Assert.IsType<MessageNodeViewModel>(Assert.Single(keys.Children));
+        Assert.Contains("DescribeTable was refused for orders.", message.Title);
+        Assert.Equal(StatusSeverity.Error, _fx.Status.Severity);
+
+        // collapse and expand retries, and a failure was not cached
+        client.DescribeFailure = null;
+        keys.IsExpanded = false;
+        keys.IsExpanded = true;
+        await keys.LoadAsync();
+        Assert.Equal(["pk (S)", "sk (N)"], keys.Children.Select(c => c.Title));
+    }
+
+    [Fact]
+    public async Task DescribeIsNotCalledUntilExpanded()
+    {
+        var (table, client) = await ConnectedTableAsync();
+        Assert.True(table.HasUnrealizedChildren);
+        Assert.Empty(client.Described);
+
+        var (keys, indexes) = Groups(table);   // the table is open: its two groups exist, still nothing described
+        Assert.Empty(client.Described);
+
+        keys.IsExpanded = true;
+        await keys.LoadAsync();
+        Assert.Equal(["orders"], client.Described);
+
+        indexes.IsExpanded = true;   // served by the session's cache
+        await indexes.LoadAsync();
+        Assert.Equal(["orders"], client.Described);
+    }
+
+    [Fact]
+    public async Task Describe_AfterADisconnect_ShowsNoError()
+    {
+        var (table, client) = await ConnectedTableAsync();
+        var (keys, _) = Groups(table);
+        _tree.Disconnect(_doc.Id);
+
+        keys.IsExpanded = true;
+        await keys.LoadAsync();
+
+        Assert.NotEqual(StatusSeverity.Error, _fx.Status.Severity);
+        Assert.Empty(client.Described);
+    }
+
+    [Fact]
+    public async Task Filter_DoesNotMatchTheFixedGroupTitles()
+    {
+        var (table, _) = await ConnectedTableAsync();
+        Groups(table);
+
+        _tree.FilterText = "Keys";
+
+        Assert.True(_tree.NoMatch);
     }
 }

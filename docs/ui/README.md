@@ -173,11 +173,11 @@ current-cell frame: 2 px accent, inside the cell).
   `Delete` is `MenuItem.danger`. Drag a connection onto a folder or a group (the target is highlighted). Drag a folder before or
   after another folder (a 2 px accent insertion line; no nesting); the folder menu also has "Move up" / "Move down".
   A document connection (DynamoDB) has the `IconDocumentDb` engine icon (braces; `EngineIcon` picks it by family through
-  `EngineCapabilities`), one "Tables (n)" node and its tables (`IconTable`, no command yet); its tooltip reads
+  `EngineCapabilities`), one "Tables (n)" node and its tables (`IconTable`, no command yet); a table opens on a "Keys" node (`IconKey`: `pk (S)`, partition first) and an "Indexes" node (`IconIndex`: `gsi1 · global · gk (S), gs (N) · ALL`, ellipsis and tooltip when long), each described on first expansion only (one cached describe per table, an error row with the stage message on failure); its tooltip reads
   "Amazon DynamoDB · eu-west-3 · profile dev-sso" (or the endpoint). Its menu dims "New SQL script", "Go to table…", "ER diagram"
   and "Add to group…" with the reason as tooltip ("Not available for DynamoDB.", "No foreign keys in DynamoDB."); the same
   commands reached another way (shortcut, palette, drag onto a group) refuse with that message in the status bar.
-  Scenes: `navigator-dynamodb`, `navigator-dynamodb-tooltip`.
+  Scenes: `navigator-dynamodb`, `navigator-dynamodb-tooltip`, `navigator-dynamodb-keys`.
 - **Environment** ([docs/environments.md](../environments.md)): always `views:EnvironmentBadge` (a word on a status-tinted pill:
   success, info, warn, error for DEV, TEST, PRE-PROD, PROD), wherever a connection is named. Script and table tabs of a
   production connection add a `banner error` line. The write confirmation (`ProductionDialog`) focuses Cancel. Scenes: `environment-*`.
@@ -330,7 +330,7 @@ section of the navigator), `group-editor`, `group-editor-warning` (one member + 
 `group-schema-diff` (schema-difference report with an unreachable member), `group-switch-table` and `group-switch-script`
 (the database selector in a table and a script tab), `group-run` and `group-run-differences` (a read-only run of one statement on
 three databases: status panel and All / Differences), `navigator-dynamodb` (a DynamoDB connection's tables, its menu with the
-dimmed relational items and one reason tooltip) and `navigator-dynamodb-tooltip` (its row tooltip). The `group-*` scenes use a demo config with three
+dimmed relational items and one reason tooltip) and `navigator-dynamodb-tooltip` (its row tooltip) and `navigator-dynamodb-keys` (a table open on its keys and indexes). The `group-*` scenes use a demo config with three
 groups; the Group icon is `IconGroup` / `IconGroupAdd` in `Icons.axaml`. The navigator is 304 px wide by default.
 The "before" images were made from the same tool at the original UI (commit `024c5ff`, with the one grid fix of commit `a5d3399`,
 without which a second table tab showed no grid). If writing a PNG straight into the repository folder fails on your machine,

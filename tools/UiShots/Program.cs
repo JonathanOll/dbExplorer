@@ -423,6 +423,7 @@ internal static partial class Scenes
         ("objects-tree", ObjectsTree),
         ("navigator-dynamodb", d => NavigatorDynamoDb(d, menu: true)),
         ("navigator-dynamodb-tooltip", d => NavigatorDynamoDb(d, menu: false)),
+        ("navigator-dynamodb-keys", d => NavigatorDynamoDb(d, menu: false, keys: true)),
         ("object-definition", ObjectDefinition),
         ("quick-open-objects", d => QuickOpenObjectsScene(d, "order")),
         ("quick-open-columns", d => QuickOpenObjectsScene(d, "total")),

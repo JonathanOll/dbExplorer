@@ -490,11 +490,34 @@
                     </StackPanel>
                   </TreeDataTemplate>
 
-                  <TreeDataTemplate DataType="vm:DocumentTableNodeViewModel">
+                  <TreeDataTemplate DataType="vm:DocumentTableNodeViewModel" ItemsSource="{Binding Children}">
                     <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent">
                       <PathIcon Classes="dim" Data="{StaticResource IconTable}" Width="14" Height="14" />
                       <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
                     </StackPanel>
+                  </TreeDataTemplate>
+
+                  <!-- "Keys" and "Indexes" of a table: described on first expansion; their rows have no command yet -->
+                  <TreeDataTemplate DataType="vm:DocumentDescribedNodeViewModel" ItemsSource="{Binding Children}">
+                    <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent">
+                      <PathIcon Classes="dim" Width="14" Height="14" Data="{Binding IconKey, Converter={x:Static views:Icons.ByKey}}" />
+                      <TextBlock Text="{Binding Title}" FontWeight="Medium" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </TreeDataTemplate>
+
+                  <TreeDataTemplate DataType="vm:DocumentKeyNodeViewModel">
+                    <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent">
+                      <PathIcon Classes="dim" Width="14" Height="14" Data="{Binding IconKey, Converter={x:Static views:Icons.ByKey}}" />
+                      <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </TreeDataTemplate>
+
+                  <!-- the title is long (name, kind, keys, projection): it ends in an ellipsis and a tooltip carries it whole -->
+                  <TreeDataTemplate DataType="vm:DocumentIndexNodeViewModel">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" Background="Transparent">
+                      <PathIcon Classes="dim" Width="14" Height="14" Data="{Binding IconKey, Converter={x:Static views:Icons.ByKey}}" />
+                      <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+                    </Grid>
                   </TreeDataTemplate>
 
                   <!-- Groups: a section header, then one node per group, then shortcuts to the member connections -->

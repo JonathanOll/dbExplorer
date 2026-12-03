@@ -74,8 +74,17 @@ internal sealed class SampleDocumentDriver : IDocumentDriver, IDocumentClient
     public Task<IReadOnlyList<string>> ListTablesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<string>>([]);
     public Task TestAsync(CancellationToken ct) => Task.CompletedTask;
 
-    public Task<TableDescription> DescribeTableAsync(string table, CancellationToken ct) =>
-        Task.FromResult(new TableDescription(table, [new KeyAttribute("id", "S", KeyRole.Partition)], [], "PAY_PER_REQUEST",
+    public Task<TableDescription> DescribeTableAsync(string table, CancellationToken ct) => Task.FromResult(table == "orders"
+        ? new TableDescription(table,
+            [new KeyAttribute("customer_id", "S", KeyRole.Partition), new KeyAttribute("created_at", "N", KeyRole.Sort)],
+            [
+                new IndexDescription("status-index", IndexKind.Global, [new KeyAttribute("status", "S", KeyRole.Partition),
+                    new KeyAttribute("created_at", "N", KeyRole.Sort)], "ALL", null, null),
+                new IndexDescription("by-invoice", IndexKind.Local, [new KeyAttribute("customer_id", "S", KeyRole.Partition),
+                    new KeyAttribute("invoice_id", "S", KeyRole.Sort)], "KEYS_ONLY", null, null),
+            ],
+            "PAY_PER_REQUEST", null, null, 1200, 480_000, null, null, "ACTIVE")
+        : new TableDescription(table, [new KeyAttribute("id", "S", KeyRole.Partition)], [], "PAY_PER_REQUEST",
             null, null, 0, 0, null, null, "ACTIVE"));
 
     public Task<DocumentPage> ReadPageAsync(DocumentPageRequest request, CancellationToken ct) =>
@@ -90,7 +99,7 @@ internal static partial class Scenes
     /// A DynamoDB connection in the Production folder, connected, its three tables listed. <paramref name="menu"/> opens its
     /// context menu (relational items dimmed) with the tooltip of the dimmed "New SQL script"; otherwise the row's tooltip shows.
     /// </summary>
-    private static async Task<Window?> NavigatorDynamoDb(Demo d, bool menu)
+    private static async Task<Window?> NavigatorDynamoDb(Demo d, bool menu, bool keys = false)
     {
         var config = new ConnectionConfig(new Guid("6d1f0c2e-6a55-4e1b-9a63-0f2f5b8a7c11"), "Orders (AWS)", DbKind.DynamoDb, "Production",
             null, null, "eu-west-3", null, null, false, false, true)
@@ -107,6 +116,21 @@ internal static partial class Scenes
         node.State = ConnectionState.Connected;
         node.Children[0].IsExpanded = true;
         d.Tree.SelectedNode = node;
+        if (keys)
+        {
+            // the "orders" table open, with its keys and its two indexes described
+            var orders = (DocumentTableNodeViewModel)node.Children[0].Children.Single(c => c.Title == "orders");
+            orders.IsExpanded = true;
+            foreach (var group in orders.Children.OfType<DocumentDescribedNodeViewModel>())
+            {
+                group.IsExpanded = true;
+                await group.LoadAsync();
+            }
+
+            await Settle();
+            return null;
+        }
+
         await Settle();
 
         var row = d.Window.GetVisualDescendants().OfType<ConnectionRow>().First(r => r.DataContext == node);

@@ -97,7 +97,7 @@ public partial class ConnectionTreeViewModel : ObservableObject
             if (node is ViewGroupNodeViewModel { HasUnrealizedChildren: true } viewGroup) viewGroup.RealizeChildren();
             // Script folders list their content when first opened: while filtering, the library is searched whole.
             if (node is ScriptFolderNodeViewModel { HasUnrealizedChildren: true } scriptFolder) scriptFolder.RealizeChildren();
-            var self = node is not (PlaceholderNodeViewModel or ObjectGroupNodeViewModel or MessageNodeViewModel) && node.Title.Contains(text, StringComparison.OrdinalIgnoreCase);
+            var self = node is not (PlaceholderNodeViewModel or ObjectGroupNodeViewModel or DocumentDescribedNodeViewModel or MessageNodeViewModel) && node.Title.Contains(text, StringComparison.OrdinalIgnoreCase);
             var below = false;
             // A group member shares its child nodes with the connection: they are filtered once, through the connection.
             if (node is not GroupMemberNodeViewModel)
@@ -340,7 +340,7 @@ public partial class ConnectionTreeViewModel : ObservableObject
     {
         var tables = session.Tables;
         var section = new DocumentTablesNodeViewModel(tables.Count,
-            () => tables.Select(name => (TreeNodeViewModel)new DocumentTableNodeViewModel(session, name)).ToList())
+            () => tables.Select(name => (TreeNodeViewModel)new DocumentTableNodeViewModel(session, name, node.Tree?._status)).ToList())
         {
             IsExpanded = tables.Count <= AutoExpandLimit,
         };
