@@ -32,6 +32,15 @@ internal sealed class FakeDialogs : IDialogService
 
     public Task<bool> ConfirmAsync(string title, string message) => Task.FromResult(ConfirmResult);
 
+    /// <summary>Every confirmation asked through the request form, in order.</summary>
+    public List<ConfirmRequest> ConfirmRequests { get; } = [];
+
+    public Task<bool> ConfirmAsync(ConfirmRequest request)
+    {
+        lock (ConfirmRequests) ConfirmRequests.Add(request);
+        return Task.FromResult(ConfirmResult);
+    }
+
     // ---- groups ----
     public bool GroupEditorResult { get; set; } = true;
     public Action<GroupEditorViewModel>? OnGroupEditor { get; set; }
@@ -104,9 +113,13 @@ internal sealed class FakeDocumentClient : IDocumentClient
     public TaskCompletionSource ReadGate { get; set; } = Completed();
     public Exception? ReadFailure { get; set; }
 
+    /// <summary>Completed when a read reaches the client (replace it to wait for the next one).</summary>
+    public TaskCompletionSource ReadEntered { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     public async Task<DocumentPage> ReadPageAsync(DocumentPageRequest request, CancellationToken ct)
     {
         lock (Requests) Requests.Add(request);
+        ReadEntered.TrySetResult();
         await ReadGate.Task.ConfigureAwait(false);
         if (ReadFailure is { } failure) throw failure;
         var key = CursorKey(request.Cursor);
