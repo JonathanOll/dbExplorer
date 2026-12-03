@@ -124,7 +124,7 @@ public sealed partial class ConnectionNodeViewModel(ConnectionConfig config) : T
 {
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Title), nameof(IsReadOnly), nameof(ConnectionEnvironment), nameof(Tooltip))]
-    [NotifyPropertyChangedFor(nameof(Capabilities), nameof(NoScriptsTip), nameof(NoDiagramTip), nameof(NoGroupsTip))]
+    [NotifyPropertyChangedFor(nameof(Capabilities), nameof(NoScriptsTip), nameof(NoDiagramTip), nameof(NoGroupsTip), nameof(NoTablePickerTip))]
     private ConnectionConfig _config = config;
 
     [ObservableProperty]
@@ -140,8 +140,11 @@ public sealed partial class ConnectionNodeViewModel(ConnectionConfig config) : T
     /// <summary>What the engine offers: the context menu dims the relational commands of a document connection.</summary>
     public EngineCapabilities Capabilities => EngineCapabilities.For(Config.Kind);
 
-    /// <summary>Why "New SQL script" and "Go to table…" are disabled; null (no tooltip) when they are enabled.</summary>
+    /// <summary>Why "New SQL script" is disabled; null (no tooltip) when it is enabled.</summary>
     public string? NoScriptsTip => Capabilities.HasSqlScripts ? null : NotAvailableTip(Config.Kind);
+
+    /// <summary>Why "Go to table…" is disabled; null (no tooltip) when it is enabled.</summary>
+    public string? NoTablePickerTip => Capabilities.HasTableTabs ? null : NotAvailableTip(Config.Kind);
 
     /// <summary>Why "ER diagram" is disabled; null (no tooltip) when it is enabled.</summary>
     public string? NoDiagramTip => Capabilities.HasDiagrams ? null : NoDiagramTipFor(Config.Kind);

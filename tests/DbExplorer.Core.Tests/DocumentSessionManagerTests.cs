@@ -193,6 +193,53 @@ public class DocumentSessionManagerTests : IDisposable
         Assert.Equal("s", docs.LastSecret);
         Assert.Same(docs, session.Driver);
         Assert.Same(docs.Clients[0], session.Client);
+    }
+
+    [Fact]
+    public async Task GetOrOpenDocument_WritesOnlyTheTableNames_NoRoutines()
+    {
+        var docs = new FakeDocumentDriver();
+        var manager = NewManager(docs);
+        var cfg = DynamoConfig();
+
+        await manager.GetOrOpenDocumentAsync(cfg, CancellationToken.None);
+
+        var files = Directory.GetFiles(CacheDir, "*", SearchOption.AllDirectories);
+        Assert.Equal(cfg.Id.ToString("N") + ".json", Path.GetFileName(Assert.Single(files)));   // no .routines.json
+        Assert.Equal(["customers", "orders"], new MetadataCache(CacheDir).Load(cfg).Select(t => t.Ref.Name));
+    }
+
+    [Fact]
+    public async Task RefreshDocumentTables_RewritesTheCachedNames()
+    {
+        var docs = new FakeDocumentDriver();
+        var manager = NewManager(docs);
+        var cfg = DynamoConfig();
+        await manager.GetOrOpenDocumentAsync(cfg, CancellationToken.None);
+        docs.Clients[0].Tables = ["zeta", "Alpha"];
+
+        await manager.RefreshDocumentTablesAsync(cfg.Id, CancellationToken.None);
+
+        Assert.Equal(["Alpha", "zeta"], new MetadataCache(CacheDir).Load(cfg).Select(t => t.Ref.Name));
+    }
+
+    [Fact]
+    public async Task RefreshDocumentTables_AfterClose_DoesNotRewriteTheCachedNames()
+    {
+        var docs = new FakeDocumentDriver();
+        var manager = NewManager(docs);
+        var cfg = DynamoConfig();
+        await manager.GetOrOpenDocumentAsync(cfg, CancellationToken.None);
+        var client = docs.Clients[0];
+        client.ListGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.Tables = ["new"];
+
+        var refresh = manager.RefreshDocumentTablesAsync(cfg.Id, CancellationToken.None);
+        await WaitUntil(() => Volatile.Read(ref client.ListCalls) == 2);
+        manager.Remove(cfg.Id);   // deleted connection: its cache goes with it
+        client.ListGate.SetResult();
+        await refresh.WaitAsync(Wait);
+
         Assert.False(CacheHasFiles());
     }
 

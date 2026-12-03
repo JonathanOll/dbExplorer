@@ -45,6 +45,14 @@ public sealed class QuickOpenScope
         }
 
         var database = config.Kind == DbKind.Sqlite ? Path.GetFileNameWithoutExtension(config.Database) : config.Database;
+        if (EngineCapabilities.For(config.Kind).IsDocument) database = DocumentPlace(config);
         return new QuickOpenScope(config.Name, database ?? "", [.. others], isActive);
     }
+
+    /// <summary>
+    /// What stands for the database of a document connection: the endpoint when there is one (a local emulator is told apart by
+    /// it), else the region. Never <see cref="ConnectionConfig.Host"/>, which a document connection does not use.
+    /// </summary>
+    private static string DocumentPlace(ConnectionConfig config) =>
+        config.Aws is { } aws ? !string.IsNullOrWhiteSpace(aws.Endpoint) ? aws.Endpoint.Trim() : aws.Region : config.Database;
 }

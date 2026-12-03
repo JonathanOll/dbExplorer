@@ -68,14 +68,15 @@ public sealed class DynamoDbTreeTests : IDisposable
     }
 
     [Fact]
-    public async Task Connect_DocumentConnection_LoadsNoRoutines_AndWritesNoMetadataCache()
+    public async Task Connect_DocumentConnection_LoadsNoRoutines_AndWritesOnlyTheTableNames()
     {
         await _tree.ConnectAsync(Node);
         await Task.Delay(100);   // a background routine load would have written by now
 
         var cacheDir = Path.Combine(_fx.Dir, "cache");
         var files = Directory.Exists(cacheDir) ? Directory.GetFiles(cacheDir, _doc.Id.ToString("N") + "*") : [];
-        Assert.Empty(files);
+        Assert.Equal(_doc.Id.ToString("N") + ".json", Path.GetFileName(Assert.Single(files)));   // the names, never a .routines.json
+        Assert.Equal(["customers", "orders"], _fx.Cache.Load(_doc).Select(t => t.Ref.Name).Order());
         Assert.Null(_fx.Sessions.Find(_doc.Id));
         Assert.NotNull(_fx.Sessions.FindDocument(_doc.Id));
     }
@@ -224,8 +225,6 @@ public sealed class DynamoDbTreeTests : IDisposable
     [InlineData("tree-new-script", "Not available for DynamoDB.")]
     [InlineData("main-new-script", "Not available for DynamoDB.")]
     [InlineData("main-open-script-file", "Not available for DynamoDB.")]
-    [InlineData("tree-pick-table", "Not available for DynamoDB.")]
-    [InlineData("main-table-picker", "Not available for DynamoDB.")]
     [InlineData("diagram", "No foreign keys in DynamoDB.")]
     [InlineData("palette-diagram", "No foreign keys in DynamoDB.")]
     [InlineData("add-to-group", "Not available for DynamoDB.")]
@@ -254,14 +253,6 @@ public sealed class DynamoDbTreeTests : IDisposable
             case "main-open-script-file":
                 _tree.SelectedNode = Node;
                 await main.OpenScriptFileAsync();
-                break;
-            case "tree-pick-table":
-                _tree.PickTableOn(Node);
-                await Task.Delay(50);
-                break;
-            case "main-table-picker":
-                _tree.SelectedNode = Node;
-                await main.ShowTablePickerAsync();
                 break;
             case "diagram":
                 _tree.ShowDiagram(Node);
@@ -333,6 +324,7 @@ public sealed class DynamoDbTreeTests : IDisposable
         Assert.Equal("Not available for DynamoDB.", doc.NoScriptsTip);
         Assert.Equal("Not available for DynamoDB.", doc.NoGroupsTip);
         Assert.Equal("No foreign keys in DynamoDB.", doc.NoDiagramTip);
+        Assert.True(doc.Capabilities.HasTableTabs);   // "Go to table…" stays enabled: the picker lists the tables
 
         var sqlite = _tree.NodeOf(_sqlite.Id)!;
         Assert.True(sqlite.Capabilities.HasSqlScripts);

@@ -130,6 +130,9 @@ public partial class ConnectionTreeViewModel : ObservableObject
     /// <summary>The open session of a connection, or null when it is not connected.</summary>
     public Session? FindSession(Guid connectionId) => _sessions.Find(connectionId);
 
+    /// <summary>The open document session of a connection, or null when it is not connected (or is not a document connection).</summary>
+    public DocumentSession? FindDocumentSession(Guid connectionId) => _sessions.FindDocument(connectionId);
+
     /// <summary>The connection that owns the selected node (connection, schema or table node), if any.</summary>
     public ConnectionConfig? SelectedConnection
     {
@@ -913,12 +916,12 @@ public partial class ConnectionTreeViewModel : ObservableObject
         ScriptOpener?.Invoke(node.Config);
     }
 
-    /// <summary>Context menu "Open table…" on a connection: selects it, then opens the table picker like Ctrl+T (connecting first).</summary>
+    /// <summary>Context menu "Go to table…" on a connection: selects it, then opens the table picker like Ctrl+T (connecting first).</summary>
     [RelayCommand]
     public void PickTableOn(ConnectionNodeViewModel? node)
     {
         if (node is null) return;
-        if (node.NoScriptsTip is { } refused)
+        if (node.NoTablePickerTip is { } refused)
         {
             _status.Info(refused);
             return;

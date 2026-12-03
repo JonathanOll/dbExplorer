@@ -175,6 +175,10 @@ objects of the other connections, says so above the list, and shows where each r
 row, which opens in its own connection. At equal match quality the active connection comes first. A connection never opened
 has no cache and the banner says so.
 
+A DynamoDB connection lists its tables only (no columns, procedures or views) and a table opens as a document tab. Its
+cached names are the ones read at the last connect or refresh, for that region, endpoint and profile; a table dropped since
+is reported when you choose it. `Ctrl+Shift+P` reads the cache and connects only when you choose a row.
+
 The chips under the search box switch each kind off and on (mouse, `Alt+1` to `Alt+5`, or `Shift+Tab` then `Space`); the
 choice is remembered. Columns show once you type, and never push the tables out: at equal match quality objects come first,
 and a column rises above them only when its name fits what you typed better. Type `orders.total` to search a column within a

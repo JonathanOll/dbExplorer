@@ -15,6 +15,12 @@ public sealed record QuickOpenObjects(
     Func<Session, TableRef, string, Task> OpenColumn,
     Func<Session, Task<IReadOnlyList<RoutineInfo>>>? LoadRoutines = null);
 
+/// <summary>What the search of every connection needs to reach a document connection (its tables are opened as document tabs).</summary>
+/// <param name="Connect">Connects the document connection when a result of it is chosen; null after the failure was reported.</param>
+/// <param name="Open">Opens the document tab of a table of a connected session.</param>
+public sealed record QuickOpenDocuments(
+    Func<ConnectionConfig, Task<DocumentSession?>> Connect, Func<DocumentSession, string, Task> Open);
+
 // The database searches: one connection (live schema) or all of them (metadata cache).
 public sealed partial class QuickOpenViewModel
 {
@@ -61,16 +67,33 @@ public sealed partial class QuickOpenViewModel
     }
 
     /// <summary>
+    /// The tables of the LIVE list of an open document session, labelled by name; confirming a result calls
+    /// <paramref name="open"/> with the table name. No columns, no routines: a document table has none to search.
+    /// </summary>
+    public static QuickOpenViewModel ForDocumentTables(
+        DocumentSession session, Func<string, Task> open, StatusModel? status = null, string initialQuery = "")
+    {
+        var config = session.Config;
+        var scope = QuickOpenScope.For(config, isActive: true);
+        var items = session.Tables.Select(name => TableItem(new TableRef(null, name), false, name, () => open(name), config.Name, null)
+            with { Scope = scope }).ToList();
+        var title = $"Go to table in {config.Name}";
+        if (config.Environment != DbEnvironment.None) title += $" ({config.Environment.Label()})";
+        return new QuickOpenViewModel(title, items, status, initialQuery: initialQuery);
+    }
+
+    /// <summary>
     /// Objects of every connection that has a metadata cache, labelled <c>connection · schema.name</c>. Reads the
     /// cache only; confirming a result calls <paramref name="connect"/> (which may return null after reporting its
-    /// own failure) and then opens the object, unless it vanished from the database.
+    /// own failure) and then opens the object, unless it vanished from the database. A cached table of a document connection
+    /// goes through <paramref name="documents"/> instead; without it, document connections are left out.
     /// </summary>
     public static QuickOpenViewModel ForAllConnections(
         MetadataCache cache, IEnumerable<ConnectionConfig> configs,
         Func<ConnectionConfig, Task<Session?>> connect, Func<Session, TableRef, Task> openTable, StatusModel? status = null,
-        QuickOpenObjects? objects = null, IReadOnlyList<ConnectionGroup>? groups = null)
+        QuickOpenObjects? objects = null, IReadOnlyList<ConnectionGroup>? groups = null, QuickOpenDocuments? documents = null)
     {
-        var rows = CachedRows(cache, configs, groups, connect, openTable, status, objects);
+        var rows = CachedRows(cache, configs, groups, connect, openTable, status, objects, documents);
         var notice = rows.Uncached.Count switch
         {
             0 => null,
@@ -93,7 +116,7 @@ public sealed partial class QuickOpenViewModel
         var others = elsewhere.Configs.Where(c => c.Id != id).ToList();
         return new QuickOpenExtension(here, others.Select(c => QuickOpenScope.For(c, elsewhere.Groups)).ToList(), () =>
         {
-            var rows = CachedRows(elsewhere.Cache, others, elsewhere.Groups, elsewhere.Connect, openTable, status, objects);
+            var rows = CachedRows(elsewhere.Cache, others, elsewhere.Groups, elsewhere.Connect, openTable, status, objects, elsewhere.Documents);
             _ = rows.Columns.Value; // listed here too, off the UI thread
             return rows;
         });
@@ -102,16 +125,19 @@ public sealed partial class QuickOpenViewModel
     private static QuickOpenElsewhereRows CachedRows(
         MetadataCache cache, IEnumerable<ConnectionConfig> configs, IReadOnlyList<ConnectionGroup>? groups,
         Func<ConnectionConfig, Task<Session?>> connect, Func<Session, TableRef, Task> openTable, StatusModel? status,
-        QuickOpenObjects? objects)
+        QuickOpenObjects? objects, QuickOpenDocuments? documents)
     {
         var items = new List<QuickOpenItem>();
         var cached = new List<(ConnectionConfig Config, QuickOpenScope Scope, IReadOnlyList<CachedTable> Tables)>();
         var uncached = new List<QuickOpenScope>();
         foreach (var config in configs)
         {
+            var isDocument = EngineCapabilities.For(config.Kind).IsDocument;
+            if (isDocument && documents is null) continue;   // nothing could open its tables
+
             var scope = QuickOpenScope.For(config, groups);
             var tables = cache.Load(config);
-            var routines = objects is null ? [] : cache.LoadRoutines(config.Id);
+            var routines = objects is null || isDocument ? [] : cache.LoadRoutines(config.Id);
             if (tables.Count == 0 && routines.Count == 0)
             {
                 uncached.Add(scope);
@@ -122,8 +148,10 @@ public sealed partial class QuickOpenViewModel
             foreach (var table in tables)
             {
                 var (cfg, tableRef) = (config, table.Ref);
-                items.Add(TableItem(tableRef, table.IsView, $"{cfg.Name} · {tableRef}",
-                        () => ConnectThenOpen(cfg, tableRef, connect, openTable, status), cfg.Name, scope.Badge)
+                Func<Task> open = isDocument
+                    ? () => ConnectThenOpenDocument(cfg, tableRef.Name, documents!, status)
+                    : () => ConnectThenOpen(cfg, tableRef, connect, openTable, status);
+                items.Add(TableItem(tableRef, table.IsView, $"{cfg.Name} · {tableRef}", open, cfg.Name, scope.Badge)
                     with { Environment = cfg.Environment, Scope = scope });
             }
 
@@ -205,7 +233,7 @@ public sealed partial class QuickOpenViewModel
         var live = session.Schema.FirstOrDefault(t => t.Ref == table);
         if (live is null)
         {
-            status?.Error($"Table {table} no longer exists in {config.Name} (the schema changed since it was cached).");
+            status?.Error(TableGoneText(table.ToString(), config));
             return;
         }
 
@@ -217,6 +245,25 @@ public sealed partial class QuickOpenViewModel
 
         await openTable(session, table);
     }
+
+    // The names come from a cache that can be older than the account: a table dropped since is reported, not opened.
+    private static async Task ConnectThenOpenDocument(
+        ConnectionConfig config, string table, QuickOpenDocuments documents, StatusModel? status)
+    {
+        var session = await documents.Connect(config);
+        if (session is null) return; // the connect step already told the user why
+
+        if (!session.Tables.Contains(table, StringComparer.Ordinal))
+        {
+            status?.Error(TableGoneText(table, config));
+            return;
+        }
+
+        await documents.Open(session, table);
+    }
+
+    private static string TableGoneText(string table, ConnectionConfig config) =>
+        $"Table {table} no longer exists in {config.Name} (the schema changed since it was cached).";
 
     // Matched on the live list: a cached identifier (PostgreSQL oid) changes when the routine is dropped and created again.
     private static async Task ConnectThenOpenRoutine(

@@ -145,6 +145,58 @@ public class MetadataTests : IDisposable
     }
 
     [Fact]
+    public void Fingerprint_OfRelationalConnection_IsUnchanged()
+    {
+        // Pinned from the code before the DynamoDB settings were hashed: a change here would orphan every cache file written so far.
+        var id = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var postgres = ConnectionFingerprint.Of(Cfg(id));
+        var viaSsh = ConnectionFingerprint.Of(
+            Cfg(id, kind: DbKind.SqlServer) with { Auth = AuthMode.Integrated, Ssh = new SshTunnelConfig("jump", 22, "u", SshAuthKind.Password) });
+        var sqlite = ConnectionFingerprint.Of(
+            new ConnectionConfig(id, "Local", DbKind.Sqlite, null, null, null, "C:\\data\\shop.db", null, null, false, false, false));
+        Assert.Equal("6BF634820BF06853FD8A097977CCBD4A80B799AD751A03735FB5877F95FBC147", postgres);
+        Assert.Equal("DF386D162A021F4CB4075E07FDF39D5C17A2C8F937B50B741A4ADDAE0CA8FB21", viaSsh);
+        Assert.Equal("72F04B56D87C6F02F19ABCE2E5B8E2F5601EF27F6ADDE5152431933870DF2683", sqlite);
+    }
+
+    private static ConnectionConfig Doc(AwsConfig aws, Guid? id = null) =>
+        new(id ?? Guid.NewGuid(), "Orders", DbKind.DynamoDb, null, null, null, aws.Region, null, null, false, false, false) { Aws = aws };
+
+    [Fact]
+    public void Fingerprint_ChangesWithAwsEndpointRegionAndProfile()
+    {
+        var baseline = new AwsConfig("eu-west-3", AwsAuthKind.Profile, "dev");
+        var fingerprint = ConnectionFingerprint.Of(Doc(baseline));
+
+        Assert.Equal(fingerprint, ConnectionFingerprint.Of(Doc(baseline)));   // stable
+        Assert.NotEqual(fingerprint, ConnectionFingerprint.Of(Doc(baseline with { Region = "us-east-1" })));
+        Assert.NotEqual(fingerprint, ConnectionFingerprint.Of(Doc(baseline with { Endpoint = "http://localhost:4566" })));
+        Assert.NotEqual(fingerprint, ConnectionFingerprint.Of(Doc(baseline with { Profile = "prod" })));
+        Assert.NotEqual(fingerprint, ConnectionFingerprint.Of(Doc(baseline with { Auth = AwsAuthKind.AccessKeys })));
+        Assert.NotEqual(fingerprint, ConnectionFingerprint.Of(Doc(baseline with { RoleArn = "arn:aws:iam::1:role/r" })));
+        Assert.NotEqual(ConnectionFingerprint.Of(Doc(baseline) with { Aws = null }), fingerprint);   // a document config without settings
+    }
+
+    [Fact]
+    public void SaveTableNames_RoundTrips()
+    {
+        var cache = new MetadataCache(_dir);
+        var cfg = Doc(new AwsConfig("eu-west-3", AwsAuthKind.Profile, "dev"));
+
+        cache.SaveTableNames(cfg, ["orders", "customers"]);
+
+        var loaded = cache.Load(cfg);
+        Assert.Equal(["orders", "customers"], loaded.Select(t => t.Ref.Name));
+        Assert.All(loaded, t =>
+        {
+            Assert.Null(t.Ref.Schema);
+            Assert.False(t.IsView);
+            Assert.Empty(t.Columns);
+        });
+        Assert.Empty(cache.Load(Doc(new AwsConfig("us-east-1", AwsAuthKind.Profile, "dev"), cfg.Id)));   // another region: not offered
+    }
+
+    [Fact]
     public void Cache_Load_ReturnsEmpty_ForAnOldFileWithoutFingerprint()
     {
         var cache = new MetadataCache(_dir);

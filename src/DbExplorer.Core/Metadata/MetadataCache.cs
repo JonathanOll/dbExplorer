@@ -15,15 +15,23 @@ public class MetadataCache(string dir)
     private static readonly JsonSerializerOptions Options = new();
 
     /// <summary>Writes the names of the schema, stamped with the format version and the fingerprint of <paramref name="config"/>.</summary>
-    public void Save(ConnectionConfig config, IReadOnlyList<TableInfo> schema)
+    public void Save(ConnectionConfig config, IReadOnlyList<TableInfo> schema) =>
+        Write(config, schema.Select(t => new CachedTable(t.Ref, t.IsView, t.Columns.Select(c => c.Name).ToArray())).ToList());
+
+    /// <summary>
+    /// Writes the table names of a document connection (no schema, no columns: a DynamoDB table has none to list), in the same
+    /// file and format as <see cref="Save"/> so the search across connections reads both the same way.
+    /// </summary>
+    public void SaveTableNames(ConnectionConfig config, IReadOnlyList<string> names) =>
+        Write(config, names.Select(name => new CachedTable(new TableRef(null, name), false, [])).ToList());
+
+    private void Write(ConnectionConfig config, List<CachedTable> tables)
     {
         var file = new CachedTablesFile
         {
             Version = FormatVersion,
             Fingerprint = ConnectionFingerprint.Of(config),
-            Tables = schema
-                .Select(t => new CachedTable(t.Ref, t.IsView, t.Columns.Select(c => c.Name).ToArray()))
-                .ToList(),
+            Tables = tables,
         };
 
         Directory.CreateDirectory(dir);

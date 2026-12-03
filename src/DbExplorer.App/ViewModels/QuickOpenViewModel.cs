@@ -134,13 +134,15 @@ public sealed partial class QuickOpenViewModel : ObservableObject
     public static QuickOpenViewModel ForConnections(
         IEnumerable<ConnectionConfig> configs, Func<ConnectionConfig, bool> isConnected,
         Func<ConnectionConfig, Task<Session?>> connect, Func<Session, Task> afterConnect, StatusModel? status = null,
-        IReadOnlyList<ConnectionGroup>? groups = null)
+        IReadOnlyList<ConnectionGroup>? groups = null, Func<ConnectionConfig, Task>? connectDocument = null)
     {
         var items = configs
             .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
             .Select(c => new QuickOpenItem(c.Name, isConnected(c) ? "connected" : c.Kind.ToString(), async () =>
             {
-                if (await connect(c) is { } session) await afterConnect(session);
+                // A document connection has no SQL session: it connects and goes on to its tables on its own path.
+                if (connectDocument is not null && EngineCapabilities.For(c.Kind).IsDocument) await connectDocument(c);
+                else if (await connect(c) is { } session) await afterConnect(session);
             })
             {
                 Icon = "IconDatabase",

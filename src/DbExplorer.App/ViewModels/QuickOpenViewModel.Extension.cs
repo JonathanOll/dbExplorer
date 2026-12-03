@@ -8,9 +8,10 @@ namespace DbExplorer.App.ViewModels;
 /// <summary>What the search of one connection needs to reach the other connections (their metadata cache, never a connect).</summary>
 /// <param name="Configs">Every connection, a snapshot; the searched one is left out.</param>
 /// <param name="Connect">Connects when a result of another connection is chosen.</param>
+/// <param name="Documents">Connects and opens the cached tables of document connections; null leaves those connections out.</param>
 public sealed record QuickOpenElsewhere(
     MetadataCache Cache, IReadOnlyList<ConnectionConfig> Configs, IReadOnlyList<ConnectionGroup> Groups,
-    Func<ConnectionConfig, Task<Session?>> Connect);
+    Func<ConnectionConfig, Task<Session?>> Connect, QuickOpenDocuments? Documents = null);
 
 // Scope extension: a word of the query names another connection, so the search of one connection looks at all of them.
 public sealed partial class QuickOpenViewModel

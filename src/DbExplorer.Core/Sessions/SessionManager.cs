@@ -10,7 +10,7 @@ namespace DbExplorer.Core.Sessions;
 /// <summary>
 /// One open session per connection: a <see cref="Session"/> for a SQL engine, a <see cref="DocumentSession"/> for a document
 /// engine. Opening a SQL session connects, loads the schema and writes the metadata cache; opening a document session lists
-/// its tables. Connecting always runs on the thread pool so a slow or unreachable host never blocks the caller's thread.
+/// its tables and caches their names. Connecting always runs on the thread pool so a slow or unreachable host never blocks the caller's thread.
 /// </summary>
 /// <remarks>
 /// A connect attempt (of either family) is shared by all concurrent callers for the same connection settings and runs on its
@@ -91,7 +91,7 @@ public class SessionManager(
 
     /// <summary>
     /// As <see cref="GetOrOpenAsync"/> for a document connection: the same sharing, replacement and cancellation rules. Opening
-    /// lists the tables; nothing is written to the metadata cache. A SQL connection is refused.
+    /// lists the tables and writes their names (only) to the metadata cache. A SQL connection is refused.
     /// </summary>
     public async Task<DocumentSession> GetOrOpenDocumentAsync(ConnectionConfig c, CancellationToken ct)
     {
@@ -211,10 +211,15 @@ public class SessionManager(
         var client = session.Client;
         var tables = await Task.Run(() => client.ListTablesAsync(ct), ct).ConfigureAwait(false);
 
-        lock (_gate)
+        lock (_cacheGate)
         {
-            if (!ReferenceEquals(_open.GetValueOrDefault(id), session)) return;   // closed or replaced meanwhile
-            session.ReplaceTables(tables);
+            lock (_gate)
+            {
+                if (!ReferenceEquals(_open.GetValueOrDefault(id), session)) return;   // closed or replaced meanwhile
+                session.ReplaceTables(tables);
+            }
+
+            TrySaveTableNames(session.Config, session.Tables);
         }
     }
 
@@ -319,6 +324,12 @@ public class SessionManager(
     {
         try { cache.Save(config, schema); }
         catch (Exception) { /* disk full, locked or read-only folder: quick-open across connections just lacks this one */ }
+    }
+
+    private void TrySaveTableNames(ConnectionConfig config, IReadOnlyList<string> names)
+    {
+        try { cache.SaveTableNames(config, names); }
+        catch (Exception) { /* as TrySaveCache: only the search across connections lacks this one */ }
     }
 
     private bool IsOpen(OpenSession session)
@@ -438,7 +449,8 @@ public class SessionManager(
         }
     }
 
-    // No metadata cache and no routines: quick open across connections would hand a document table to the SQL table opener.
+    // Only the table names reach the metadata cache (the search across connections opens them as document tabs), never routines.
+    // The cache fingerprint covers the AWS settings, so names listed for another region or endpoint are never offered.
     private async Task<OpenSession> OpenDocumentAsync(Attempt attempt)
     {
         var c = attempt.Config;
@@ -453,6 +465,10 @@ public class SessionManager(
             var tables = await client.ListTablesAsync(ct).ConfigureAwait(false);
             var session = TryRegister(attempt, latest => new DocumentSession(latest, driver, client, tables)) ?? throw Superseded();
             owned = true;
+
+            // Like the relational cache write: a failure must not fail the connect, and a session closed meanwhile writes nothing.
+            lock (_cacheGate)
+                if (IsOpen(session)) TrySaveTableNames(session.Config, ((DocumentSession)session).Tables);   // sorted, as listed
             return session;
         }
         finally

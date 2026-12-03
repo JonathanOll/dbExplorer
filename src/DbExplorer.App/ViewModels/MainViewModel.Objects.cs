@@ -46,7 +46,7 @@ public partial class MainViewModel
 
     /// <summary>Lets the search of one connection reach the cached objects of the others; null without a cache.</summary>
     private QuickOpenElsewhere? SearchElsewhere => _cache is { } cache
-        ? new(cache, Tree.Config.Connections.ToList(), Tree.Config.Groups.ToList(), Tree.EnsureConnectedAsync)
+        ? new(cache, Tree.Config.Connections.ToList(), Tree.Config.Groups.ToList(), Tree.EnsureConnectedAsync, SearchDocuments)
         : null;
 
     /// <summary>Adds the type chips, remembered in the settings.</summary>

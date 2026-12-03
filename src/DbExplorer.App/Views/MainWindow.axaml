@@ -450,7 +450,7 @@
                             <MenuItem.Icon><PathIcon Data="{StaticResource IconScript}" /></MenuItem.Icon>
                           </MenuItem>
                           <MenuItem Header="Go to table…" Command="{Binding Tree.PickTableOnCommand}" CommandParameter="{Binding}" InputGesture="{views:ShortcutGesture go.table}"
-                                    IsEnabled="{Binding Capabilities.HasSqlScripts}" ToolTip.Tip="{Binding NoScriptsTip}" ToolTip.ShowOnDisabled="True">
+                                    IsEnabled="{Binding Capabilities.HasTableTabs}" ToolTip.Tip="{Binding NoTablePickerTip}" ToolTip.ShowOnDisabled="True">
                             <MenuItem.Icon><PathIcon Data="{StaticResource IconTable}" /></MenuItem.Icon>
                           </MenuItem>
                           <MenuItem Header="ER diagram" Command="{Binding Tree.ShowDiagramCommand}" CommandParameter="{Binding}"

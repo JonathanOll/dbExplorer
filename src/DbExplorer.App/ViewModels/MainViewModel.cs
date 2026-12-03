@@ -792,6 +792,12 @@ public partial class MainViewModel : ObservableObject
                 return;
             }
 
+            if (EngineCapabilities.For(target.Kind).IsDocument)
+            {
+                await ShowDocumentTablePickerAsync(target);
+                return;
+            }
+
             var session = Tree.FindSession(target.Id) ?? await Tree.EnsureConnectedAsync(target);
             if (session is null) return;   // the tree already said why
             ShowTablePicker(session);
@@ -811,8 +817,44 @@ public partial class MainViewModel : ObservableObject
         Show(picker);
     }
 
+    /// <summary>
+    /// Ctrl+T on a document connection: connects it if needed (the user asked for its tables), then lists the tables of the live
+    /// session. A connect that fails opens nothing: the tree already told the status bar why.
+    /// </summary>
+    private async Task ShowDocumentTablePickerAsync(ConnectionConfig target)
+    {
+        var session = Tree.FindDocumentSession(target.Id) ?? await Tree.EnsureDocumentConnectedAsync(target);
+        if (session is null) return;
+        ShowDocumentTablePicker(session);
+    }
+
+    private void ShowDocumentTablePicker(DocumentSession session)
+    {
+        var picker = Filtered(DocumentTablesPicker(session, _lastTableQuery));
+        picker.ScopeHint = "Search all connections";
+        picker.OtherScope = () => BuildAllTablesPicker() is { } all ? Hinted(all, "Search this connection only") : null;
+        picker.CloseRequested += () => _lastTableQuery = picker.LastQuery;
+        Show(picker);
+    }
+
+    private QuickOpenViewModel DocumentTablesPicker(DocumentSession session, string query = "") =>
+        QuickOpenViewModel.ForDocumentTables(session, table =>
+        {
+            OpenDocumentTable(session.Config, table);
+            return Task.CompletedTask;
+        }, Status, query);
+
+    /// <summary>Lets a search over the cache open the tables of a document connection: connect through the tree, then its tab.</summary>
+    private QuickOpenDocuments SearchDocuments => new(
+        config => Tree.EnsureDocumentConnectedAsync(config),
+        (session, table) =>
+        {
+            OpenDocumentTable(session.Config, table);
+            return Task.CompletedTask;
+        });
+
     private QuickOpenViewModel? BuildAllTablesPicker() =>
-        _cache is { } cache ? QuickOpenViewModel.ForAllConnections(cache, Tree.Config.Connections.ToList(), Tree.EnsureConnectedAsync, OpenTable, Status, SearchObjects, Tree.Config.Groups.ToList()) : null;
+        _cache is { } cache ? QuickOpenViewModel.ForAllConnections(cache, Tree.Config.Connections.ToList(), Tree.EnsureConnectedAsync, OpenTable, Status, SearchObjects, Tree.Config.Groups.ToList(), SearchDocuments) : null;
 
     private static QuickOpenViewModel Hinted(QuickOpenViewModel vm, string hint)
     {
@@ -828,12 +870,13 @@ public partial class MainViewModel : ObservableObject
             Status.Info("No connection yet: add one with the + button of the navigator" + KeyHint.ThenPress("go.table"));
             return;
         }
-        var picker = QuickOpenViewModel.ForConnections(Tree.Config.Connections, c => Tree.FindSession(c.Id) is not null,
+        var picker = QuickOpenViewModel.ForConnections(Tree.Config.Connections,
+            c => Tree.FindSession(c.Id) is not null || Tree.FindDocumentSession(c.Id) is not null,
             Tree.EnsureConnectedAsync, session =>
             {
                 ShowTablePicker(session);
                 return Task.CompletedTask;
-            }, Status, Tree.Config.Groups.ToList());
+            }, Status, Tree.Config.Groups.ToList(), ShowDocumentTablePickerAsync);
         Show(picker);
     }
 
@@ -852,11 +895,19 @@ public partial class MainViewModel : ObservableObject
             var configs = Tree.Config.Connections.ToList(); // snapshot on the UI thread; the pool thread must not read the live list
             var groups = Tree.Config.Groups.ToList();
             var vm = await Task.Run(() =>
-                QuickOpenViewModel.ForAllConnections(cache, configs, Tree.EnsureConnectedAsync, OpenTable, Status, SearchObjects, groups));
-            if ((ActiveTab?.Connection ?? Tree.SelectedConnection) is { } current && Tree.FindSession(current.Id) is { } session)
+                QuickOpenViewModel.ForAllConnections(cache, configs, Tree.EnsureConnectedAsync, OpenTable, Status, SearchObjects, groups, SearchDocuments));
+            if ((ActiveTab?.Connection ?? Tree.SelectedConnection) is { } current)
             {
-                vm.ScopeHint = "Search this connection only";
-                vm.OtherScope = () => Hinted(TablesPicker(session), "Search all connections");
+                if (Tree.FindSession(current.Id) is { } session)
+                {
+                    vm.ScopeHint = "Search this connection only";
+                    vm.OtherScope = () => Hinted(TablesPicker(session), "Search all connections");
+                }
+                else if (Tree.FindDocumentSession(current.Id) is { } document)
+                {
+                    vm.ScopeHint = "Search this connection only";
+                    vm.OtherScope = () => Hinted(DocumentTablesPicker(document), "Search all connections");
+                }
             }
             Show(Filtered(vm));
         }
