@@ -22,7 +22,7 @@ public partial class MainViewModel : ObservableObject
         _cache = cache;
         Tree.TableOpener = OpenTable;
         Tree.DefinitionOpener = (session, name, sql) => OpenDefinition(session, name, sql);
-        Tree.ScriptOpener = () => NewScript();
+        Tree.ScriptOpener = connection => NewScript(connection);
         Tree.TablePickerOpener = ShowTablePicker;
         Tree.DiagramOpener = (connection, request) => OpenDiagram(connection, request);
         Tabs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmptyState));
@@ -38,6 +38,7 @@ public partial class MainViewModel : ObservableObject
         {
             if (e.PropertyName == nameof(ConnectionTreeViewModel.SelectedConnection))
             {
+                if (Tree.SelectedConnection is not null) _treePickedLast = true;
                 { OnPropertyChanged(nameof(CurrentConnection)); OnPropertyChanged(nameof(CurrentConnectionNode)); }
                 OnPropertyChanged(nameof(HasTarget));
                 OnPropertyChanged(nameof(WelcomeHint));
@@ -248,6 +249,7 @@ public partial class MainViewModel : ObservableObject
     {
         // Leaving a script tab is a good moment to persist it (the debounce may not have fired yet).
         (oldValue as ScriptTabViewModel)?.FlushPersist();
+        _treePickedLast = false;
         // The status bar names the connection of the active tab, which changes when the tab is switched to another group member.
         if (oldValue is not null) oldValue.PropertyChanged -= OnActiveTabPropertyChanged;
         if (newValue is not null) newValue.PropertyChanged += OnActiveTabPropertyChanged;
@@ -277,12 +279,13 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Ctrl+N: opens an empty script tab on the connection of the active tab, else the one selected in the tree.
-    /// Returns null, after a status message, when there is no such connection. Nothing is connected until it runs.
+    /// Ctrl+N: opens an empty script tab on <paramref name="on"/> if given (context menu), else on the connection the user
+    /// touched last: the tree selection or the active tab. Returns null, after a status message, when there is no such
+    /// connection. Nothing is connected until it runs.
     /// </summary>
-    public ScriptTabViewModel? NewScript()
+    public ScriptTabViewModel? NewScript(ConnectionConfig? on = null)
     {
-        if (ScriptTarget() is not { } connection)
+        if ((on is null ? ScriptTarget() : Tree.Config.Connections.FirstOrDefault(c => c.Id == on.Id) ?? on) is not { } connection)
         {
             Status.Info("Select a connection in the tree or open a tab first" + KeyHint.ThenPress("file.new-script"));
             return null;
@@ -666,10 +669,18 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>The connection a new script goes to: the active tab's, else the tree selection's. Always its latest saved settings.</summary>
+    /// <summary>True when the tree selection changed after the last tab switch: the user's latest pick is on the left.</summary>
+    private bool _treePickedLast;
+
+    /// <summary>
+    /// The connection a new script goes to: whichever the user touched last, the tree selection or the active tab; the other
+    /// one is the fallback. Always its latest saved settings.
+    /// </summary>
     private ConnectionConfig? ScriptTarget()
     {
-        var target = ActiveTab?.Connection ?? Tree.SelectedConnection;
+        var target = _treePickedLast
+            ? Tree.SelectedConnection ?? ActiveTab?.Connection
+            : ActiveTab?.Connection ?? Tree.SelectedConnection;
         if (target is null) return null;
         return Tree.Config.Connections.FirstOrDefault(c => c.Id == target.Id) ?? target;
     }

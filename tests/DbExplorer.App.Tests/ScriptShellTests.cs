@@ -53,6 +53,50 @@ public class ScriptShellTests : IDisposable
     }
 
     [Fact]
+    public async Task NewScript_AfterSelectingAnotherConnectionInTheTree_UsesTheTreeSelection()
+    {
+        var a = SqliteConn("A");
+        var b = SqliteConn("B");
+        var main = NewMain(a, b);
+        await main.OpenTable(SessionFor(b), new TableRef(null, "users"));
+        main.Tree.SelectedNode = main.Tree.NodeOf(a.Id);
+
+        var script = main.NewScript();
+
+        Assert.Equal(a.Id, script!.Connection.Id);
+    }
+
+    [Fact]
+    public async Task NewScript_AfterSwitchingTabFollowingATreeSelection_UsesTheActiveTab()
+    {
+        var a = SqliteConn("A");
+        var b = SqliteConn("B");
+        var main = NewMain(a, b);
+        await main.OpenTable(SessionFor(b), new TableRef(null, "users"));
+        main.Tree.SelectedNode = main.Tree.NodeOf(a.Id);
+        await main.OpenTable(SessionFor(b), new TableRef(null, "orders"));   // a new active tab: the lead goes back to the tabs
+
+        var script = main.NewScript();
+
+        Assert.Equal(b.Id, script!.Connection.Id);
+    }
+
+    [Fact]
+    public async Task NewScriptOn_OpensOnThatConnection_EvenWhenItIsAlreadySelectedAndAnotherTabIsActive()
+    {
+        var a = SqliteConn("A");
+        var b = SqliteConn("B");
+        var main = NewMain(a, b);
+        var nodeA = main.Tree.NodeOf(a.Id)!;
+        main.Tree.SelectedNode = nodeA;
+        await main.OpenTable(SessionFor(b), new TableRef(null, "users"));   // the tab switch hands the lead back to the tab
+
+        main.Tree.NewScriptOn(nodeA);
+
+        Assert.Equal(a.Id, ((ScriptTabViewModel)main.ActiveTab!).Connection.Id);
+    }
+
+    [Fact]
     public void NewScript_WithNoTab_UsesTheTreeSelection_AndNumbersScripts()
     {
         var a = SqliteConn("A");

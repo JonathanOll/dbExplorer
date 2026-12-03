@@ -109,8 +109,8 @@ public partial class ConnectionTreeViewModel : ObservableObject
         }
     }
 
-    /// <summary>Opens a script tab on the selected connection (wired to <see cref="MainViewModel.NewScript"/>).</summary>
-    public Action? ScriptOpener { get; set; }
+    /// <summary>Opens a script tab on the given connection (wired to <see cref="MainViewModel.NewScript"/>).</summary>
+    public Action<ConnectionConfig>? ScriptOpener { get; set; }
 
     /// <summary>Opens the table picker of the selected connection (wired to <see cref="MainViewModel.ShowTablePicker"/>).</summary>
     public Action? TablePickerOpener { get; set; }
@@ -873,7 +873,7 @@ public partial class ConnectionTreeViewModel : ObservableObject
         if (node is { HasError: true }) _status.Error($"Cannot connect to {node.Config.Name}: {node.ErrorMessage}");
     }
 
-    /// <summary>Context menu "New SQL script" on a connection: selects it, then opens the script tab like Ctrl+N.</summary>
+    /// <summary>Context menu "New SQL script" on a connection: selects it, then opens the script tab on it (not on the active tab's).</summary>
     [RelayCommand]
     public void NewScriptOn(ConnectionNodeViewModel? node)
     {
@@ -884,7 +884,7 @@ public partial class ConnectionTreeViewModel : ObservableObject
             return;
         }
         SelectedNode = node;
-        ScriptOpener?.Invoke();
+        ScriptOpener?.Invoke(node.Config);
     }
 
     /// <summary>Context menu "Open table…" on a connection: selects it, then opens the table picker like Ctrl+T (connecting first).</summary>
