@@ -183,6 +183,7 @@ public sealed class DynamoDbTreeTests : IDisposable
     [InlineData("tree-pick-table", "Not available for DynamoDB.")]
     [InlineData("main-table-picker", "Not available for DynamoDB.")]
     [InlineData("diagram", "No foreign keys in DynamoDB.")]
+    [InlineData("palette-diagram", "No foreign keys in DynamoDB.")]
     [InlineData("add-to-group", "Not available for DynamoDB.")]
     [InlineData("add-to-group-menu", "Not available for DynamoDB.")]
     [InlineData("ensure-connected", "Not available for DynamoDB.")]
@@ -221,6 +222,11 @@ public sealed class DynamoDbTreeTests : IDisposable
             case "diagram":
                 _tree.ShowDiagram(Node);
                 break;
+            case "palette-diagram":
+                var choice = DiagramChoice(main, _doc);
+                Assert.Equal("No foreign keys in DynamoDB.", choice.DisabledReason);   // greyed in the palette
+                await choice.Run!();   // and refused even if run anyway
+                break;
             case "add-to-group":
                 Assert.False(_tree.AddToGroup(_doc, _group));
                 break;
@@ -240,6 +246,24 @@ public sealed class DynamoDbTreeTests : IDisposable
         Assert.Empty(_fx.Dialogs.ChooseOptions);
         Assert.Equal([_sqlite.Id], _tree.Config.Groups.Single().ConnectionIds);
         Assert.Empty(_driver.Clients);   // nothing was connected on the way
+    }
+
+    private static AppCommand DiagramChoice(MainViewModel main, ConnectionConfig connection) =>
+        main.Registry.Snapshot().Single(c => c.Id == "diagram.open").Choices!().Single(c => c.Id == $"diagram.open.{connection.Id}");
+
+    [Fact]
+    public async Task PaletteDiagram_OnARelationalConnection_StillOpensTheDiagram()
+    {
+        var main = new MainViewModel(_tree, _fx.Status, _fx.Cache);
+        var choice = DiagramChoice(main, _sqlite);
+        Assert.True(choice.IsEnabled);
+
+        await choice.Run!();
+
+        var tab = Assert.IsType<DiagramTabViewModel>(Assert.Single(main.Tabs));
+        await tab.Pending;
+        Assert.Null(tab.Error);
+        Assert.Equal(["users"], tab.Scene!.Model.Tables.Select(t => t.Ref.Name));
     }
 
     [Fact]

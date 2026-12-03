@@ -90,7 +90,7 @@ public sealed class DiagramTabViewModelTests : IDisposable
     public async Task ColumnModeSearchAndOpening()
     {
         var (main, _, config) = Shell();
-        var tab = main.OpenDiagram(config, new DiagramRequest());
+        var tab = main.OpenDiagram(config, new DiagramRequest())!;
         await tab.Pending;
         var centred = new List<string>();
         tab.CentreRequested += i => centred.Add(tab.Scene!.Model.Tables[i].Ref.Name);
@@ -117,7 +117,7 @@ public sealed class DiagramTabViewModelTests : IDisposable
     public async Task Reload_ReadsTheDatabaseAgain()
     {
         var (main, _, config) = Shell();
-        var tab = main.OpenDiagram(config, new DiagramRequest());
+        var tab = main.OpenDiagram(config, new DiagramRequest())!;
         await tab.Pending;
 
         _fx.CreateSqliteFileWith("shop.db", "CREATE TABLE added (id INTEGER PRIMARY KEY);");

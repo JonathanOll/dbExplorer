@@ -200,7 +200,8 @@ public partial class MainViewModel
         var none = diagram is null ? "Open an ER diagram first" : null;
 
         yield return Pick("diagram.open", category, "Show ER diagram of…", "IconDiagram",
-            () => Connections("diagram.open", category, node => Do(() => OpenDiagram(node.Config, new DiagramRequest()))),
+            () => Connections("diagram.open", category, node => Do(() => OpenDiagram(node.Config, new DiagramRequest())),
+                disabled: node => node.NoDiagramTip),
             HasConnections ? null : "Add a connection first", "schema relations foreign keys entity database");
         yield return Entry("diagram.neighbours", category, "Show ER diagram around this table", "IconDiagram",
             Do(() => OpenDiagram(table!.Connection, new DiagramRequest(Table: table.Table))),
