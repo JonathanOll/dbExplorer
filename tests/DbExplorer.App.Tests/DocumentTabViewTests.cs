@@ -267,13 +267,13 @@ public sealed class DocumentTabViewTests : IDisposable
         foreach (var sql in copyAs.Where(i => i.Header is string h && h.StartsWith("SQL", StringComparison.OrdinalIgnoreCase)))
         {
             Assert.False(sql.IsEnabled);
-            Assert.Equal(DocumentTabViewModel.CopyAsSqlUnavailableText, ToolTip.GetTip(sql));
+            Assert.Equal("Not available for DynamoDB. Export as JSON or CSV.", ToolTip.GetTip(sql));
         }
         Assert.Equal(2, copyAs.Count(i => i.Header is string h && h.StartsWith("SQL", StringComparison.OrdinalIgnoreCase)));
         var edit = items.Single(i => Equals(i.Header, "Edit…"));
         Assert.True(edit.IsVisible);
         Assert.False(edit.IsEnabled);
-        Assert.Equal(DocumentTabViewModel.EditUnavailableText, ToolTip.GetTip(edit));
+        Assert.Equal("Editing DynamoDB items is not available yet.", ToolTip.GetTip(edit));
         Assert.DoesNotContain(items, i => Equals(i.Header, "Edit cell") && i.IsVisible);
 
         copyAs.Single(i => Equals(i.Header, "JSON")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));

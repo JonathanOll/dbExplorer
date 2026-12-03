@@ -158,6 +158,21 @@ public sealed partial class ConnectionNodeViewModel(ConnectionConfig config) : T
     /// <summary>The refusal of the ER diagram on an engine without foreign keys: "No foreign keys in DynamoDB."</summary>
     public static string NoDiagramTipFor(DbKind kind) => $"No foreign keys in {kind.ShortName()}.";
 
+    // The texts below are the single source of every "why is this off" of a document connection (palette, menus, welcome
+    // cards, search, the document tab). Each is shown only where the matching capability is false.
+
+    /// <summary>Plans and statistics on an engine without them: "DynamoDB provides no execution plan."</summary>
+    public static string NoPlanTipFor(DbKind kind) => $"{kind.ShortName()} provides no execution plan.";
+
+    /// <summary>SQL INSERT / UPDATE export and copy on an engine without SQL: "Not available for DynamoDB. Export as JSON or CSV."</summary>
+    public static string NoSqlExportTipFor(DbKind kind) => $"{NotAvailableTip(kind)} Export as JSON or CSV.";
+
+    /// <summary>Editing the items of a document table: "Editing DynamoDB items is not available yet."</summary>
+    public static string NoEditTipFor(DbKind kind) => $"Editing {kind.ShortName()} items is not available yet.";
+
+    /// <summary>The data search on an engine whose only way to look at every value is a billed full Scan.</summary>
+    public const string NoDataSearchTip = "Would require a full Scan of every table.";
+
     /// <summary>Owner whose commands the context menu binds to.</summary>
     public ConnectionTreeViewModel? Tree { get; set; }
     public bool IsReadOnly => Config.ReadOnly;
@@ -183,7 +198,8 @@ public sealed partial class ConnectionNodeViewModel(ConnectionConfig config) : T
         {
             var lines = new List<string> { Config.Name, $"{Config.Kind.Display()} · {Target(Config)}", StateText };
             if (Config.Environment != DbEnvironment.None) lines.Add($"Environment: {Config.Environment.Label()}");
-            if (Config.ReadOnly) lines.Add("Read-only: no editing, scripts refuse writes");
+            // An engine without scripts has nothing that "refuses writes": the plain word is the whole truth.
+            if (Config.ReadOnly) lines.Add(Capabilities.HasSqlScripts ? "Read-only: no editing, scripts refuse writes" : "Read-only");
             if (HasError) lines.Add("Double-click to retry");
             return string.Join(Environment.NewLine, lines);
         }

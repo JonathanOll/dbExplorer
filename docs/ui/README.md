@@ -177,6 +177,12 @@ current-cell frame: 2 px accent, inside the cell).
   "Amazon DynamoDB · eu-west-3 · profile dev-sso" (or the endpoint). Its menu dims "New SQL script", "Go to table…", "ER diagram"
   and "Add to group…" with the reason as tooltip ("Not available for DynamoDB.", "No foreign keys in DynamoDB."); the same
   commands reached another way (shortcut, palette, drag onto a group) refuse with that message in the status bar.
+  Everywhere else a relational feature is offered for a DynamoDB connection or tab it is dimmed with one of the spec's sentences,
+  all from `ConnectionNodeViewModel` (`NotAvailableTip`, `NoDiagramTipFor`, `NoPlanTipFor`, `NoSqlExportTipFor`, `NoEditTipFor`,
+  `NoDataSearchTip`): the palette rows (connection rows use the engine icon), File > New SQL script / Open script file, Upgrade
+  database, the welcome "New SQL script" card, the plan and statistics entries while a document tab is active, and the data search
+  connection combo (the DynamoDB row stays listed, dimmed, "Would require a full Scan of every table."). A read-only DynamoDB row's
+  tooltip says only "Read-only".
   Double-click, `Enter` or the menu's "Open" on a table opens its document tab; the menu also has "Copy name".
   Scenes: `navigator-dynamodb`, `navigator-dynamodb-tooltip`, `navigator-dynamodb-keys`.
 - **Environment** ([docs/environments.md](../environments.md)): always `views:EnvironmentBadge` (a word on a status-tinted pill:

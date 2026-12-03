@@ -1,0 +1,131 @@
+# A read-only IAM policy for DynamoDB
+
+dbExplorer only reads a DynamoDB account: it lists the tables, describes them, and reads items with `Scan` or `Query`. It
+never writes. The policies below grant exactly that, so a connection keeps working while the account cannot be changed
+through it, whatever the app does.
+
+Every action and condition key on this page was checked against the AWS documentation on 2026-12-03:
+
+- Actions, resource types and condition keys of DynamoDB (Service Authorization Reference):
+  <https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazondynamodb.html>
+- Condition keys for fine-grained access (`dynamodb:LeadingKeys`, `dynamodb:Select`, `dynamodb:Attributes`):
+  <https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/specifying-conditions.html>
+- PartiQL and IAM (`dynamodb:PartiQLSelect`, `dynamodb:FullTableScan`):
+  <https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ql-iam.html>
+
+## What the app calls
+
+| What you do in dbExplorer | API call | IAM action | Resource |
+| --- | --- | --- | --- |
+| Connect, refresh the navigator | `ListTables` | `dynamodb:ListTables` | `*` (the action has no resource type) |
+| Open a table (keys, indexes, item count) | `DescribeTable` | `dynamodb:DescribeTable` | the table |
+| The TTL line of the Structure panel | `DescribeTimeToLive` | `dynamodb:DescribeTimeToLive` | the table |
+| Read with a key condition | `Query` | `dynamodb:Query` | the table, or the index read from |
+| Read without a key condition | `Scan` | `dynamodb:Scan` | the table, or the index read from |
+| PartiQL `SELECT` (a later version) | `ExecuteStatement` | `dynamodb:PartiQLSelect` | the table or index |
+
+A denied `DescribeTimeToLive` is not an error: the Structure panel shows the TTL as `unknown`. A denied `Scan` or `Query`
+shows the AWS message in the tab.
+
+The ARN of a table is `arn:${Partition}:dynamodb:${Region}:${Account}:table/${TableName}`, of an index
+`arn:${Partition}:dynamodb:${Region}:${Account}:table/${TableName}/index/${IndexName}`. A `Query` or `Scan` on an index is
+authorized against the index ARN, so the policies list `table/NAME/index/*` next to the table.
+
+## The policy
+
+Replace the region, the account and the table names (or use `table/*` for every table of the account in that region).
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ListTheTables",
+      "Effect": "Allow",
+      "Action": "dynamodb:ListTables",
+      "Resource": "*"
+    },
+    {
+      "Sid": "DescribeAndReadItems",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:DescribeTable",
+        "dynamodb:DescribeTimeToLive",
+        "dynamodb:Query",
+        "dynamodb:Scan",
+        "dynamodb:PartiQLSelect"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:eu-west-3:123456789012:table/orders",
+        "arn:aws:dynamodb:eu-west-3:123456789012:table/orders/index/*"
+      ]
+    }
+  ]
+}
+```
+
+`dynamodb:PartiQLSelect` is only needed once dbExplorer runs PartiQL; it can be left out until then.
+
+## A stricter variant: no full table scan
+
+There is **no condition key that denies a full `Scan`**. The Service Authorization Reference lists these keys for
+`dynamodb:Scan`: `aws:ResourceTag/${TagKey}`, `dynamodb:Attributes`, `dynamodb:ReturnConsumedCapacity`,
+`dynamodb:ReturnValues` and `dynamodb:Select`. None of them limits how much of the table is read: `dynamodb:Select` and
+`dynamodb:Attributes` restrict which attributes come back, not which items. `dynamodb:LeadingKeys` is not sent with a
+`Scan` ("it does not operate on a single partition key value"), and `dynamodb:FullTableScan` exists, but only for
+`dynamodb:PartiQLSelect`.
+
+So the supported way to forbid full table scans is to **grant `Query` and not `Scan`**. dbExplorer then still lists,
+describes and queries the tables; choosing "Scan" in a tab shows the AWS permission error instead of reading.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ListTheTables",
+      "Effect": "Allow",
+      "Action": "dynamodb:ListTables",
+      "Resource": "*"
+    },
+    {
+      "Sid": "DescribeAndQueryOnly",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:DescribeTable",
+        "dynamodb:DescribeTimeToLive",
+        "dynamodb:Query",
+        "dynamodb:PartiQLSelect"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:eu-west-3:123456789012:table/orders",
+        "arn:aws:dynamodb:eu-west-3:123456789012:table/orders/index/*"
+      ]
+    },
+    {
+      "Sid": "NoFullTableScanInPartiQL",
+      "Effect": "Deny",
+      "Action": "dynamodb:PartiQLSelect",
+      "Resource": [
+        "arn:aws:dynamodb:eu-west-3:123456789012:table/orders",
+        "arn:aws:dynamodb:eu-west-3:123456789012:table/orders/index/*"
+      ],
+      "Condition": { "Bool": { "dynamodb:FullTableScan": "true" } }
+    }
+  ]
+}
+```
+
+The last statement follows the AWS example "Allow select statements and deny full table scan statements in PartiQL for
+DynamoDB" (ql-iam page above): a PartiQL `SELECT` that would scan the whole table is refused, one with a key condition runs.
+
+To go further, `Query` can be limited to some partition key values with `dynamodb:LeadingKeys`. AWS requires the
+`ForAllValues` modifier and recommends a `Null` condition next to it, because a `ForAllValues` condition is true when the
+key is absent from the request (see "Example 8" on the fine-grained access page). This narrows what can be read, it is not
+needed to stop scans.
+
+## Where the policy goes
+
+Attach it to the identity the connection signs in with: the IAM user of the access keys, or the role of the AWS profile
+(for an SSO profile, the permission set). dbExplorer never uses the default credential chain: it is always the profile or
+the keys of the connection.

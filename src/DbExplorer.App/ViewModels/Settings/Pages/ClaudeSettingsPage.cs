@@ -32,7 +32,9 @@ public sealed class ClaudeConnectionRow(ClaudeSettingsPage page, ConnectionConfi
     public string Name => connection.Name;
     public DbEnvironment Environment => connection.Environment;
 
-    public string Detail => connection.IsProduction ? $"{Engine} · production connections are never available"
+    // The page filters document connections out; the first branch keeps a row built anyway from claiming an interactive sign-in.
+    public string Detail => EngineCapabilities.For(connection.Kind).IsDocument ? $"{Engine} · not available to Claude Code yet"
+        : connection.IsProduction ? $"{Engine} · production connections are never available"
         : ClaudePolicy.CannotConnectUnattended(connection) is not null ? $"{Engine} · interactive sign-in: Claude Code cannot connect"
         : Engine;
 

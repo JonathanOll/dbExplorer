@@ -64,6 +64,9 @@ public partial class MainViewModel
     {
         var s = ActiveScript;
         var none = s is null ? "Open a script tab first" : null;
+        // On a document tab the plan entries say why the engine has none, not "open a script tab".
+        var noPlan = ActiveTabPlanTip(c => c.HasPlans);
+        var noStatistics = ActiveTabPlanTip(c => c.HasStatistics);
         var run = none ?? s!.RunDisabledReason;
         var noGroup = none ?? (s!.HasGroupSwitch ? null : "This connection is not in a group with other databases");
 
@@ -92,14 +95,14 @@ public partial class MainViewModel
         yield return Entry("script.format", "Script", "Format SQL", "IconFormat", Do(() => s!.FormatSql()), none,
             "beautify indent pretty");
         yield return Entry("script.estimated-plan", "Script", "Show estimated execution plan", "IconSchema",
-            () => s!.ShowEstimatedPlanAsync(), run, "explain");
+            () => s!.ShowEstimatedPlanAsync(), noPlan ?? run, "explain");
         yield return Entry("script.actual-plan", "Script", "Include actual execution plan", "IconSchedule",
             Do(() => s!.ActualPlanEnabled = !s.ActualPlanEnabled),
-            none ?? (s!.CanUseActualPlan ? null : "SQLite only has an estimated plan"), "explain analyze toggle",
+            noPlan ?? none ?? (s!.CanUseActualPlan ? null : "SQLite only has an estimated plan"), "explain analyze toggle",
             s is null ? null : OnOff(s.ActualPlanEnabled));
         yield return Entry("script.statistics", "Script", "Include execution statistics", "IconCount",
             Do(() => s!.StatisticsEnabled = !s.StatisticsEnabled),
-            none ?? (s!.CanUseStatistics ? null : "Only SQL Server has IO and time statistics"), keywords: "io time toggle",
+            noStatistics ?? none ?? (s!.CanUseStatistics ? null : "Only SQL Server has IO and time statistics"), keywords: "io time toggle",
             detail: s is null ? null : OnOff(s.StatisticsEnabled));
         yield return Pick("script.row-limit", "Script", "Set row limit…", "IconFilter",
             () => ScriptTabViewModel.RowLimitPresets.Select(limit => Entry($"script.row-limit.{limit}", "Script",
@@ -119,7 +122,9 @@ public partial class MainViewModel
         var t = ActiveTab as TableTabViewModel;
         // A document table reloads like a table; the rest (columns, WHERE, count, edits) belongs to relational tables.
         var none = t is not null ? null : ActiveTab is DocumentTabViewModel ? NotForDocumentTables : "Open a table first";
-        var pending = none ?? (t!.HasPendingEdits ? null : "No pending changes");
+        // Adding, saving and reverting rows are the editing of a table: a document tab says editing is not there yet.
+        var noEdit = ActiveTab is DocumentTabViewModel { Connection: var dc } ? ConnectionNodeViewModel.NoEditTipFor(dc.Kind) : null;
+        var pending = noEdit ?? none ?? (t!.HasPendingEdits ? null : "No pending changes");
 
         yield return Entry("table.reload", "Table", "Reload the data", "IconRefresh", () => RefreshActiveTableAsync(),
             CanReloadActiveTab ? null : "Open a table first", "refresh");
@@ -134,7 +139,7 @@ public partial class MainViewModel
         yield return Entry("table.previous-page", "Table", "Previous page", "IconChevronLeft", () => t!.PrevPage(),
             none ?? (t!.PageIndex > 0 ? null : "This is the first page"));
         yield return Entry("table.add-row", "Table", "Add a row", "IconAdd", Do(() => t!.AddRow()),
-            none ?? (t!.CanInsert ? null : t.AddRowTip), keywords: "insert new");
+            noEdit ?? none ?? (t!.CanInsert ? null : t.AddRowTip), keywords: "insert new");
         yield return Entry("table.review-save", "Table", "Review and save changes…", "IconSave", () => t!.ReviewAndSaveAsync(),
             pending, "apply commit edits");
         yield return Entry("table.revert", "Table", "Revert pending changes", "IconUndo", Do(() => t!.Revert()), pending, keywords: "discard undo");
@@ -243,12 +248,12 @@ public partial class MainViewModel
 
     private IEnumerable<AppCommand> FileCommands()
     {
-        var noTarget = CurrentConnection is null ? "Select a connection in the navigator first" : null;
+        var noTarget = CurrentConnection is null ? "Select a connection in the navigator first" : NoScriptsTip;
         var noLibrary = _library is null || _recent is null ? "No script library here" : null;
 
         yield return Entry("file.new-script", "File", "New SQL script", "IconScript", Do(() => NewScript()), noTarget, "query editor");
         yield return Pick("file.new-script-on", "File", "New SQL script on…", "IconScript",
-            () => Connections("file.new-script-on", "File", node => Do(() => Tree.NewScriptOn(node))),
+            () => Connections("file.new-script-on", "File", node => Do(() => Tree.NewScriptOn(node)), disabled: node => node.NoScriptsTip),
             HasConnections ? null : "Add a connection first", "query editor connection");
         yield return Entry("file.open-script", "File", "Open script file…", "IconFileOpen", () => OpenScriptFileAsync(), noTarget);
         yield return Pick("file.recent-script", "File", "Open recent script…", "IconFileOpen",
@@ -316,7 +321,8 @@ public partial class MainViewModel
             .Select(node =>
             {
                 var detail = string.Join(" · ", new[] { node.IsConnected ? "connected" : null, node.Config.Folder }.Where(x => x is not null));
-                return Entry($"{id}.{node.Config.Id}", category, node.Config.Name, "IconDatabase", run(node), disabled?.Invoke(node),
+                return Entry($"{id}.{node.Config.Id}", category, node.Config.Name, Views.EngineIcon.ShapeKey(node.Config.Kind), run(node),
+                    disabled?.Invoke(node),
                     keywords: node.Config.Folder, detail: detail.Length > 0 ? detail : null)
                     with { Environment = node.Config.Environment };
             })
@@ -372,7 +378,7 @@ public partial class MainViewModel
                 .Select(choice => choice with { Run = null, Choices = () => FolderTargets(choice.Id) }).ToList(),
             none ?? (Tree.Config.Folders.Count == 0 ? "Create a folder first" : null));
         yield return OnConnection("connection.add-to-group", "Add connection to group…", "IconGroupAdd",
-            node => () => Tree.AddToGroupCommand.ExecuteAsync(node));
+            node => () => Tree.AddToGroupCommand.ExecuteAsync(node), disabled: node => node.NoGroupsTip);
         yield return OnConnection("connection.delete", "Delete connection…", "IconDelete",
             node => () => Tree.DeleteConnectionCommand.ExecuteAsync(node), keywords: "remove");
         yield return Entry("connection.import-dbeaver", category, "Import from DBeaver…", "IconImport",
@@ -535,7 +541,7 @@ public partial class MainViewModel
                 return OpenUpgradeCommand.ExecuteAsync(null);
             },
             noDialogs ?? (string.IsNullOrWhiteSpace(Tree.Config.DbUpdatePath) ? "Set the dbupdate folder in Settings, Database upgrade"
-                : CurrentConnection is null ? "Select a connection first" : null), keywords: "migration scripts dbupdate");
+                : CurrentConnection is null ? "Select a connection first" : NoScriptsTip), keywords: "migration scripts dbupdate");
         yield return Entry("app.claude-code", category, "Open in Claude Code", "IconConsole",
             () => OpenInClaudeCodeCommand.ExecuteAsync(null), _claude is null ? "Not available here" : null,
             keywords: "ai assistant mcp terminal anthropic");

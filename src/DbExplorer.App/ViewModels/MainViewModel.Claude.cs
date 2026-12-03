@@ -144,6 +144,9 @@ public partial class MainViewModel
 
     private ClaudeAppReply ReadActiveTab()
     {
+        // A document table is not offered to Claude Code yet; the reply names neither its connection nor its table.
+        if (ActiveTab is DocumentTabViewModel { Connection: var document })
+            return new ClaudeAppReply(false, $"The active tab is a {document.Kind.ShortName()} table: reading it is not available to Claude Code yet.");
         if (ActiveTab is not ScriptTabViewModel tab) return new ClaudeAppReply(false, "The active tab is not a script tab.");
         var connection = Tree.Config.Connections.FirstOrDefault(c => c.Id == tab.Connection.Id);
         if (connection is null) return new ClaudeAppReply(false, "The connection of the active tab no longer exists.");

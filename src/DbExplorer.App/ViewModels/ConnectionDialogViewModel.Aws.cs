@@ -52,14 +52,29 @@ public partial class ConnectionDialogViewModel
     {
         get
         {
-            if (!IsDocument) return [];
+            // A relational kind never reads the AWS files. Once they were read, the list stays: emptying it would make the
+            // profile drop-down drop its selection, and the binding does not put back a value that did not change.
+            if (!IsDocument && _awsProfileList is null) return [];
             var names = AwsProfileList().Select(p => p.Name).ToList();
             if (_existing?.Aws?.Profile is { Length: > 0 } saved && !names.Contains(saved)) names.Add(saved);
             return names;
         }
     }
 
-    [ObservableProperty] private string? _awsProfile;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SelectedAwsProfile))] private string? _awsProfile;
+
+    /// <summary>
+    /// Bridge between the profile drop-down and <see cref="AwsProfile"/>: another kind empties the list and the combo then
+    /// selects null, which must not forget the profile when the user comes back to DynamoDB.
+    /// </summary>
+    public string? SelectedAwsProfile
+    {
+        get => AwsProfile;
+        set { if (value is not null) AwsProfile = value; }
+    }
+
+    /// <summary>The checkbox under the secret field, named after the secret it removes.</summary>
+    public string ClearSavedPasswordText => IsDocument ? "Remove the saved secret access key" : "Remove the saved password";
 
     /// <summary>The custom endpoint as typed; named so it does not hide the <see cref="Core.Documents.AwsEndpoint"/> class.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(AwsEndpointNote), nameof(AwsEndpointWarning))]
@@ -95,6 +110,8 @@ public partial class ConnectionDialogViewModel
     private void FollowKindWithAws()
     {
         OnPropertyChanged(nameof(AwsProfileNames));
+        OnPropertyChanged(nameof(SelectedAwsProfile));   // after the list: the combo finds the kept profile in it again
+        OnPropertyChanged(nameof(ClearSavedPasswordText));
         OnPropertyChanged(nameof(ShowAwsProfile));
         OnPropertyChanged(nameof(ShowAwsKeys));
         OnPropertyChanged(nameof(UserLabel));

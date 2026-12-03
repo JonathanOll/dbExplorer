@@ -48,6 +48,7 @@ public partial class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(HasTarget));
                 OnPropertyChanged(nameof(WelcomeHint));
                 OnPropertyChanged(nameof(WindowTitle));
+                NotifyScriptTarget();
                 // with no tab open, the selection is what the status bar names: a message about another connection goes
                 if (ActiveTab is null) Status.ClearOtherConnections(CurrentConnection?.Id);
             }
@@ -117,21 +118,61 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Tooltip of View, Go to column: why it is disabled, null while a table tab is active.</summary>
     public string? TableMenuTip => HasActiveTable ? null : "Open a table first";
 
+    /// <summary>Why "Estimated execution plan" is disabled, null while a script tab is active.</summary>
+    public string? EstimatedPlanMenuTip => ActiveTabPlanTip(c => c.HasPlans) ?? ScriptMenuTip;
+
     /// <summary>Why "Include actual plan" is disabled, null when it can be used.</summary>
-    public string? ActualPlanMenuTip => ActiveScript is not { } s ? NoScriptTab
-        : s.CanUseActualPlan ? null : "SQLite only has an estimated plan";
+    public string? ActualPlanMenuTip => ActiveTabPlanTip(c => c.HasPlans) ?? (ActiveScript is not { } s ? NoScriptTab
+        : s.CanUseActualPlan ? null : "SQLite only has an estimated plan");
 
     /// <summary>Why "Include statistics" is disabled, null when it can be used.</summary>
-    public string? StatisticsMenuTip => ActiveScript is not { } s ? NoScriptTab
-        : s.CanUseStatistics ? null : "Only SQL Server has IO and time statistics";
+    public string? StatisticsMenuTip => ActiveTabPlanTip(c => c.HasStatistics) ?? (ActiveScript is not { } s ? NoScriptTab
+        : s.CanUseStatistics ? null : "Only SQL Server has IO and time statistics");
+
+    /// <summary>
+    /// The plan refusal of the active document tab ("DynamoDB provides no execution plan."), null for any other tab. Only a
+    /// document tab: a relational engine without statistics keeps its own, more precise, script-tab wording.
+    /// </summary>
+    private string? ActiveTabPlanTip(Func<EngineCapabilities, bool> has) =>
+        ActiveTab is DocumentTabViewModel { Connection: var c } && !has(EngineCapabilities.For(c.Kind))
+            ? ConnectionNodeViewModel.NoPlanTipFor(c.Kind)
+            : null;
+
+    /// <summary>
+    /// Why New SQL script, Open script file and Upgrade database are off for the connection they would use (one without SQL
+    /// scripts); null when that connection has scripts or there is none (each command then says what to select).
+    /// </summary>
+    public string? NoScriptsTip => ScriptTarget() is { } c && !EngineCapabilities.For(c.Kind).HasSqlScripts
+        ? ConnectionNodeViewModel.NotAvailableTip(c.Kind)
+        : null;
+
+    /// <summary>False while the connection the script commands would use has no SQL scripts.</summary>
+    public bool CanUseScripts => NoScriptsTip is null;
+
+    /// <summary>The welcome "New SQL script" card: needs a target, and a target with scripts.</summary>
+    public bool CanNewScriptCard => HasTarget && CanUseScripts;
+
+    /// <summary>Tooltip of the welcome "New SQL script" card: why it is off, else which connection it uses.</summary>
+    public string NewScriptCardTip => NoScriptsTip ?? WelcomeHint;
 
     private void NotifyMenuTips()
     {
         OnPropertyChanged(nameof(ScriptMenuTip));
         OnPropertyChanged(nameof(SaveAsMenuTip));
         OnPropertyChanged(nameof(TableMenuTip));
+        OnPropertyChanged(nameof(EstimatedPlanMenuTip));
         OnPropertyChanged(nameof(ActualPlanMenuTip));
         OnPropertyChanged(nameof(StatisticsMenuTip));
+        NotifyScriptTarget();
+    }
+
+    // The script commands follow the connection they would use: the active tab's or the navigator's selection.
+    private void NotifyScriptTarget()
+    {
+        OnPropertyChanged(nameof(NoScriptsTip));
+        OnPropertyChanged(nameof(CanUseScripts));
+        OnPropertyChanged(nameof(CanNewScriptCard));
+        OnPropertyChanged(nameof(NewScriptCardTip));
     }
 
     public ConnectionConfig? CurrentConnection => ActiveTab?.Connection ?? Tree.SelectedConnection;

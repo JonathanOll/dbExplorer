@@ -65,8 +65,10 @@
       <Border DockPanel.Dock="Top" Background="{DynamicResource DbxWindowBg}" BorderBrush="{DynamicResource DbxBorderSubtle}" BorderThickness="0,0,0,1">
         <Menu x:Name="MainMenu" Padding="4,0" AutomationProperties.Name="Main menu">
           <MenuItem Header="_File">
-            <MenuItem Header="_New SQL script" Command="{Binding NewScriptTabCommand}" InputGesture="{views:ShortcutGesture file.new-script}" />
-            <MenuItem Header="_Open script file…" Command="{Binding OpenScriptFileCommand}" InputGesture="{views:ShortcutGesture file.open-script}" />
+            <MenuItem Header="_New SQL script" Command="{Binding NewScriptTabCommand}" InputGesture="{views:ShortcutGesture file.new-script}"
+                      IsEnabled="{Binding CanUseScripts}" ToolTip.Tip="{Binding NoScriptsTip}" ToolTip.ShowOnDisabled="True" />
+            <MenuItem Header="_Open script file…" Command="{Binding OpenScriptFileCommand}" InputGesture="{views:ShortcutGesture file.open-script}"
+                      IsEnabled="{Binding CanUseScripts}" ToolTip.Tip="{Binding NoScriptsTip}" ToolTip.ShowOnDisabled="True" />
             <MenuItem Header="_Save script" Command="{Binding ActiveScript.SaveCommand, FallbackValue={x:Null}}" IsEnabled="{Binding HasActiveScript}" InputGesture="{views:ShortcutGesture file.save-script}"
                       ToolTip.Tip="{Binding ScriptMenuTip}" ToolTip.ShowOnDisabled="True" />
             <MenuItem Header="Save script _as…" Command="{Binding SaveScriptAsCommand}" IsEnabled="{Binding HasActiveScript}"
@@ -103,7 +105,7 @@
             <MenuItem Header="_Refresh schema" Command="{Binding Tree.RefreshSelectedCommand}" InputGesture="F5" />
             <MenuItem Header="Collapse _all" Command="{Binding Tree.CollapseAllCommand}" />
             <Separator />
-            <MenuItem Header="_Upgrade database…" Command="{Binding OpenUpgradeCommand}" />
+            <MenuItem Header="_Upgrade database…" Command="{Binding OpenUpgradeCommand}" IsEnabled="{Binding CanUseScripts}" ToolTip.Tip="{Binding NoScriptsTip}" ToolTip.ShowOnDisabled="True" />
             <Separator />
             <MenuItem Header="Open in _Claude Code" Command="{Binding OpenInClaudeCodeCommand}"
                       ToolTip.Tip="Open a terminal running Claude Code with the dbExplorer tools (set up in Settings, Claude Code)">
@@ -153,7 +155,7 @@
             </MenuItem>
             <Separator />
             <MenuItem Header="_Estimated execution plan" Command="{Binding ActiveScript.ShowEstimatedPlanCommand, FallbackValue={x:Null}}" IsEnabled="{Binding HasActiveScript}" InputGesture="{views:ShortcutGesture script.estimated-plan}"
-                      ToolTip.Tip="{Binding ScriptMenuTip}" ToolTip.ShowOnDisabled="True" />
+                      ToolTip.Tip="{Binding EstimatedPlanMenuTip}" ToolTip.ShowOnDisabled="True" />
             <MenuItem Header="Include actual _plan" ToggleType="CheckBox" IsChecked="{Binding ActiveScript.ActualPlanEnabled, Mode=TwoWay, FallbackValue=False}"
                       IsEnabled="{Binding ActiveScript.CanUseActualPlan, FallbackValue=False}" InputGesture="{views:ShortcutGesture script.actual-plan}"
                       ToolTip.Tip="{Binding ActualPlanMenuTip}" ToolTip.ShowOnDisabled="True" />
@@ -166,7 +168,7 @@
             <MenuItem Header="_Settings…" Command="{Binding OpenOptionsCommand}" InputGesture="{views:ShortcutGesture app.settings}">
               <MenuItem.Icon><PathIcon Data="{StaticResource IconSettings}" /></MenuItem.Icon>
             </MenuItem>
-            <MenuItem Header="_Upgrade database…" Command="{Binding OpenUpgradeCommand}" />
+            <MenuItem Header="_Upgrade database…" Command="{Binding OpenUpgradeCommand}" IsEnabled="{Binding CanUseScripts}" ToolTip.Tip="{Binding NoScriptsTip}" ToolTip.ShowOnDisabled="True" />
           </MenuItem>
 
           <MenuItem Header="_Help">
@@ -310,7 +312,7 @@
                     ToolTip.Tip="Settings" AutomationProperties.Name="Settings">
               <Button.Flyout>
                 <MenuFlyout Placement="TopEdgeAlignedRight" Opening="OnSettingsFlyoutOpening">
-                  <MenuItem Header="Upgrade database…" Command="{Binding OpenUpgradeCommand}" />
+                  <MenuItem Header="Upgrade database…" Command="{Binding OpenUpgradeCommand}" IsEnabled="{Binding CanUseScripts}" ToolTip.Tip="{Binding NoScriptsTip}" ToolTip.ShowOnDisabled="True" />
                   <MenuItem Header="Settings…" Command="{Binding OpenOptionsCommand}" InputGesture="{views:ShortcutGesture app.settings}" />
                   <MenuItem Header="Keyboard shortcuts" Command="{Binding ShowShortcutsCommand}" InputGesture="{views:ShortcutGesture app.shortcuts}" />
                   <Separator />
@@ -820,7 +822,7 @@
                   </Grid>
                 </Button>
                 <Button Classes="card" Command="{Binding NewScriptTabCommand}" IsVisible="{Binding HasConnections}"
-                        IsEnabled="{Binding HasTarget}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding WelcomeHint}">
+                        IsEnabled="{Binding CanNewScriptCard}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding NewScriptCardTip}">
                   <Grid ColumnDefinitions="Auto,*,Auto">
                     <PathIcon Classes="dim" Data="{StaticResource IconScript}" Width="20" Height="20" Margin="0,0,12,0" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">

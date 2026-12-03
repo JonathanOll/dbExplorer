@@ -315,6 +315,20 @@ public sealed class DynamoDbTreeTests : IDisposable
     }
 
     [Fact]
+    public void ReadOnlyTooltip_DoesNotMentionScripts()
+    {
+        Node.Config = _doc with { ReadOnly = true };
+        var lines = Node.Tooltip.Split(Environment.NewLine);
+        Assert.Contains("Read-only", lines);
+        Assert.DoesNotContain("script", Node.Tooltip, StringComparison.OrdinalIgnoreCase);
+
+        // A relational connection keeps the longer line: its scripts do refuse writes.
+        var sqlite = _tree.NodeOf(_sqlite.Id)!;
+        sqlite.Config = _sqlite with { ReadOnly = true };
+        Assert.Contains("Read-only: no editing, scripts refuse writes", sqlite.Tooltip);
+    }
+
+    [Fact]
     public void ContextMenuFlags_FollowCapabilities()
     {
         var doc = Node;

@@ -52,6 +52,9 @@ MySQL with binary logging also needs `log_bin_trust_function_creators = 1` (the 
 servers: `docker run -d -e MYSQL_ROOT_PASSWORD=pw -p 127.0.0.1:33306:3306 mysql:8.4` (or `mariadb:11.4` with
 `MARIADB_ROOT_PASSWORD`).
 
+The read-only IAM policy a real DynamoDB connection needs (and a stricter one without full scans) is in
+[dynamodb-iam.md](dynamodb-iam.md).
+
 DynamoDB has its own opt-in tests against DynamoDB Local: `DBX_DYNAMODB = 'http://127.0.0.1:8000'`, with
 `docker run -d -p 127.0.0.1:8000:8000 amazon/dynamodb-local`. Use `127.0.0.1`, not `localhost`: on Docker Desktop
 `localhost` tries IPv6 first and makes every first call about 2 seconds slower. The tests create uniquely named tables

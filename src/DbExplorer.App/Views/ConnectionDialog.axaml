@@ -199,7 +199,7 @@
               <Label Classes="cap" Content="_Profile" Target="{Binding #AwsProfileBox}" />
               <StackPanel Grid.Column="1" Spacing="4">
                 <ComboBox x:Name="AwsProfileBox" HorizontalAlignment="Stretch" ItemsSource="{Binding AwsProfileNames}"
-                          SelectedItem="{Binding AwsProfile}" PlaceholderText="Choose a profile" AutomationProperties.Name="AWS profile"
+                          SelectedItem="{Binding SelectedAwsProfile}" PlaceholderText="Choose a profile" AutomationProperties.Name="AWS profile"
                           Classes.error="{Binding AwsProfileError, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 <TextBlock Classes="fielderror" Text="{Binding AwsProfileError}"
                            IsVisible="{Binding AwsProfileError, Converter={x:Static ObjectConverters.IsNotNull}}" />
@@ -245,7 +245,7 @@
               </TextBox>
               <TextBlock Classes="fielderror" Text="{Binding AwsSecretError}" Margin="0,-4,0,0"
                          IsVisible="{Binding AwsSecretError, Converter={x:Static ObjectConverters.IsNotNull}}" />
-              <CheckBox Content="Remove the saved password" IsChecked="{Binding ClearSavedPassword}"
+              <CheckBox Content="{Binding ClearSavedPasswordText}" IsChecked="{Binding ClearSavedPassword}"
                         IsVisible="{Binding HasSavedPassword}" />
             </StackPanel>
           </Grid>

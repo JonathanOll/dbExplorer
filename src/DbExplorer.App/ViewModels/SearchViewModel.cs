@@ -29,6 +29,19 @@ public sealed record SearchHooks(
     Func<ScriptMatch, Task> OpenScript,
     Func<Session, TableRef, IReadOnlyDictionary<string, string>, Task> OpenTable);
 
+/// <summary>A connection of the data search's drop-down; one whose engine has no data search is listed dimmed, with why.</summary>
+public sealed record SearchConnectionChoice(ConnectionConfig Config)
+{
+    public string Name => Config.Name;
+    public DbEnvironment Environment => Config.Environment;
+
+    /// <summary>Why this connection cannot be searched; null when it can.</summary>
+    public string? DisabledReason =>
+        EngineCapabilities.For(Config.Kind).HasDataSearch ? null : ConnectionNodeViewModel.NoDataSearchTip;
+
+    public bool IsEnabled => DisabledReason is null;
+}
+
 /// <summary>A line of the result list: a group header (script or table) or a hit.</summary>
 public abstract class SearchRow : ObservableObject
 {
@@ -95,7 +108,7 @@ public sealed partial class SearchViewModel : ObservableObject
     }
 
     public ObservableCollection<SearchRow> Rows { get; } = [];
-    public ObservableCollection<ConnectionConfig> Connections { get; } = [];
+    public ObservableCollection<SearchConnectionChoice> Connections { get; } = [];
     public IReadOnlyList<DataMatchMode> Modes { get; } = [DataMatchMode.Contains, DataMatchMode.Exact, DataMatchMode.StartsWith];
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsScripts), nameof(IsData), nameof(Placeholder), nameof(EmptyHint))]
@@ -106,7 +119,18 @@ public sealed partial class SearchViewModel : ObservableObject
     [ObservableProperty] private bool _wholeWord;
     [ObservableProperty] private bool _useRegex;
     [ObservableProperty] private DataMatchMode _mode = DataMatchMode.Contains;
-    [ObservableProperty] private ConnectionConfig? _selectedConnection;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SelectedChoice))] private ConnectionConfig? _selectedConnection;
+
+    /// <summary>Bridge between the drop-down and <see cref="SelectedConnection"/>: a dimmed row or the null of a list swap is ignored.</summary>
+    public SearchConnectionChoice? SelectedChoice
+    {
+        get => Connections.FirstOrDefault(c => c.Config.Id == SelectedConnection?.Id);
+        set
+        {
+            if (value is { IsEnabled: true }) SelectedConnection = value.Config;
+            else OnPropertyChanged();   // puts the combo back on the current choice
+        }
+    }
     [ObservableProperty] private string _schemaFilter = "";
     [ObservableProperty] private string _tableFilter = "";
 
@@ -149,8 +173,11 @@ public sealed partial class SearchViewModel : ObservableObject
     {
         var current = preferred ?? SelectedConnection?.Id;
         Connections.Clear();
-        foreach (var c in _hooks.Connections()) Connections.Add(c);
-        SelectedConnection = Connections.FirstOrDefault(c => c.Id == current) ?? Connections.FirstOrDefault();
+        foreach (var c in _hooks.Connections()) Connections.Add(new SearchConnectionChoice(c));
+        // A connection that cannot be searched is never the default, even when it is the active tab's.
+        var searchable = Connections.Where(c => c.IsEnabled).ToList();
+        SelectedConnection = (searchable.FirstOrDefault(c => c.Config.Id == current) ?? searchable.FirstOrDefault())?.Config;
+        OnPropertyChanged(nameof(SelectedChoice));   // the list was rebuilt: the combo needs the new row of the same connection
     }
 
     partial void OnScopeChanged(SearchScope value) => OnOptionsChanged();
@@ -361,6 +388,12 @@ public sealed partial class SearchViewModel : ObservableObject
         if (SelectedConnection is not { } config)
         {
             ErrorMessage = "Pick a connection to search.";
+            return;
+        }
+        if (new SearchConnectionChoice(config).DisabledReason is { } refused)
+        {
+            ErrorMessage = refused;   // nothing is connected: the search would have to Scan every table
+            StatusText = "";
             return;
         }
 

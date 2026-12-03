@@ -16,6 +16,7 @@ The [project README](../README.md) is the short tour and the install command. Th
 | [Keyboard shortcuts](shortcuts.md) | The full shortcut table |
 | [Database upgrade](database-upgrade.md) | Play the `dbupdate` scripts of a sprint on a database or a group |
 | [DBeaver import](dbeaver-import.md) | Bring connections over from DBeaver |
+| [DynamoDB IAM policy](dynamodb-iam.md) | The read-only IAM policy of a DynamoDB connection, and a stricter one without full scans |
 | [Known limitations](limitations.md) | What it does not do |
 | [Development](development.md) | Build, test, publish, integration tests, UI screenshots, start-up performance |
 | [UI conventions](ui/README.md) | Design tokens, icons and view rules, with before/after screenshots |

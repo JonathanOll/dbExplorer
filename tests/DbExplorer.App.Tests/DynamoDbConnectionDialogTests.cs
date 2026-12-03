@@ -1,4 +1,8 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using DbExplorer.App.ViewModels;
+using DbExplorer.App.Views;
 using DbExplorer.Core.Documents;
 using DbExplorer.Core.Model;
 using DbExplorer.Core.Sessions;
@@ -361,5 +365,45 @@ public class DynamoDbConnectionDialogTests : IDisposable
 
         Assert.False(read);
         Assert.Empty(vm.AwsProfileNames);
+    }
+
+    [AvaloniaFact]
+    public void KindRoundTrip_KeepsTheProfile()
+    {
+        var vm = NewDynamo();
+        vm.AwsProfile = "dev-sso";
+        var dialog = new ConnectionDialog { DataContext = vm };
+        dialog.Show();
+        Dispatcher.UIThread.RunJobs();
+        var box = dialog.FindControl<ComboBox>("AwsProfileBox")!;
+        Assert.Equal("dev-sso", box.SelectedItem);
+
+        // Another kind hides the AWS section; coming back finds the profile chosen, in the vm and in the drop-down.
+        vm.Kind = DbKind.Postgres;
+        Dispatcher.UIThread.RunJobs();
+        vm.Kind = DbKind.DynamoDb;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("dev-sso", vm.AwsProfile);
+        Assert.Equal("dev-sso", box.SelectedItem);
+        vm.SelectedAwsProfile = null;   // what a drop-down writes when its list is swapped
+        Assert.Equal("dev-sso", vm.AwsProfile);
+        dialog.Close();
+    }
+
+    [Fact]
+    public void SecretCheckbox_TextFollowsTheKind()
+    {
+        var keys = Dynamo(new AwsConfig("eu-west-1", AwsAuthKind.AccessKeys), user: "AKIAEXAMPLE",
+            protectedPassword: _fx.Protector.Protect("secret"));
+        var vm = Dialog(keys);
+        Assert.True(vm.HasSavedPassword);
+        Assert.Equal("Remove the saved secret access key", vm.ClearSavedPasswordText);
+
+        var relational = Dialog(TreeFixture.Conn("pg", database: "shop", kind: DbKind.Postgres) with
+        {
+            ProtectedPassword = _fx.Protector.Protect("pw"),
+        });
+        Assert.Equal("Remove the saved password", relational.ClearSavedPasswordText);
     }
 }

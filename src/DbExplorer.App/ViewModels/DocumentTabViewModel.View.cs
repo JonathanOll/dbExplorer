@@ -8,8 +8,6 @@ namespace DbExplorer.App.ViewModels;
 public sealed partial class DocumentTabViewModel : IDocumentGridHost
 {
     public const string FilterTip = "Applied after reading: the read is still billed and a page can come back short or empty.";
-    public const string CopyAsSqlUnavailableText = "Not available for DynamoDB. Export as JSON or CSV.";
-    public const string EditUnavailableText = "Editing DynamoDB items is not available yet.";
     public const string LastPageTip = "This is the last page: the read is finished.";
     public const string FirstPageTip = "This is the first page.";
 
@@ -130,9 +128,9 @@ public sealed partial class DocumentTabViewModel : IDocumentGridHost
 
     // ---- the grid's cell menu ----
 
-    string IDocumentGridHost.CopyAsSqlDisabledReason => CopyAsSqlUnavailableText;
+    string IDocumentGridHost.CopyAsSqlDisabledReason => ConnectionNodeViewModel.NoSqlExportTipFor(Connection.Kind);
 
-    string IDocumentGridHost.EditDisabledReason => EditUnavailableText;
+    string IDocumentGridHost.EditDisabledReason => ConnectionNodeViewModel.NoEditTipFor(Connection.Kind);
 
     /// <summary>The grid shows the items in their order, one row each, so a row index is an item index.</summary>
     public string ItemsJson(IReadOnlyList<int> rows)

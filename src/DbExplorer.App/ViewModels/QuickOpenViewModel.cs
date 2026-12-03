@@ -145,7 +145,7 @@ public sealed partial class QuickOpenViewModel : ObservableObject
                 else if (await connect(c) is { } session) await afterConnect(session);
             })
             {
-                Icon = "IconDatabase",
+                Icon = Views.EngineIcon.ShapeKey(c.Kind),
                 Environment = c.Environment,
                 Group = c.Folder,
                 Scope = QuickOpenScope.For(c, groups),
