@@ -143,4 +143,16 @@ public sealed class DynamoDbClientTests
         await Assert.ThrowsAsync<ObjectDisposedException>(() => client.TestAsync(CancellationToken.None));
         Assert.Equal(1, calls);
     }
+
+    [Fact]
+    public async Task DisposedDuringARequest_ThrowsObjectDisposed_NotANetworkError()
+    {
+        using var env = new AwsEnvironmentScope();
+        DynamoDbClient? client = null;
+        // The SDK may fail a request whose client is disposed under it with a cancellation or a network error.
+        client = new DynamoDbClient(Local(), null, 100, () =>
+            (new SigningFails(() => new TaskCanceledException("A task was canceled."), () => client!.Dispose()), "us-east-1"));
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => client.ListTablesAsync(CancellationToken.None));
+    }
 }

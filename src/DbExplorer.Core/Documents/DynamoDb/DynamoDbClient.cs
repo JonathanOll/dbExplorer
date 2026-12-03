@@ -85,6 +85,11 @@ internal sealed class DynamoDbClient : IDocumentClient
         {
             throw;
         }
+        // The SDK client disposed under a request may fail it as a cancellation or a network error: not a real failure.
+        catch (Exception e) when (_disposed)
+        {
+            throw new ObjectDisposedException(nameof(DynamoDbClient), e);
+        }
         catch (Exception e)
         {
             throw DynamoDbErrors.Classify(e, Aws with { Region = _region.Length > 0 ? _region : Aws.Region });
