@@ -136,6 +136,39 @@ public sealed class DocumentShellTests : IDisposable
     }
 
     [Fact]
+    public async Task Palette_NextAndPreviousPage_PageADocumentTab()
+    {
+        static DocumentItem Item(string pk) => new([new KeyValuePair<string, DocumentValue>("pk", new DocString(pk))]);
+        var client = new FakeDocumentClient();
+        client.Pages[""] = new DocumentPage([Item("p1")], new DocumentCursor([new KeyValuePair<string, DocumentValue>("pk", new DocString("p2"))]), 1, null);
+        client.Pages["p2"] = new DocumentPage([Item("p2")], null, 1, null);
+        _driver.NewClient = () => client;
+        var tab = await OpenLoaded();
+        AppCommand Command(string id) => _main.Registry.Snapshot().Single(c => c.Id == id);
+
+        Assert.True(Command("table.next-page").IsEnabled);
+        Assert.Equal(DocumentTabViewModel.FirstPageTip, Command("table.previous-page").DisabledReason);
+
+        await Command("table.next-page").Run!();
+        Assert.Equal(2, tab.PageNumber);
+        Assert.Equal(DocumentTabViewModel.LastPageTip, Command("table.next-page").DisabledReason);
+        Assert.True(Command("table.previous-page").IsEnabled);
+
+        await Command("table.previous-page").Run!();
+        Assert.Equal(1, tab.PageNumber);
+    }
+
+    [Fact]
+    public void Palette_NextPage_OnADocumentTabNotRead_SaysToReadFirst()
+    {
+        _main.OpenDocumentTable(_doc, "orders", restored: true);
+
+        var next = _main.Registry.Snapshot().Single(c => c.Id == "table.next-page");
+
+        Assert.Equal("Read the table first.", next.DisabledReason);
+    }
+
+    [Fact]
     public void ProductionNotice_ReadOnly_SaysWritesAreRefused()
     {
         var config = _doc with { Environment = DbEnvironment.Production, ReadOnly = true };

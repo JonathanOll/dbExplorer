@@ -120,6 +120,8 @@ public partial class MainViewModel
     private IEnumerable<AppCommand> TableCommands()
     {
         var t = ActiveTab as TableTabViewModel;
+        // A document tab pages too (by cursor): the paging entries drive it, with its own reasons when they cannot.
+        var d = ActiveTab as DocumentTabViewModel;
         // A document table reloads like a table; the rest (columns, WHERE, count, edits) belongs to relational tables.
         var none = t is not null ? null : ActiveTab is DocumentTabViewModel ? NotForDocumentTables : "Open a table first";
         // Adding, saving and reverting rows are the editing of a table: a document tab says editing is not there yet.
@@ -134,10 +136,12 @@ public partial class MainViewModel
         yield return Entry("table.clear-filters", "Table", "Clear all filters", "IconFilter", () => t!.ClearFiltersAsync(),
             none ?? (t!.HasActiveFilters ? null : "No filter is applied"), keywords: "remove reset where");
         yield return Entry("table.count", "Table", "Count rows", "IconCount", () => t!.CountAsync(), none, keywords: "total");
-        yield return Entry("table.next-page", "Table", "Next page", "IconChevronRight", () => t!.NextPage(),
-            none ?? (t!.HasNextPage ? null : "This is the last page"));
-        yield return Entry("table.previous-page", "Table", "Previous page", "IconChevronLeft", () => t!.PrevPage(),
-            none ?? (t!.PageIndex > 0 ? null : "This is the first page"));
+        yield return Entry("table.next-page", "Table", "Next page", "IconChevronRight",
+            () => d is not null ? d.NextPageAsync() : t!.NextPage(),
+            d is not null ? (d.CanNext ? null : d.NextPageTip) : none ?? (t!.HasNextPage ? null : "This is the last page"));
+        yield return Entry("table.previous-page", "Table", "Previous page", "IconChevronLeft",
+            () => d is not null ? d.PreviousPageAsync() : t!.PrevPage(),
+            d is not null ? (d.CanPrevious ? null : d.PreviousPageTip) : none ?? (t!.PageIndex > 0 ? null : "This is the first page"));
         yield return Entry("table.add-row", "Table", "Add a row", "IconAdd", Do(() => t!.AddRow()),
             noEdit ?? none ?? (t!.CanInsert ? null : t.AddRowTip), keywords: "insert new");
         yield return Entry("table.review-save", "Table", "Review and save changes…", "IconSave", () => t!.ReviewAndSaveAsync(),

@@ -185,6 +185,8 @@ public partial class ResultGrid : IGridCommands
 
         return ([copy, withHeaders, advanced, copyAs, export, column], () =>
         {
+            // First: the returns below (a document grid, no Update entry) must not leave the previous menu's label.
+            column.Header = _selection.HasColumns && _contextCell is { } c && _selection.ContainsColumn(c.Index) ? "Unselect column" : "Select column";
             var services = ExportHost?.ExportServices;
             foreach (var item in new[] { advanced, export })
             {
@@ -213,7 +215,6 @@ public partial class ResultGrid : IGridCommands
             update.IsEnabled = keyed;
             ToolTip.SetShowOnDisabled(update, true);
             ToolTip.SetTip(update, keyed ? null : ResultFormats.NoKeyReason);
-            column.Header = _selection.HasColumns && _contextCell is { } c && _selection.ContainsColumn(c.Index) ? "Unselect column" : "Select column";
         });
     }
 }

@@ -129,7 +129,11 @@
                         <StackPanel Orientation="Horizontal" Spacing="6">
                           <TextBox Classes="value" Width="180" Text="{Binding Name}" Watermark="Attribute"
                                    Classes.error="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                   AutomationProperties.Name="Filter attribute" />
+                                   AutomationProperties.Name="Filter attribute">
+                            <TextBox.KeyBindings>
+                              <KeyBinding Gesture="Enter" Command="{Binding $parent[ItemsControl].((vm:DocumentTabViewModel)DataContext).ReadCommand}" />
+                            </TextBox.KeyBindings>
+                          </TextBox>
                           <ComboBox MinWidth="120" ItemsSource="{x:Static vm:DocumentFilterEditor.OpChoices}" SelectedIndex="{Binding OpChoice}"
                                     AutomationProperties.Name="Filter operator" />
                           <ComboBox MinWidth="82" ItemsSource="{x:Static vm:DocumentFilterEditor.TypeChoices}" SelectedItem="{Binding Type}"

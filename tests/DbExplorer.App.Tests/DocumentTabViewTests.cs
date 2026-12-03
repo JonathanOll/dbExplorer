@@ -283,4 +283,53 @@ public sealed class DocumentTabViewTests : IDisposable
         menu.Close();
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task CellMenu_OnASelectedColumn_OffersToUnselectIt()
+    {
+        Describe();
+        TwoItems();
+        var (_, view, window) = await Show();
+        var grid = Named<ResultGrid>(view, "ItemsGrid");
+        var cell = grid.GetVisualDescendants().OfType<GridCell>().First(c => c.Text == "Ada");
+        var at = cell.TranslatePoint(new Point(cell.Bounds.Width / 2, cell.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(at, MouseButton.Right);   // the menu's cell
+        window.MouseUp(at, MouseButton.Right);
+        await Pump();
+        var menu = grid.Grid.ContextMenu!;
+        Assert.True(menu.IsOpen);
+        Assert.Contains(menu.Items.OfType<MenuItem>(), i => Equals(i.Header, "Select column"));
+        menu.Close();
+        await Pump(4);
+
+        grid.ToggleColumnSelection(cell.Index);
+        await Pump(4);
+        // A right press on the selection is handled (it keeps the selection), so the headless platform raises no
+        // context request after it: raise it on the same cell, as the platform does.
+        cell.RaiseEvent(new ContextRequestedEventArgs());
+        await Pump();
+
+        Assert.True(menu.IsOpen);
+        Assert.Contains(menu.Items.OfType<MenuItem>(), i => Equals(i.Header, "Unselect column"));
+        menu.Close();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Enter_InEveryFilterBox_Reads()
+    {
+        Describe();
+        TwoItems();
+        var (tab, view, window) = await Show();
+        tab.AddFilterCommand.Execute(null);
+        await Pump(4);
+
+        var boxes = Named<ItemsControl>(view, "FilterRows").GetVisualDescendants().OfType<TextBox>()
+            .Where(b => AutomationProperties.GetName(b) is not null).ToList();   // not the combo boxes' inner boxes
+
+        Assert.Equal(["Filter attribute", "Filter value"], boxes.Select(AutomationProperties.GetName));
+        Assert.All(boxes, box => Assert.Contains(box.KeyBindings,
+            k => k.Gesture == new KeyGesture(Key.Enter) && ReferenceEquals(k.Command, tab.ReadCommand)));
+        window.Close();
+    }
 }
