@@ -94,6 +94,18 @@ public class AppSettingsTests : IDisposable
     }
 
     [Fact]
+    public void Data_DefaultsAndClamps()
+    {
+        var s = new AppSettings();
+        Assert.Equal(100, s.Data.ScanConfirmMegabytes);
+        Assert.False(s.Data.ReloadRestoredQueries);
+
+        Assert.Equal(0, new AppSettings { Data = new() { ScanConfirmMegabytes = -5 } }.Normalized().Data.ScanConfirmMegabytes);
+        Assert.Equal(1_000_000, new AppSettings { Data = new() { ScanConfirmMegabytes = 2_000_000 } }.Normalized().Data.ScanConfirmMegabytes);
+        Assert.Equal(new DataSettings(), (new AppSettings { Data = null! }).Normalized().Data);
+    }
+
+    [Fact]
     public void KeyBindings_DefaultToNoOverrides()
     {
         var s = new AppSettings();

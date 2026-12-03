@@ -62,6 +62,7 @@ public static class SettingsPages
         pages.Add(new AppearanceSettingsPage(ctx));
         pages.Add(new EditorSettingsPage(ctx));
         pages.Add(new ResultsSettingsPage(ctx));
+        pages.Add(new DataSettingsPage(ctx));
         if (ctx.RecordHistory is not null) pages.Add(new HistorySettingsPage(ctx));
         if (ctx.GetFormat is not null && ctx.SetFormat is not null) pages.Add(new FormatSettingsPage(ctx));
         pages.Add(new ShortcutsSettingsPage(ctx));

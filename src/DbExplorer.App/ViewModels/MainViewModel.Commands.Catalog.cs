@@ -500,6 +500,7 @@ public partial class MainViewModel
         ("appearance", "Appearance", "IconPalette"),
         ("editor", "Editor", "IconScript"),
         ("results", "Results", "IconTable"),
+        ("data", "Data", "IconDatabase"),
         ("history", "Query history", "IconHistory"),
         ("format", "SQL formatting", "IconFormat"),
         ("shortcuts", "Shortcuts", "IconKeyboard"),

@@ -42,7 +42,7 @@ public class SettingsPagesTests
     {
         var rig = new Rig();
 
-        Assert.Equal(["General", "Appearance", "Editor", "Results", "Shortcuts", "Updates", "Database upgrade"], rig.Vm.Pages.Select(p => p.Title));
+        Assert.Equal(["General", "Appearance", "Editor", "Results", "Data", "Shortcuts", "Updates", "Database upgrade"], rig.Vm.Pages.Select(p => p.Title));
         Assert.All(rig.Vm.Pages.Where(p => p.IsGeneric), p => Assert.NotEmpty(p.Items));
         Assert.Equal("General", rig.Vm.SelectedPage!.Title);
     }
@@ -52,7 +52,7 @@ public class SettingsPagesTests
     {
         var vm = new SettingsViewModel(new SettingsContext(new SettingsService(new())));
 
-        Assert.Equal(["Appearance", "Editor", "Results", "Shortcuts"], vm.Pages.Select(p => p.Title));
+        Assert.Equal(["Appearance", "Editor", "Results", "Data", "Shortcuts"], vm.Pages.Select(p => p.Title));
     }
 
     [Fact]
@@ -225,6 +225,25 @@ public class SettingsPagesTests
         Assert.Equal(20, r.MaxCellLength);
         Assert.Equal(14, r.GridFontSize);
         Assert.Equal(r, rig.Saved.Last().Results);
+    }
+
+    // ---- Data ----
+
+    [Fact]
+    public void DataSettings_AreWrittenThroughTheService()
+    {
+        var rig = new Rig();
+        var data = rig.Page<DataSettingsPage>();
+
+        Assert.NotEmpty(data.Items);
+        Rig.Item<NumberSettingItem>(data, "Confirm a full Scan above (MB)").Value = 250;
+        Rig.Item<ToggleSettingItem>(data, "Reload restored Query tabs when opened").Value = true;
+        Assert.Equal(250, rig.Service.Current.Data.ScanConfirmMegabytes);
+        Assert.True(rig.Service.Current.Data.ReloadRestoredQueries);
+
+        Rig.Item<NumberSettingItem>(data, "Confirm a full Scan above (MB)").Value = 5_000_000;
+        Assert.Equal(1_000_000, rig.Service.Current.Data.ScanConfirmMegabytes);
+        Assert.Equal(rig.Service.Current.Data, rig.Saved.Last().Data);
     }
 
     // ---- Search ----

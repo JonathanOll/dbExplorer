@@ -26,6 +26,9 @@ public class StartupJsonTests
     [InlineData("""{"Folders":[],"Connections":[],"VirtualKeys":{}}""")]
     [InlineData("""{"Settings":{},"Export":{},"Format":{}}""")]
     [InlineData("""{"Settings":{"Appearance":{},"Editor":{},"Results":{}},"Export":{"Copy":{}}}""")]
+    [InlineData("""{"Settings":{}}""")]
+    [InlineData("""{"Settings":{"Data":{}}}""")]
+    [InlineData("""{"Settings":{"Data":{"ScanConfirmMegabytes":250}}}""")]
     [InlineData("""{"Connections":[""" + Connection + """],"Groups":[],"RecentCommands":["a"]}""")]
     [InlineData("""{"AutoUpdateCheck":false,"ShowFolders":false,"QuickOpenHidden":"Views, Columns","Format":{"IndentSize":2}}""")]
     [InlineData("""{"Connections":[{"Id":"7d0f0b0e-0000-0000-0000-000000000001","Name":"a","Kind":"Postgres","Database":"d","Tls":{}}]}""")]
@@ -58,6 +61,19 @@ public class StartupJsonTests
 
         Assert.Equal(JsonSerializer.Serialize(config, Reflection),
             JsonSerializer.Serialize(config, ConfigJsonContext.Default.AppConfig));
+    }
+
+    [Fact]
+    public void DataSettings_AreWrittenAndDefaultWhenAbsent()
+    {
+        var empty = JsonSerializer.Deserialize("""{"Settings":{}}""", ConfigJsonContext.Default.AppConfig)!;
+        Assert.Equal(100, empty.Settings.Data.ScanConfirmMegabytes);
+        Assert.False(empty.Settings.Data.ReloadRestoredQueries);
+
+        var config = empty with { Settings = new() { Data = new() { ScanConfirmMegabytes = 250, ReloadRestoredQueries = true } } };
+        var written = JsonSerializer.Serialize(config, ConfigJsonContext.Default.AppConfig);
+        Assert.Contains("\"ScanConfirmMegabytes\": 250", written);
+        Assert.Equal(JsonSerializer.Serialize(config, Reflection), written);
     }
 
     [Fact]

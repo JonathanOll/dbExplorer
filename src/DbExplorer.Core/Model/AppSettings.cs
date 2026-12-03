@@ -90,6 +90,23 @@ public sealed record ResultsSettings
     public string NullLabel => NullText switch { NullDisplay.Parenthesized => "(null)", NullDisplay.Empty => "", _ => "NULL" };
 }
 
+/// <summary>Document stores: the cost guard of a full Scan and the reload of restored tabs.</summary>
+public sealed record DataSettings
+{
+    public const int MinScanConfirmMegabytes = 0, MaxScanConfirmMegabytes = 1_000_000;
+
+    /// <summary>A full Scan of a table bigger than this asks first; 0 asks for every non-empty table.</summary>
+    public int ScanConfirmMegabytes { get; set; } = 100;
+
+    /// <summary>Whether a restored Query tab reads again when opened; a restored Scan never does.</summary>
+    public bool ReloadRestoredQueries { get; set; }
+
+    public DataSettings Normalized() => this with
+    {
+        ScanConfirmMegabytes = Math.Clamp(ScanConfirmMegabytes, MinScanConfirmMegabytes, MaxScanConfirmMegabytes),
+    };
+}
+
 /// <summary>
 /// Shortcut overrides: command id to its gestures as text (<c>Ctrl+Shift+P</c>). A command absent from the map keeps its
 /// default; a present command with an empty list is deliberately unbound.
@@ -159,6 +176,7 @@ public sealed record AppSettings
     public AppearanceSettings Appearance { get; set; } = new();
     public EditorSettings Editor { get; set; } = new();
     public ResultsSettings Results { get; set; } = new();
+    public DataSettings Data { get; set; } = new();
     public KeyBindingSettings KeyBindings { get; set; } = new();
 
     /// <summary>A copy that is safe to use: null sections (hand-edited file) become defaults and numbers are clamped.</summary>
@@ -167,6 +185,7 @@ public sealed record AppSettings
         Appearance = (Appearance ?? new()).Normalized(),
         Editor = (Editor ?? new()).Normalized(),
         Results = (Results ?? new()).Normalized(),
+        Data = (Data ?? new()).Normalized(),
         KeyBindings = (KeyBindings ?? new()).Normalized(),
     };
 }

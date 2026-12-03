@@ -31,6 +31,9 @@ public sealed record TableDescription(
 /// <summary>Where the next page starts: the engine's last evaluated key. Never saved.</summary>
 public sealed record DocumentCursor(IReadOnlyList<KeyValuePair<string, DocumentValue>> LastKey);
 
+/// <summary>How a document tab reads a table: every item (Scan) or by key (Query).</summary>
+public enum DocumentMode { Scan, Query }
+
 public enum SortOp { Eq, Lt, Le, Gt, Ge, Between, BeginsWith }
 
 /// <summary><paramref name="Value2"/> is the upper bound of <see cref="SortOp.Between"/>, null for every other operator.</summary>
