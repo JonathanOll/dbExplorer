@@ -13,7 +13,7 @@ namespace DbExplorer.Core.Documents.DynamoDb;
 internal sealed class DynamoDbClient : IDocumentClient
 {
     private readonly ConnectionConfig _config;
-    private readonly string? _secret;
+    private readonly Func<(AWSCredentials Credentials, string Region)> _resolve;
     private readonly int _pageSize;
     private readonly SemaphoreSlim _buildGate = new(1, 1);
     private readonly object _lock = new();
@@ -25,12 +25,17 @@ internal sealed class DynamoDbClient : IDocumentClient
     {
     }
 
-    internal DynamoDbClient(ConnectionConfig config, string? secret, int pageSize)
+    /// <param name="resolve">Resolves the credentials and region; tests count or hold it. Defaults to the connection's own.</param>
+    internal DynamoDbClient(ConnectionConfig config, string? secret, int pageSize,
+        Func<(AWSCredentials Credentials, string Region)>? resolve = null)
     {
         _config = config;
-        _secret = secret;
+        _resolve = resolve ?? (() => AwsCredentialSource.Resolve(config, secret));
         _pageSize = pageSize;
     }
+
+    /// <summary>Whether an SDK client is built and kept (for tests).</summary>
+    internal bool HasClient => Volatile.Read(ref _client) is not null;
 
     public Task<IReadOnlyList<string>> ListTablesAsync(CancellationToken ct) =>
         Run(client => ListAllAsync(async (cursor, token) =>
@@ -98,7 +103,7 @@ internal sealed class DynamoDbClient : IDocumentClient
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_client is not null) return _client;
 
-            var (credentials, region) = AwsCredentialSource.Resolve(_config, _secret);
+            var (credentials, region) = _resolve();
             // The first resolution here, not in the SDK call, so that its failure (an expired SSO sign-in) is
             // classified at the credentials stage rather than as a failed request.
             try
