@@ -14,8 +14,10 @@ internal static class DynamoDbErrors
         "MissingAuthenticationToken", "InvalidClientTokenId",
     };
 
-    public static string SsoSignInExpired(string profile) =>
-        $"Your AWS sign-in has expired. Run \"aws sso login --profile {profile}\" in a terminal, then retry.";
+    /// <summary>The expired sign-in hint; without a profile name it names none (a Profile source always has one).</summary>
+    public static string SsoSignInExpired(string? profile) => string.IsNullOrWhiteSpace(profile)
+        ? "Your AWS sign-in has expired. Run \"aws sso login\" in a terminal, then retry."
+        : $"Your AWS sign-in has expired. Run \"aws sso login --profile {profile.Trim()}\" in a terminal, then retry.";
 
     /// <summary>
     /// The text for a profile the SDK cannot use because it needs an assembly we do not ship, or null when
@@ -49,11 +51,14 @@ internal static class DynamoDbErrors
                     "These credentials lack the permission dynamodb:ListTables.", e);
         }
 
-        var profile = string.IsNullOrWhiteSpace(aws.Profile) ? "default" : aws.Profile.Trim();
+        // No fallback name: a Profile source always names its profile, and guessing "default" would point elsewhere.
+        var profile = string.IsNullOrWhiteSpace(aws.Profile) ? null : aws.Profile.Trim();
         if (Chain(e).Any(x => x.Message.Contains("SSO Token", StringComparison.OrdinalIgnoreCase)))
             return new ConnectionStageException(ConnectionStage.AwsCredentials, SsoSignInExpired(profile), e);
 
-        if (Chain(e).Select(x => UnshippedAssembly(x, profile)).FirstOrDefault(m => m is not null) is { } unshipped)
+        // Only a named profile can need an assembly we do not ship (role or console sign-in).
+        if (profile is not null
+            && Chain(e).Select(x => UnshippedAssembly(x, profile)).FirstOrDefault(m => m is not null) is { } unshipped)
             return new ConnectionStageException(ConnectionStage.AwsCredentials, unshipped, e);
 
         // The SDK may wrap a network failure in an AmazonServiceException without an error code: look down the chain.

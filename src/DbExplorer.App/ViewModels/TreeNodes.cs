@@ -203,7 +203,7 @@ public sealed partial class ConnectionNodeViewModel(ConnectionConfig config) : T
         var where = !string.IsNullOrWhiteSpace(aws?.Endpoint) ? aws.Endpoint : aws?.Region;
         var who = aws?.Auth switch
         {
-            // No profile name means the default profile: nothing worth printing.
+            // A profile source without a name is incomplete (the dialog requires one): print nothing rather than guess.
             AwsAuthKind.Profile when !string.IsNullOrWhiteSpace(aws.Profile) => $"profile {aws.Profile}",
             AwsAuthKind.AccessKeys when !string.IsNullOrWhiteSpace(c.User) => c.User,
             _ => null,

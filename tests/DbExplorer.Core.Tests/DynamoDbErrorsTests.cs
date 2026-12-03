@@ -30,6 +30,9 @@ public class DynamoDbErrorsTests
             "AWS permission: These credentials lack the permission dynamodb:ListTables.");
         data.Add(new AmazonClientException("No valid SSO Token could be found."), Sso, ConnectionStage.AwsCredentials,
             "AWS credentials: Your AWS sign-in has expired. Run \"aws sso login --profile dev-sso\" in a terminal, then retry.");
+        // No profile name known: the hint names none rather than guessing "default".
+        data.Add(new AmazonClientException("No valid SSO Token could be found."), Region, ConnectionStage.AwsCredentials,
+            "AWS credentials: Your AWS sign-in has expired. Run \"aws sso login\" in a terminal, then retry.");
         data.Add(new HttpRequestException("refused"), Region, ConnectionStage.AwsEndpoint,
             "AWS region or endpoint: Cannot reach DynamoDB at eu-west-3: refused");
         data.Add(new HttpRequestException("refused", new SocketException(10061)), Local, ConnectionStage.AwsEndpoint,
@@ -69,6 +72,17 @@ public class DynamoDbErrorsTests
         Assert.Equal(
             "Your AWS sign-in has expired. Run \"aws sso login --profile p\" in a terminal, then retry.",
             DynamoDbErrors.SsoSignInExpired("p"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void SsoSignInExpired_WithoutAProfile_NamesNone(string? profile)
+    {
+        Assert.Equal(
+            "Your AWS sign-in has expired. Run \"aws sso login\" in a terminal, then retry.",
+            DynamoDbErrors.SsoSignInExpired(profile));
     }
 
     [Fact]
