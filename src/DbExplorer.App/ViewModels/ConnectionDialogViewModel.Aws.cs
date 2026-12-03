@@ -125,6 +125,8 @@ public partial class ConnectionDialogViewModel
     private string? AwsRegionProblem()
     {
         if (!IsDocument || !string.IsNullOrWhiteSpace(AwsRegion) || !string.IsNullOrWhiteSpace(AwsEndpointText)) return null;
+        // A local emulator signs with the emulator default region: only its endpoint can be missing.
+        if (AwsAuth == AwsAuthKind.Local) return null;
         // A profile that names its own region needs none here.
         var profileRegion = AwsAuth == AwsAuthKind.Profile
             ? AwsProfileList().FirstOrDefault(p => p.Name == AwsProfile)?.Region

@@ -125,6 +125,21 @@ public class DynamoDbConnectionDialogTests : IDisposable
     }
 
     [Fact]
+    public void Local_WithoutEndpoint_ReportsTheEndpoint_NotTheRegion()
+    {
+        var vm = NewDynamo();
+        vm.AwsAuth = AwsAuthKind.Local;
+        vm.AwsRegion = "";
+        vm.AwsEndpointText = "";
+
+        Assert.False(vm.TryConfirm());
+
+        Assert.Null(vm.AwsRegionError);
+        Assert.Equal("The local emulator needs an endpoint, e.g. http://127.0.0.1:8000.", vm.AwsEndpointError);
+        Assert.Equal("The local emulator needs an endpoint, e.g. http://127.0.0.1:8000.", vm.Error);
+    }
+
+    [Fact]
     public void PickingAProfile_FillsAnEmptyRegion()
     {
         var vm = NewDynamo();
