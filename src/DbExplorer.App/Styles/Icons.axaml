@@ -67,6 +67,8 @@
   <StreamGeometry x:Key="IconCheck">M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z</StreamGeometry>
   <StreamGeometry x:Key="IconHistory">M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z</StreamGeometry>
   <StreamGeometry x:Key="IconCopy">M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z</StreamGeometry>
+  <!-- one document item read in the side panel: a page with lines of attributes -->
+  <StreamGeometry x:Key="IconItem">M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM7 7h10v2H7V7zm0 4h10v2H7v-2zm0 4h7v2H7v-2z</StreamGeometry>
   <StreamGeometry x:Key="IconSortUp">M7 14l5-5 5 5z</StreamGeometry>
   <StreamGeometry x:Key="IconSortDown">M7 10l5 5 5-5z</StreamGeometry>
   <StreamGeometry x:Key="IconConsole">M3,4 H21 A1,1 0 0 1 22,5 V19 A1,1 0 0 1 21,20 H3 A1,1 0 0 1 2,19 V5 A1,1 0 0 1 3,4 Z M4,8 V18 H20 V8 Z M6.5,10 L10.5,13 L6.5,16 L5.5,14.8 L7.9,13 L5.5,11.2 Z M11.5,14.8 H17 V16.2 H11.5 Z</StreamGeometry>

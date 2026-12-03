@@ -120,7 +120,11 @@ public sealed partial class DocumentTabViewModel : IDocumentGridHost
 
     partial void OnIsLoadingChanged(bool value) => OnPropertyChanged(nameof(ShowFirstRead));
 
-    partial void OnRowsChanged(System.Collections.ObjectModel.ObservableCollection<RowViewModel> value) => OnPropertyChanged(nameof(ShowFirstRead));
+    partial void OnRowsChanged(System.Collections.ObjectModel.ObservableCollection<RowViewModel> value)
+    {
+        OnPropertyChanged(nameof(ShowFirstRead));
+        RowsReplaced();
+    }
 
     partial void OnNotLoadedChanged(bool value) => OnPropertyChanged(nameof(ShowFirstRead));
 

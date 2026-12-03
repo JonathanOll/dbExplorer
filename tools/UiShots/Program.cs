@@ -426,6 +426,8 @@ internal static partial class Scenes
         ("navigator-dynamodb-keys", d => NavigatorDynamoDb(d, menu: false, keys: true)),
         ("document-tab", d => DocumentTab(d, scanConfirm: false)),
         ("document-scan-confirm", d => DocumentTab(d, scanConfirm: true)),
+        ("document-structure", d => DocumentTab(d, scanConfirm: false, view: DocumentShot.Structure)),
+        ("document-item", d => DocumentTab(d, scanConfirm: false, view: DocumentShot.Item)),
         ("object-definition", ObjectDefinition),
         ("quick-open-objects", d => QuickOpenObjectsScene(d, "order")),
         ("quick-open-columns", d => QuickOpenObjectsScene(d, "total")),

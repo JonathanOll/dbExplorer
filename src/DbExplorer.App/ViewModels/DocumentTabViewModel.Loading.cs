@@ -75,6 +75,7 @@ public sealed partial class DocumentTabViewModel
         OnPropertyChanged(nameof(IndexChoices));
         OnPropertyChanged(nameof(IndexChoice));
         OnKeySchemaChanged();
+        StructureChanged();
     }
 
     private async Task LoadAsync(Move move, bool forceDescribe)

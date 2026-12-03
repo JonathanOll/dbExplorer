@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.VisualTree;
 using DbExplorer.App.ViewModels;
 using DbExplorer.App.Views;
@@ -79,7 +80,7 @@ internal sealed class SampleDocumentDriver : IDocumentDriver, IDocumentClient
         "customers" => new TableDescription(table,
             [new KeyAttribute("region", "S", KeyRole.Partition), new KeyAttribute("customer_id", "S", KeyRole.Sort)],
             [new IndexDescription("by-email", IndexKind.Global, [new KeyAttribute("email", "S", KeyRole.Partition)], "ALL", null, null)],
-            "PAY_PER_REQUEST", null, null, 48_210, 21_400_000, null, null, "ACTIVE"),
+            "PAY_PER_REQUEST", null, null, 48_210, 21_400_000, "expires_at", "NEW_AND_OLD_IMAGES", "ACTIVE"),
         // big enough for the Scan guard (100 MB by default)
         "events" => new TableDescription(table, [new KeyAttribute("event_id", "S", KeyRole.Partition)], [], "PROVISIONED",
             50, 10, 31_000_000, 4_509_715_660, null, null, "ACTIVE"),
@@ -111,7 +112,8 @@ internal sealed class SampleDocumentDriver : IDocumentDriver, IDocumentClient
             [
                 A("region", new DocString("eu-west")), A("customer_id", new DocString(id)), A("name", new DocString(name)),
                 A("avatar", avatar is null ? new DocNull() : new DocBinary(avatar)),
-                A("address", new DocMap([A("city", new DocString(city)), A("zip", new DocString("750" + id[^2..])), A("country", new DocString("FR"))])),
+                A("address", new DocMap([A("city", new DocString(city)), A("zip", new DocString("750" + id[^2..])), A("country", new DocString("FR")),
+                    A("geo", new DocMap([A("lat", new DocNumber("48.8566")), A("lon", new DocNumber("2.3522"))]))])),
                 A("tags", new DocList(tags.Select(t => (DocumentValue)new DocString(t)).ToList())),
                 A("vip", new DocBool(vip)), A("since", new DocNumber(since)), A("email", new DocString(email)),
             ];
@@ -200,11 +202,14 @@ internal static partial class Scenes
         return null;
     }
 
+    internal enum DocumentShot { Data, Structure, Item }
+
     /// <summary>
     /// A DynamoDB table open in its tab, on a hand-built session (nothing reaches AWS). <paramref name="scanConfirm"/> opens a
-    /// big table instead and shows the Scan confirmation over it, through the real dialog service.
+    /// big table instead and shows the Scan confirmation over it, through the real dialog service. <paramref name="view"/>
+    /// shows the Structure sub-tab, or the item viewer on the first customer with its address and geo maps open.
     /// </summary>
-    private static async Task<Window?> DocumentTab(Demo d, bool scanConfirm)
+    private static async Task<Window?> DocumentTab(Demo d, bool scanConfirm, DocumentShot view = DocumentShot.Data)
     {
         var config = new ConnectionConfig(new Guid("6d1f0c2e-6a55-4e1b-9a63-0f2f5b8a7c11"), "Orders (AWS)", DbKind.DynamoDb, "Production",
             null, null, "eu-west-3", null, null, false, false, true)
@@ -248,6 +253,29 @@ internal static partial class Scenes
         tab.Filters.Add(new DocumentFilterEditor { Name = "vip", Op = FilterOp.Ne, Value = "false", Type = "BOOL" });
         await tab.ApplyAsync();
         await Settle();
+        var tabView = d.Window.GetVisualDescendants().OfType<DocumentTabView>().First();
+        if (view == DocumentShot.Structure)
+        {
+            tabView.GetVisualDescendants().OfType<TabControl>().First(t => t.Name == "SubTabs").SelectedIndex = 1;
+            await Settle();
+        }
+        else if (view == DocumentShot.Item)
+        {
+            tab.ShowItemViewer = true;
+            await Settle();
+            tabView.GetVisualDescendants().OfType<ResultGrid>().First(g => g.Name == "ItemsGrid").SelectRow(0);
+            await Settle();
+            var address = tab.SelectedItem!.Roots.First(n => n.Name == "address");
+            address.IsExpanded = true;
+            await Settle();
+            address.Children.First(n => n.Name == "geo").IsExpanded = true;
+            await Settle();
+            // the copy button with the keyboard ring the user sees after Tab (a focus move by keyboard draws it)
+            var copy = tabView.GetVisualDescendants().OfType<Button>().First(b => b.Name == "CopyItemButton");
+            tabView.GetVisualDescendants().OfType<ToggleButton>().First(b => b.Name == "ItemViewerToggle").Focus(Avalonia.Input.NavigationMethod.Tab);
+            copy.Focus(Avalonia.Input.NavigationMethod.Tab);
+            await Settle();
+        }
         return null;
     }
 

@@ -1,0 +1,134 @@
+using DbExplorer.App.ViewModels;
+using DbExplorer.Core.Documents;
+using DbExplorer.Core.Model;
+using DbExplorer.Core.Sessions;
+using Xunit;
+
+namespace DbExplorer.App.Tests;
+
+/// <summary>The Structure sub-tab of a document table: what the cached describe says, as plain text, and its Reload.</summary>
+public sealed class DocumentStructureTests : IDisposable
+{
+    private readonly FakeDocumentClient _client = new();
+    private readonly TreeFixture _fx;
+    private readonly ConnectionConfig _conn;
+
+    public DocumentStructureTests()
+    {
+        var driver = new FakeDocumentDriver { NewClient = () => _client };
+        _fx = new TreeFixture(_ => driver);
+        _conn = TreeFixture.Conn("Orders (AWS)", database: "eu-west-3", kind: DbKind.DynamoDb) with
+        {
+            Host = null,
+            Aws = new AwsConfig("eu-west-3", AwsAuthKind.Profile, "dev-sso"),
+        };
+    }
+
+    public void Dispose() => _fx.Dispose();
+
+    private static TableDescription Orders(
+        string billing = "PAY_PER_REQUEST", long? rcu = null, long? wcu = null, long? count = 1_234_000, long? size = 21_400_000,
+        string? ttl = null, string? stream = null) =>
+        new("orders",
+            [new KeyAttribute("pk", "S", KeyRole.Partition), new KeyAttribute("sk", "N", KeyRole.Sort)],
+            [
+                new IndexDescription("by-status", IndexKind.Global,
+                    [new KeyAttribute("status", "S", KeyRole.Partition), new KeyAttribute("sk", "N", KeyRole.Sort)], "ALL", 1_200, 48_000),
+                new IndexDescription("by-invoice", IndexKind.Local,
+                    [new KeyAttribute("pk", "S", KeyRole.Partition), new KeyAttribute("invoice", "S", KeyRole.Sort)], "KEYS_ONLY", null, null),
+            ],
+            billing, rcu, wcu, count, size, ttl, stream, "ACTIVE");
+
+    private static IReadOnlyList<string> Lines(DocumentStructureViewModel structure, string section) =>
+        structure.Sections.Single(s => s.Title == section).Rows.Select(r => r.Label.Length == 0 ? r.Text : $"{r.Label}: {r.Text}").ToList();
+
+    [Fact]
+    public void Shows_KeysIndexesCapacityAndEstimate()
+    {
+        var structure = new DocumentStructureViewModel(Orders(ttl: "expires_at", stream: "NEW_AND_OLD_IMAGES"), null);
+
+        Assert.False(structure.Empty);
+        Assert.Null(structure.Error);
+        Assert.Equal(["Table", "Keys", "Indexes", "Capacity", "Items and size", "Stream and TTL"], structure.Sections.Select(s => s.Title));
+        Assert.Equal(["Name: orders", "Status: ACTIVE"], Lines(structure, "Table"));
+        Assert.Equal(["pk (S) · partition", "sk (N) · sort"], Lines(structure, "Keys"));
+        Assert.Equal(
+        [
+            "by-status: global · status (S), sk (N) · ALL · about 1,200 items · 46.9 KB",
+            "by-invoice: local · pk (S), invoice (S) · KEYS_ONLY",
+        ], Lines(structure, "Indexes"));
+        Assert.Equal(["On demand"], Lines(structure, "Capacity"));
+        Assert.Equal(
+        [
+            "Items: about 1,234,000 (refreshed by AWS about every 6 hours)",
+            "Size: 21,400,000 bytes (20.4 MB)",
+        ], Lines(structure, "Items and size"));
+        Assert.Equal(["Stream: NEW_AND_OLD_IMAGES", "TTL: expires_at"], Lines(structure, "Stream and TTL"));
+    }
+
+    [Fact]
+    public void Provisioned_ShowsRcuWcu()
+    {
+        var structure = new DocumentStructureViewModel(Orders(billing: "PROVISIONED", rcu: 50, wcu: 10), null);
+
+        Assert.Equal(["Provisioned: 50 RCU / 10 WCU"], Lines(structure, "Capacity"));
+    }
+
+    [Fact]
+    public void UnknownCountAndSize_SayUnknown()
+    {
+        var structure = new DocumentStructureViewModel(Orders(count: null, size: null), null);
+
+        Assert.Equal(["Items: unknown", "Size: unknown"], Lines(structure, "Items and size"));
+        Assert.Equal(["Stream: Off", "TTL: Off"], Lines(structure, "Stream and TTL"));
+    }
+
+    [Fact]
+    public void NullDescription_IsEmpty_AndErrorIsShown()
+    {
+        var empty = new DocumentStructureViewModel(null, null);
+        Assert.True(empty.Empty);
+        Assert.Empty(empty.Sections);
+        Assert.Null(empty.Error);
+
+        var failed = new DocumentStructureViewModel(null, "DynamoDB request: Table orders was not found.");
+        Assert.True(failed.Empty);
+        Assert.Equal("DynamoDB request: Table orders was not found.", failed.Error);
+    }
+
+    [Fact]
+    public async Task Structure_FollowsTheTabsDescription_AndItsDescribeError()
+    {
+        _client.DescribeFailure = new ConnectionStageException(ConnectionStage.AwsRequest, "Table orders was not found.");
+        var tab = new DocumentTabViewModel(_conn, "orders",
+            new DocumentTabHooks((c, ct) => _fx.Sessions.GetOrOpenDocumentAsync(c, ct), _fx.Dialogs, _fx.Status));
+        Assert.True(tab.Structure.Empty);
+
+        await tab.ApplyAsync();
+        Assert.Equal("DynamoDB request: Table orders was not found.", tab.Structure.Error);
+
+        _client.DescribeFailure = null;
+        _client.Descriptions["orders"] = Orders();
+        await tab.RefreshAsync();
+        Assert.False(tab.Structure.Empty);
+        Assert.Null(tab.Structure.Error);
+        Assert.Equal(["pk (S) · partition", "sk (N) · sort"], Lines(tab.Structure, "Keys"));
+    }
+
+    [Fact]
+    public async Task ReloadCallsTheTabsRefresh()
+    {
+        _client.Descriptions["orders"] = Orders(size: 0);
+        var tab = new DocumentTabViewModel(_conn, "orders",
+            new DocumentTabHooks((c, ct) => _fx.Sessions.GetOrOpenDocumentAsync(c, ct), _fx.Dialogs, _fx.Status));
+        await tab.ApplyAsync();
+        int Described() { lock (_client.Described) return _client.Described.Count; }
+        int Reads() { lock (_client.Requests) return _client.Requests.Count; }
+        var (described, reads) = (Described(), Reads());
+
+        await tab.Structure.ReloadCommand.ExecuteAsync(null);
+
+        Assert.Equal(described + 1, Described());   // F5's forced describe, not the cached one
+        Assert.Equal(reads + 1, Reads());
+    }
+}

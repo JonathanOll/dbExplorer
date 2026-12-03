@@ -35,7 +35,7 @@ public static class ScanGuard
         + "A Query on a key is cheaper.";
 
     /// <summary>Binary units under their usual short names, one decimal: <c>4.2 GB</c>. Bytes stay whole.</summary>
-    private static string FormatBytes(long bytes)
+    public static string FormatBytes(long bytes)
     {
         string[] units = ["B", "KB", "MB", "GB", "TB"];
         var value = (double)bytes;
