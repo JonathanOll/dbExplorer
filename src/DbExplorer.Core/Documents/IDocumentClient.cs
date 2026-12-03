@@ -11,4 +11,10 @@ public interface IDocumentClient : IDisposable
     /// <c>ConnectionStageException</c>s that name the failing step.
     /// </summary>
     Task TestAsync(CancellationToken ct);
+
+    /// <summary>Keys, indexes and settings of one table. Metadata only: no item is read.</summary>
+    Task<TableDescription> DescribeTableAsync(string table, CancellationToken ct);
+
+    /// <summary>One Scan or Query call, one page, no loop: the caller decides whether to ask for the next one.</summary>
+    Task<DocumentPage> ReadPageAsync(DocumentPageRequest request, CancellationToken ct);
 }

@@ -57,7 +57,10 @@ DynamoDB has its own opt-in tests against DynamoDB Local: `DBX_DYNAMODB = 'http:
 `localhost` tries IPv6 first and makes every first call about 2 seconds slower. The tests create uniquely named tables
 (`dbx_<guid>_a`, ...) and delete them, and assert nothing that Local does differently from the service. The differences
 seen in the spike: table names are case-insensitive, provisioned throughput is ignored, and `ExecuteStatement` honours
-`Limit` since Local 3.3.2 (older versions ignored it). Credential resolution is tested without a server, on temp AWS files:
+`Limit` since Local 3.3.2 (older versions ignored it). Local also writes a number such as `1E+125` out in full (126
+digits), so the number test compares with what a raw `GetItem` returns. The read tests (`Describe_*`, `Scan_*`,
+`Query_*`) create tables with a number sort key `sk`, a global index `gsi1` on `gk` and a local index `lsi1` on `lk`:
+a new test table needs all three to be reusable by them. Credential resolution is tested without a server, on temp AWS files:
 the test assembly points `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` at a sandbox before anything touches the SDK,
 which reads both once per process, so no test reads your real `~/.aws`.
 

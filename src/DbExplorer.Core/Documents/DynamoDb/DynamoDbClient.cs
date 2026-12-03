@@ -43,14 +43,53 @@ internal sealed class DynamoDbClient : IDocumentClient
             var response = await client.ListTablesAsync(
                 new ListTablesRequest { ExclusiveStartTableName = cursor, Limit = _pageSize }, token).ConfigureAwait(false);
             return (response.TableNames, response.LastEvaluatedTableName);
-        }, ct), ct);
+        }, ct), "ListTables", ct);
 
     public Task TestAsync(CancellationToken ct) =>
         Run(async client =>
         {
             await client.ListTablesAsync(new ListTablesRequest { Limit = 1 }, ct).ConfigureAwait(false);
             return true;
-        }, ct);
+        }, "ListTables", ct);
+
+    public Task<TableDescription> DescribeTableAsync(string table, CancellationToken ct) =>
+        Run(async client =>
+        {
+            var response = await client.DescribeTableAsync(new DescribeTableRequest { TableName = table }, ct).ConfigureAwait(false);
+
+            // Time to live is a nicety on the Structure panel: a denied permission must not hide the keys and indexes.
+            string? ttl = null;
+            try
+            {
+                var described = await client.DescribeTimeToLiveAsync(
+                    new DescribeTimeToLiveRequest { TableName = table }, ct).ConfigureAwait(false);
+                ttl = DynamoDbTableMapper.TtlAttribute(described.TimeToLiveDescription);
+            }
+            catch (AmazonServiceException)
+            {
+            }
+
+            return DynamoDbTableMapper.ToDescription(response.Table, ttl);
+        }, "DescribeTable", ct);
+
+    public Task<DocumentPage> ReadPageAsync(DocumentPageRequest request, CancellationToken ct) =>
+        request.Key is null
+            ? Run(async client =>
+            {
+                var response = await client.ScanAsync(DynamoDbRequests.BuildScan(request), ct).ConfigureAwait(false);
+                return ToPage(response.Items, response.LastEvaluatedKey, response.ScannedCount, response.ConsumedCapacity);
+            }, "Scan", ct)
+            : Run(async client =>
+            {
+                var response = await client.QueryAsync(DynamoDbRequests.BuildQuery(request), ct).ConfigureAwait(false);
+                return ToPage(response.Items, response.LastEvaluatedKey, response.ScannedCount, response.ConsumedCapacity);
+            }, "Query", ct);
+
+    private static DocumentPage ToPage(
+        List<Dictionary<string, AttributeValue>>? items, Dictionary<string, AttributeValue>? lastKey, int? scanned,
+        ConsumedCapacity? consumed) =>
+        new([.. (items ?? []).Select(AttributeValueConverter.ToItem)], AttributeValueConverter.ToCursor(lastKey),
+            scanned ?? 0, consumed?.CapacityUnits);
 
     /// <summary>Reads every page: the cursor of each call is the last name of the previous one. A null page is empty.</summary>
     internal static async Task<IReadOnlyList<string>> ListAllAsync(
@@ -70,7 +109,8 @@ internal sealed class DynamoDbClient : IDocumentClient
         return all;
     }
 
-    private async Task<T> Run<T>(Func<AmazonDynamoDBClient, Task<T>> call, CancellationToken ct)
+    /// <summary>The only way to call the SDK. <paramref name="operation"/> names the call in a permission failure.</summary>
+    private async Task<T> Run<T>(Func<AmazonDynamoDBClient, Task<T>> call, string operation, CancellationToken ct)
     {
         try
         {
@@ -92,7 +132,7 @@ internal sealed class DynamoDbClient : IDocumentClient
         }
         catch (Exception e)
         {
-            throw DynamoDbErrors.Classify(e, Aws with { Region = _region.Length > 0 ? _region : Aws.Region });
+            throw DynamoDbErrors.Classify(e, Aws with { Region = _region.Length > 0 ? _region : Aws.Region }, operation);
         }
     }
 
@@ -118,8 +158,9 @@ internal sealed class DynamoDbClient : IDocumentClient
             catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 if (e is ConnectionStageException) throw;
-                var classified = DynamoDbErrors.Classify(e, Aws);
-                throw classified.Stage == ConnectionStage.Database
+                var classified = DynamoDbErrors.Classify(e, Aws, "ListTables");
+                // The fallback of Classify is a failed request; here nothing was requested yet, so it is the credentials.
+                throw classified.Stage == ConnectionStage.AwsRequest
                     ? new ConnectionStageException(ConnectionStage.AwsCredentials, e.Message, e)
                     : classified;
             }

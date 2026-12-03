@@ -81,6 +81,43 @@ internal sealed class FakeDocumentClient : IDocumentClient
 
     public Task TestAsync(CancellationToken ct) => Task.CompletedTask;
 
+    /// <summary>Canned descriptions by table name; a table without one answers with a bare partition key.</summary>
+    public Dictionary<string, TableDescription> Descriptions { get; } = new(StringComparer.Ordinal);
+    public List<string> Described { get; } = [];
+    public TaskCompletionSource DescribeGate { get; set; } = Completed();
+    public Exception? DescribeFailure { get; set; }
+
+    public async Task<TableDescription> DescribeTableAsync(string table, CancellationToken ct)
+    {
+        lock (Described) Described.Add(table);
+        await DescribeGate.Task.ConfigureAwait(false);
+        if (DescribeFailure is { } failure) throw failure;
+        return Descriptions.TryGetValue(table, out var description)
+            ? description
+            : new TableDescription(table, [new KeyAttribute("id", "S", KeyRole.Partition)], [], "PAY_PER_REQUEST",
+                null, null, 0, 0, null, null, "ACTIVE");
+    }
+
+    /// <summary>Canned pages by the text of the cursor's first key value; the empty text answers the first page.</summary>
+    public Dictionary<string, DocumentPage> Pages { get; } = new(StringComparer.Ordinal);
+    public List<DocumentPageRequest> Requests { get; } = [];
+    public TaskCompletionSource ReadGate { get; set; } = Completed();
+    public Exception? ReadFailure { get; set; }
+
+    public async Task<DocumentPage> ReadPageAsync(DocumentPageRequest request, CancellationToken ct)
+    {
+        lock (Requests) Requests.Add(request);
+        await ReadGate.Task.ConfigureAwait(false);
+        if (ReadFailure is { } failure) throw failure;
+        var key = CursorKey(request.Cursor);
+        return Pages.TryGetValue(key, out var page) ? page : new DocumentPage([], null, 0, null);
+    }
+
+    /// <summary>The key a test files a page under: the text of the cursor's first value, empty for no cursor.</summary>
+    public static string CursorKey(DocumentCursor? cursor) => cursor is null
+        ? ""
+        : DocumentValueFormat.ToJson(cursor.LastKey[0].Value, indented: false).Trim('"');
+
     public void Dispose() => Interlocked.Exchange(ref _disposed, 1);
 
     private static TaskCompletionSource Completed()

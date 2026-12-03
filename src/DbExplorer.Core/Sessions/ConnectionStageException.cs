@@ -35,6 +35,9 @@ public enum ConnectionStage
 
     /// <summary>AWS accepted the credentials but refused the call.</summary>
     AwsPermission,
+
+    /// <summary>A DynamoDB call that failed for a reason of its own: a missing table, a bad expression, throttling.</summary>
+    AwsRequest,
 }
 
 /// <summary>A connection failure that says which step failed. The message never holds a secret.</summary>
@@ -54,6 +57,7 @@ public class ConnectionStageException(ConnectionStage stage, string detail, Exce
         ConnectionStage.AwsCredentials => "AWS credentials",
         ConnectionStage.AwsEndpoint => "AWS region or endpoint",
         ConnectionStage.AwsPermission => "AWS permission",
+        ConnectionStage.AwsRequest => "DynamoDB request",
         _ => "Database connection failed",
     };
 

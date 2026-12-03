@@ -33,11 +33,17 @@ internal static class DynamoDbErrors
         return null;
     }
 
+    private static readonly HashSet<string> ThrottleCodes = new(StringComparer.Ordinal)
+    {
+        "ProvisionedThroughputExceededException", "ThrottlingException", "RequestLimitExceeded",
+    };
+
     /// <summary>
     /// Classifies <paramref name="e"/>. The caller filters out a cancellation it asked for: any cancellation that reaches
     /// here is the SDK's own timeout. Never <c>ConnectionStageException.Database</c>, which only knows SQL providers.
     /// </summary>
-    public static ConnectionStageException Classify(Exception e, AwsConfig aws)
+    /// <param name="operation">The DynamoDB call that failed (<c>ListTables</c>, <c>DescribeTable</c>, <c>Scan</c>, <c>Query</c>): the permission to name.</param>
+    public static ConnectionStageException Classify(Exception e, AwsConfig aws, string operation)
     {
         if (e is ConnectionStageException stage) return stage;
 
@@ -48,7 +54,14 @@ internal static class DynamoDbErrors
                     $"AWS refused the credentials ({code}): check the access keys or sign in again.", e);
             if (code == "AccessDeniedException")
                 return new ConnectionStageException(ConnectionStage.AwsPermission,
-                    "These credentials lack the permission dynamodb:ListTables.", e);
+                    $"These credentials lack the permission dynamodb:{operation}.", e);
+            if (code == "ResourceNotFoundException")
+                return new ConnectionStageException(ConnectionStage.AwsRequest, $"The table was not found: {e.Message}", e);
+            if (code == "ValidationException")
+                return new ConnectionStageException(ConnectionStage.AwsRequest, e.Message, e);
+            if (ThrottleCodes.Contains(code))
+                return new ConnectionStageException(ConnectionStage.AwsRequest,
+                    $"DynamoDB is throttling requests ({code}): wait a moment, then retry.", e);
         }
 
         // No fallback name: a Profile source always names its profile, and guessing "default" would point elsewhere.
@@ -66,7 +79,7 @@ internal static class DynamoDbErrors
             return new ConnectionStageException(ConnectionStage.AwsEndpoint,
                 $"Cannot reach DynamoDB at {Target(aws)}: {e.GetBaseException().Message.Trim()}", e);
 
-        return new ConnectionStageException(ConnectionStage.Database, e.Message, e);
+        return new ConnectionStageException(ConnectionStage.AwsRequest, e.Message, e);
     }
 
     private static bool IsNetwork(Exception e) =>

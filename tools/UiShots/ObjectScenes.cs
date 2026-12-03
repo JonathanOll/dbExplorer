@@ -73,6 +73,14 @@ internal sealed class SampleDocumentDriver : IDocumentDriver, IDocumentClient
     public IDocumentClient CreateClient(ConnectionConfig config, string? plainSecret) => this;
     public Task<IReadOnlyList<string>> ListTablesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<string>>([]);
     public Task TestAsync(CancellationToken ct) => Task.CompletedTask;
+
+    public Task<TableDescription> DescribeTableAsync(string table, CancellationToken ct) =>
+        Task.FromResult(new TableDescription(table, [new KeyAttribute("id", "S", KeyRole.Partition)], [], "PAY_PER_REQUEST",
+            null, null, 0, 0, null, null, "ACTIVE"));
+
+    public Task<DocumentPage> ReadPageAsync(DocumentPageRequest request, CancellationToken ct) =>
+        Task.FromResult(new DocumentPage([], null, 0, null));
+
     public void Dispose() { }
 }
 

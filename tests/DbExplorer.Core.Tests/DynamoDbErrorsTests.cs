@@ -13,53 +13,68 @@ public class DynamoDbErrorsTests
     private static readonly AwsConfig Sso = new("eu-west-3", AwsAuthKind.Profile, "dev-sso");
     private static readonly AwsConfig Local = new("", AwsAuthKind.Local, null, "http://localhost:1");
 
-    public static TheoryData<Exception, AwsConfig, ConnectionStage, string> Cases()
+    public static TheoryData<Exception, AwsConfig, string, ConnectionStage, string> Cases()
     {
-        var data = new TheoryData<Exception, AwsConfig, ConnectionStage, string>();
+        var data = new TheoryData<Exception, AwsConfig, string, ConnectionStage, string>();
         foreach (var code in new[]
                  {
                      "UnrecognizedClientException", "InvalidSignatureException", "ExpiredTokenException", "IncompleteSignature",
                      "MissingAuthenticationToken", "InvalidClientTokenId",
                  })
         {
-            data.Add(new AmazonDynamoDBException("m") { ErrorCode = code }, Region, ConnectionStage.AwsCredentials,
+            data.Add(new AmazonDynamoDBException("m") { ErrorCode = code }, Region, "ListTables", ConnectionStage.AwsCredentials,
                 $"AWS credentials: AWS refused the credentials ({code}): check the access keys or sign in again.");
         }
 
-        data.Add(new AmazonDynamoDBException("m") { ErrorCode = "AccessDeniedException" }, Region, ConnectionStage.AwsPermission,
+        data.Add(new AmazonDynamoDBException("m") { ErrorCode = "AccessDeniedException" }, Region, "ListTables", ConnectionStage.AwsPermission,
             "AWS permission: These credentials lack the permission dynamodb:ListTables.");
-        data.Add(new AmazonClientException("No valid SSO Token could be found."), Sso, ConnectionStage.AwsCredentials,
+        data.Add(new AmazonClientException("No valid SSO Token could be found."), Sso, "ListTables", ConnectionStage.AwsCredentials,
             "AWS credentials: Your AWS sign-in has expired. Run \"aws sso login --profile dev-sso\" in a terminal, then retry.");
         // No profile name known: the hint names none rather than guessing "default".
-        data.Add(new AmazonClientException("No valid SSO Token could be found."), Region, ConnectionStage.AwsCredentials,
+        data.Add(new AmazonClientException("No valid SSO Token could be found."), Region, "ListTables", ConnectionStage.AwsCredentials,
             "AWS credentials: Your AWS sign-in has expired. Run \"aws sso login\" in a terminal, then retry.");
-        data.Add(new HttpRequestException("refused"), Region, ConnectionStage.AwsEndpoint,
+        data.Add(new HttpRequestException("refused"), Region, "ListTables", ConnectionStage.AwsEndpoint,
             "AWS region or endpoint: Cannot reach DynamoDB at eu-west-3: refused");
-        data.Add(new HttpRequestException("refused", new SocketException(10061)), Local, ConnectionStage.AwsEndpoint,
+        data.Add(new HttpRequestException("refused", new SocketException(10061)), Local, "ListTables", ConnectionStage.AwsEndpoint,
             "AWS region or endpoint: Cannot reach DynamoDB at http://127.0.0.1:1: " + new SocketException(10061).Message);
-        data.Add(new AmazonServiceException("wrapped", new HttpRequestException("refused")), Region, ConnectionStage.AwsEndpoint,
+        data.Add(new AmazonServiceException("wrapped", new HttpRequestException("refused")), Region, "ListTables", ConnectionStage.AwsEndpoint,
             "AWS region or endpoint: Cannot reach DynamoDB at eu-west-3: refused");
-        data.Add(new TaskCanceledException("timed out", new TimeoutException("15 s")), Region, ConnectionStage.AwsEndpoint,
+        data.Add(new TaskCanceledException("timed out", new TimeoutException("15 s")), Region, "ListTables", ConnectionStage.AwsEndpoint,
             "AWS region or endpoint: Cannot reach DynamoDB at eu-west-3: 15 s");
-        data.Add(new AmazonClientException("No RegionEndpoint or ServiceURL configured"), Region, ConnectionStage.AwsEndpoint,
+        data.Add(new AmazonClientException("No RegionEndpoint or ServiceURL configured"), Region, "ListTables", ConnectionStage.AwsEndpoint,
             "AWS region or endpoint: Cannot reach DynamoDB at eu-west-3: No RegionEndpoint or ServiceURL configured");
         data.Add(new InvalidOperationException("Assembly AWSSDK.SecurityToken could not be found or loaded."),
-            new AwsConfig("", AwsAuthKind.Profile, "r"), ConnectionStage.AwsCredentials,
+            new AwsConfig("", AwsAuthKind.Profile, "r"), "ListTables", ConnectionStage.AwsCredentials,
             "AWS credentials: The AWS profile \"r\" assumes a role (role_arn), which dbExplorer does not support yet.");
         data.Add(new InvalidOperationException("Assembly AWSSDK.Signin could not be found or loaded."),
-            new AwsConfig("", AwsAuthKind.Profile, "web"), ConnectionStage.AwsCredentials,
+            new AwsConfig("", AwsAuthKind.Profile, "web"), "ListTables", ConnectionStage.AwsCredentials,
             "AWS credentials: The AWS profile \"web\" uses console sign-in (aws login), which dbExplorer does not support yet.");
-        data.Add(new AmazonDynamoDBException("Throttled") { ErrorCode = "ThrottlingException" }, Region, ConnectionStage.Database,
-            "Database connection failed: Throttled");
-        data.Add(new InvalidDataException("boom"), Region, ConnectionStage.Database, "Database connection failed: boom");
+        data.Add(new AmazonDynamoDBException("m") { ErrorCode = "AccessDeniedException" }, Region, "Scan", ConnectionStage.AwsPermission,
+            "AWS permission: These credentials lack the permission dynamodb:Scan.");
+        data.Add(new AmazonDynamoDBException("m") { ErrorCode = "AccessDeniedException" }, Region, "DescribeTable", ConnectionStage.AwsPermission,
+            "AWS permission: These credentials lack the permission dynamodb:DescribeTable.");
+        data.Add(new AmazonDynamoDBException("Requested resource not found") { ErrorCode = "ResourceNotFoundException" }, Region, "DescribeTable",
+            ConnectionStage.AwsRequest, "DynamoDB request: The table was not found: Requested resource not found");
+        data.Add(new AmazonDynamoDBException("Invalid FilterExpression") { ErrorCode = "ValidationException" }, Region, "Scan",
+            ConnectionStage.AwsRequest, "DynamoDB request: Invalid FilterExpression");
+        foreach (var code in new[] { "ProvisionedThroughputExceededException", "ThrottlingException", "RequestLimitExceeded" })
+        {
+            data.Add(new AmazonDynamoDBException("Throttled") { ErrorCode = code }, Region, "Query", ConnectionStage.AwsRequest,
+                $"DynamoDB request: DynamoDB is throttling requests ({code}): wait a moment, then retry.");
+        }
+
+        // Anything else that is not a network failure is a failed request, never a "database connection" failure.
+        data.Add(new AmazonDynamoDBException("Internal error") { ErrorCode = "InternalServerError" }, Region, "Scan",
+            ConnectionStage.AwsRequest, "DynamoDB request: Internal error");
+        data.Add(new InvalidDataException("boom"), Region, "Scan", ConnectionStage.AwsRequest, "DynamoDB request: boom");
         return data;
     }
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void Errors_Classify(Exception error, AwsConfig aws, ConnectionStage stage, string message)
+    public void Errors_Classify(Exception error, AwsConfig aws, string operation, ConnectionStage stage, string message)
     {
-        var ex = DynamoDbErrors.Classify(error, aws);
+        var ex = DynamoDbErrors.Classify(error, aws, operation);
 
         Assert.Equal(stage, ex.Stage);
         Assert.Equal(message, ex.Message);
