@@ -110,17 +110,25 @@ public sealed partial class DocumentTabViewModel
             {
                 plan = DocumentQueryPlanner.Plan(Description!, spec!);
                 SetFieldErrors(plan.Errors);
-                if (plan.FirstRequest is not { } first) return;   // an inline error: nothing is sent, the rows stay
+                if (plan.FirstRequest is not { } first)
+                {
+                    // An inline error: nothing is sent, the rows stay, and a banner about an earlier read would mislead.
+                    ErrorMessage = null;
+                    return;
+                }
 
-                var size = Description!.SizeBytes;
+                // A Scan on an index reads the index, not the table: its own size is the cost (the table's when unknown).
+                var index = ReadIndex(first.Index);
+                var size = index?.SizeBytes ?? Description!.SizeBytes;
                 if (ScanGuard.NeedsConfirmation(plan.Mode, size, SettingsService.Instance.Current.Data.ScanConfirmMegabytes))
                 {
                     var confirmed = await _hooks.Dialogs.ConfirmAsync(new ConfirmRequest(
-                        "Scan table", ScanGuard.ConfirmMessage(Table, size!.Value), "Scan", Tone: DialogTone.Danger));
+                        "Scan table", ScanGuard.ConfirmMessage(Table, size!.Value, first.Index), "Scan", Tone: DialogTone.Danger));
                     if (!Current() || ct.IsCancellationRequested) return;
                     if (!confirmed)
                     {
                         StatusText = ScanCancelledText;
+                        ErrorMessage = null;
                         return;
                     }
                 }
@@ -148,7 +156,13 @@ public sealed partial class DocumentTabViewModel
                 var client = session.Client;
                 page = await Task.Run(() => client.ReadPageAsync(request, ct), ct).WaitAsync(ct);
             }
-            if (!Current()) return;
+            if (!Current())
+            {
+                // Superseded after the page landed: a newer load that stopped early (an input error, a declined Scan)
+                // never touched the stack, so this move must be taken back like a failed one.
+                undo?.Invoke();
+                return;
+            }
 
             undo = null;
             _cursorMoves++;
@@ -225,7 +239,9 @@ public sealed partial class DocumentTabViewModel
         ModeText = applied.ModeText;
         TotalText = applied.Mode == DocumentMode.Query
             ? $"{Count(_pageCounts.Sum(), "item")} so far"
-            : Description?.ItemCount is { } estimate ? $"about {estimate.ToString("N0", CultureInfo.InvariantCulture)} (AWS estimate)" : "";
+            : (ReadIndex(applied.Request.Index)?.ItemCount ?? Description?.ItemCount) is { } estimate
+                ? $"about {estimate.ToString("N0", CultureInfo.InvariantCulture)} (AWS estimate)"
+                : "";
         PageHint = page.Next is not null && page.Items.Count == 0 ? EmptyPageWithCursorText
             : page.Next is not null && page.Items.Count < page.ScannedCount ? ShortPageText
             : page.Items.Count == 0 ? NoItemsText
@@ -234,6 +250,10 @@ public sealed partial class DocumentTabViewModel
         ErrorMessage = null;
         NotLoaded = false;
     }
+
+    /// <summary>The description of the index a request reads; null for the table itself.</summary>
+    private IndexDescription? ReadIndex(string? name) =>
+        name is null ? null : Description?.Indexes.FirstOrDefault(i => string.Equals(i.Name, name, StringComparison.Ordinal));
 
     private string BuildStatus(AppliedRead applied, DocumentPage page)
     {

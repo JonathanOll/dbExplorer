@@ -204,6 +204,100 @@ public sealed class DocumentTabViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Paging_AFailedNext_MovesTheCursorStackBack()
+    {
+        Describe(sortKey: null);
+        ThreePages();
+        var tab = Tab();
+        await tab.ApplyAsync();
+
+        _client.ReadFailure = new ConnectionStageException(ConnectionStage.AwsRequest, "throttled.");
+        await tab.NextPageAsync();
+        Assert.Equal(1, tab.PageNumber);
+        Assert.False(tab.CanPrevious);
+
+        _client.ReadFailure = null;
+        await tab.NextPageAsync();
+
+        Assert.Equal(["", "p2", "p2"], Requests.Select(r => FakeDocumentClient.CursorKey(r.Cursor)));
+        Assert.Equal(2, tab.PageNumber);
+        Assert.Equal("p2", Cell(tab, 0, "pk"));
+    }
+
+    /// <summary>
+    /// Runs posted continuations on the test thread only when asked, like a busy UI thread: a read can land after a newer
+    /// load has already started and stopped.
+    /// </summary>
+    private sealed class QueueContext : SynchronizationContext
+    {
+        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = new();
+
+        public int Pending => _queue.Count;
+
+        public override void Post(SendOrPostCallback d, object? state) => _queue.Add((d, state));
+
+        public override void Send(SendOrPostCallback d, object? state) => d(state);
+
+        public void RunUntil(Task task)
+        {
+            var until = DateTime.UtcNow.AddSeconds(10);
+            while (!task.IsCompleted)
+            {
+                Assert.True(DateTime.UtcNow < until, "The task did not end.");
+                if (_queue.TryTake(out var work, 10)) work.Callback(work.State);
+            }
+            task.GetAwaiter().GetResult();
+        }
+
+        public void WaitForPost()
+        {
+            for (var i = 0; Pending == 0; i++)
+            {
+                Assert.True(i < 500, "Nothing was posted.");
+                Thread.Sleep(10);
+            }
+        }
+    }
+
+    [Fact]
+    public void Paging_ANextThatLandsAfterANewerReadStopped_MovesTheCursorStackBack()
+    {
+        var previous = SynchronizationContext.Current;
+        var context = new QueueContext();
+        SynchronizationContext.SetSynchronizationContext(context);
+        try
+        {
+            Describe(pkType: "N", sortKey: null);
+            ThreePages();
+            var tab = Tab();
+            context.RunUntil(tab.ApplyAsync());
+
+            _client.ReadGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _client.ReadEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var next = tab.NextPageAsync();   // the cursor stack moves to page 2 now
+            Assert.True(_client.ReadEntered.Task.Wait(TimeSpan.FromSeconds(10)));
+            _client.ReadGate.SetResult();
+            context.WaitForPost();            // page 2 has landed; its continuation waits for the "UI thread"
+
+            tab.PartitionText = "abc";        // not a number: the planner stops this Read before any cursor move
+            context.RunUntil(tab.ApplyAsync());
+            context.RunUntil(next);
+            Assert.True(tab.FieldErrors.ContainsKey("Partition"));
+            Assert.Equal(1, tab.PageNumber);
+            Assert.False(tab.CanPrevious);
+
+            context.RunUntil(tab.NextPageAsync());
+
+            Assert.Equal(["", "p2", "p2"], Requests.Select(r => FakeDocumentClient.CursorKey(r.Cursor)));
+            Assert.Equal(2, tab.PageNumber);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    [Fact]
     public async Task Paging_NeverAsksTheGuard()
     {
         Describe(sortKey: null, size: 200 * Megabyte);
@@ -311,6 +405,55 @@ public sealed class DocumentTabViewModelTests : IDisposable
 
         Assert.Empty(_fx.Dialogs.ConfirmRequests);
         Assert.Single(Requests);
+    }
+
+    private void DescribeWithIndex(long? tableSize, long? tableCount, long? indexSize, long? indexCount)
+    {
+        var index = new IndexDescription(
+            "byStatus", IndexKind.Global, [new KeyAttribute("status", "S", KeyRole.Partition)], "ALL", indexCount, indexSize);
+        _client.Descriptions["orders"] = new TableDescription(
+            "orders", [new KeyAttribute("pk", "S", KeyRole.Partition)], [index], "PAY_PER_REQUEST", null, null, tableCount, tableSize,
+            null, null, "ACTIVE");
+    }
+
+    [Fact]
+    public async Task Guard_IndexScan_AsksWithTheIndexSize()
+    {
+        DescribeWithIndex(tableSize: 10 * Megabyte, tableCount: 5, indexSize: 300 * Megabyte, indexCount: 1_200);
+        var tab = Tab(new DocumentQuerySpec("byStatus", "", null, []));
+
+        await tab.ApplyAsync();
+
+        var asked = Assert.Single(_fx.Dialogs.ConfirmRequests);
+        Assert.Equal(ScanGuard.ConfirmMessage("orders", 300 * Megabyte, "byStatus"), asked.Message);
+        Assert.StartsWith("Scan the whole index \"byStatus\" of table \"orders\"?", asked.Message);
+        Assert.Equal("about 1,200 (AWS estimate)", tab.TotalText);
+    }
+
+    [Fact]
+    public async Task Guard_IndexScan_SmallIndexOfABigTable_DoesNotAsk()
+    {
+        DescribeWithIndex(tableSize: 300 * Megabyte, tableCount: 5, indexSize: 1 * Megabyte, indexCount: 3);
+        var tab = Tab(new DocumentQuerySpec("byStatus", "", null, []));
+
+        await tab.ApplyAsync();
+
+        Assert.Empty(_fx.Dialogs.ConfirmRequests);
+        Assert.Single(Requests);
+        Assert.Equal("about 3 (AWS estimate)", tab.TotalText);
+    }
+
+    [Fact]
+    public async Task Guard_IndexScan_UnknownIndexSize_FallsBackToTheTable()
+    {
+        DescribeWithIndex(tableSize: 300 * Megabyte, tableCount: 7, indexSize: null, indexCount: null);
+        var tab = Tab(new DocumentQuerySpec("byStatus", "", null, []));
+
+        await tab.ApplyAsync();
+
+        var asked = Assert.Single(_fx.Dialogs.ConfirmRequests);
+        Assert.Equal(ScanGuard.ConfirmMessage("orders", 300 * Megabyte, "byStatus"), asked.Message);
+        Assert.Equal("about 7 (AWS estimate)", tab.TotalText);
     }
 
     [Fact]
@@ -443,6 +586,38 @@ public sealed class DocumentTabViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task InvalidInput_ClearsTheBannerOfAnEarlierFailure()
+    {
+        Describe(pkType: "N", sortKey: null);
+        var tab = Tab();
+        _client.ReadFailure = new ConnectionStageException(ConnectionStage.AwsRequest, "throttled.");
+        await tab.ApplyAsync();
+        Assert.NotNull(tab.ErrorMessage);
+
+        tab.PartitionText = "abc";
+        await tab.ApplyAsync();
+
+        Assert.True(tab.FieldErrors.ContainsKey("Partition"));
+        Assert.Null(tab.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task DeclinedScan_ClearsTheBannerOfAnEarlierFailure()
+    {
+        Describe(size: 200 * Megabyte);
+        var tab = Tab();
+        _client.ReadFailure = new ConnectionStageException(ConnectionStage.AwsRequest, "throttled.");
+        await tab.ApplyAsync();
+        Assert.NotNull(tab.ErrorMessage);
+
+        _fx.Dialogs.ConfirmResult = false;
+        await tab.ApplyAsync();
+
+        Assert.Equal("Scan cancelled.", tab.StatusText);
+        Assert.Null(tab.ErrorMessage);
+    }
+
+    [Fact]
     public async Task InvalidFilter_PutsTheErrorOnItsEditor()
     {
         Describe(sortKey: null);
@@ -532,7 +707,11 @@ public sealed class DocumentTabViewModelTests : IDisposable
         var tab = Tab();
 
         var load = tab.ApplyAsync();
-        while (DescribeCount == 0) await Task.Delay(10);
+        for (var i = 0; DescribeCount == 0; i++)
+        {
+            Assert.True(i < 500, "The describe call never reached the client.");
+            await Task.Delay(10);
+        }
         _fx.Sessions.Close(_conn.Id);   // cancels the session's shared describe request
         await load.WaitAsync(TimeSpan.FromSeconds(10));
 

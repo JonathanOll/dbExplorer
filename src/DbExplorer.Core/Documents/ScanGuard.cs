@@ -28,9 +28,10 @@ public static class ScanGuard
     /// </summary>
     public static long EstimateRcu(long sizeBytes) => (long)Math.Ceiling(sizeBytes / BytesPerRcu);
 
-    /// <summary>The text of the confirmation dialog.</summary>
-    public static string ConfirmMessage(string table, long sizeBytes) =>
-        $"Scan the whole table \"{table}\"? It is about {FormatBytes(sizeBytes)}, a full Scan reads about "
+    /// <summary>The text of the confirmation dialog; <paramref name="index"/> names the index scanned, null for the table.</summary>
+    public static string ConfirmMessage(string table, long sizeBytes, string? index = null) =>
+        (index is null ? $"Scan the whole table \"{table}\"?" : $"Scan the whole index \"{index}\" of table \"{table}\"?")
+        + $" It is about {FormatBytes(sizeBytes)}, a full Scan reads about "
         + $"{FormatRcu(EstimateRcu(sizeBytes))} read capacity units (RCU) and is billed on provisioned or on-demand tables. "
         + "A Query on a key is cheaper.";
 

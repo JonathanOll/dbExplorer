@@ -48,6 +48,20 @@ public class ScanGuardTests
         Assert.EndsWith("A Query on a key is cheaper.", text);
     }
 
+    [Fact]
+    public void ConfirmMessage_ForTheTable_IsTheSpecSentence() =>
+        Assert.Equal(
+            "Scan the whole table \"orders\"? It is about 5.0 MB, a full Scan reads about 640 read capacity units (RCU) and is "
+            + "billed on provisioned or on-demand tables. A Query on a key is cheaper.",
+            ScanGuard.ConfirmMessage("orders", 5 * 1_048_576L));
+
+    [Fact]
+    public void ConfirmMessage_ForAnIndex_NamesTheIndexAndItsTable() =>
+        Assert.Equal(
+            "Scan the whole index \"byStatus\" of table \"orders\"? It is about 5.0 MB, a full Scan reads about 640 read capacity "
+            + "units (RCU) and is billed on provisioned or on-demand tables. A Query on a key is cheaper.",
+            ScanGuard.ConfirmMessage("orders", 5 * 1_048_576L, "byStatus"));
+
     [Theory]
     [InlineData(500, "500 B")]
     [InlineData(2048, "2.0 KB")]
