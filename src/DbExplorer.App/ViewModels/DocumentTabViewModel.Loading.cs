@@ -290,7 +290,7 @@ public sealed partial class DocumentTabViewModel
     /// Each CR, LF and tab becomes one space: a grid row is one line, and replacing char for char keeps the length the
     /// truncation was measured on.
     /// </summary>
-    private static string OneLine(string text) =>
+    internal static string OneLine(string text) =>
         text.AsSpan().IndexOfAny('\r', '\n', '\t') < 0
             ? text
             : string.Create(text.Length, text, static (span, source) =>
