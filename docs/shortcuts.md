@@ -48,7 +48,7 @@ layout a punctuation key keeps its place in the shortcut but prints another char
 | `Ctrl+F` | navigator | Filter the navigator (while it has the focus) |
 | `F5` | navigator | Refresh the schema (navigator focused) |
 | `Enter` / `F2` / `Delete` | navigator, a script or script folder | Open / rename / delete it (see [Script library](scripts.md#script-library)) |
-| `Ctrl+Enter` | script tab | Run the statement under the cursor (ends at `;`, a `GO` line or a blank line) or the selection |
+| `Ctrl+Enter` | script tab | Run the statement under the cursor (ends at `;`, a `GO` line or a blank line) or the selection. A PartiQL tab (DynamoDB) uses the same keys for run, run all, stop, complete, comments, switching panes, result tabs and the text edits; the plan, format, group and save keys do not apply to it |
 | `F5` | script tab | Run the whole script; in a table tab: reload the data |
 | `Ctrl+Shift+F` | script tab | Format the selection, or the whole script when nothing is selected (see [SQL formatting](scripts.md#sql-formatting)) |
 | `Ctrl+K, Ctrl+D` | script tab | Same as `Ctrl+Shift+F` |

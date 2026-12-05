@@ -231,6 +231,9 @@ public static class ScriptTabKeys
     /// <summary>The keys shown by the shortcuts flyout of the toolbar: generated from the catalogue and the live bindings.</summary>
     public static IReadOnlyList<ScriptShortcut> Shortcuts => ShortcutCatalog.FlyoutFor(KeyBindingService.Current);
 
+    /// <summary>The keys of a PartiQL tab's flyout: the subset of the script keys that tab honours (same bindings, same ids).</summary>
+    public static IReadOnlyList<ScriptShortcut> PartiQlShortcuts => ShortcutCatalog.PartiQlFlyoutFor(KeyBindingService.Current);
+
     /// <summary>Ctrl+1 to Ctrl+9 (by default) select the 1st to 9th result tab: the 0-based index, or null for any other chord.</summary>
     public static int? ResultTabIndex(Key key, KeyModifiers modifiers) => ResultTabIndex(KeyBindingService.Current, key, modifiers);
 

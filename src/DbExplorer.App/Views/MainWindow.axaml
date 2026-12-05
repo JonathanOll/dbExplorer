@@ -65,8 +65,8 @@
       <Border DockPanel.Dock="Top" Background="{DynamicResource DbxWindowBg}" BorderBrush="{DynamicResource DbxBorderSubtle}" BorderThickness="0,0,0,1">
         <Menu x:Name="MainMenu" Padding="4,0" AutomationProperties.Name="Main menu">
           <MenuItem Header="_File">
-            <MenuItem Header="_New SQL script" Command="{Binding NewScriptTabCommand}" InputGesture="{views:ShortcutGesture file.new-script}"
-                      IsEnabled="{Binding CanUseScripts}" ToolTip.Tip="{Binding NoScriptsTip}" ToolTip.ShowOnDisabled="True" />
+            <MenuItem Header="{Binding NewScriptLabel}" Command="{Binding NewScriptTabCommand}" InputGesture="{views:ShortcutGesture file.new-script}"
+                      IsEnabled="{Binding CanNewScript}" ToolTip.Tip="{Binding NoNewScriptTip}" ToolTip.ShowOnDisabled="True" />
             <MenuItem Header="_Open script file…" Command="{Binding OpenScriptFileCommand}" InputGesture="{views:ShortcutGesture file.open-script}"
                       IsEnabled="{Binding CanUseScripts}" ToolTip.Tip="{Binding NoScriptsTip}" ToolTip.ShowOnDisabled="True" />
             <MenuItem Header="_Save script" Command="{Binding ActiveScript.SaveCommand, FallbackValue={x:Null}}" IsEnabled="{Binding HasActiveScript}" InputGesture="{views:ShortcutGesture file.save-script}"
@@ -447,8 +447,8 @@
                           <MenuItem Header="Show the error" Command="{Binding Tree.ShowErrorCommand}" CommandParameter="{Binding}" IsVisible="{Binding HasError}" />
                           <MenuItem Header="Disconnect" Command="{Binding Tree.DisconnectNodeCommand}" CommandParameter="{Binding}" IsVisible="{Binding IsConnected}" />
                           <Separator />
-                          <MenuItem Header="New SQL script" Command="{Binding Tree.NewScriptOnCommand}" CommandParameter="{Binding}" InputGesture="{views:ShortcutGesture file.new-script}"
-                                    IsEnabled="{Binding Capabilities.HasSqlScripts}" ToolTip.Tip="{Binding NoScriptsTip}" ToolTip.ShowOnDisabled="True">
+                          <MenuItem Header="{Binding NewScriptLabel}" Command="{Binding Tree.NewScriptOnCommand}" CommandParameter="{Binding}" InputGesture="{views:ShortcutGesture file.new-script}"
+                                    IsEnabled="{Binding NoNewScriptTip, Converter={x:Static ObjectConverters.IsNull}}" ToolTip.Tip="{Binding NoNewScriptTip}" ToolTip.ShowOnDisabled="True">
                             <MenuItem.Icon><PathIcon Data="{StaticResource IconScript}" /></MenuItem.Icon>
                           </MenuItem>
                           <MenuItem Header="Go to table…" Command="{Binding Tree.PickTableOnCommand}" CommandParameter="{Binding}" InputGesture="{views:ShortcutGesture go.table}"

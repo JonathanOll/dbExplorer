@@ -37,6 +37,9 @@
     <DataTemplate DataType="vm:ScriptTabViewModel">
       <views:ScriptTabView />
     </DataTemplate>
+    <DataTemplate DataType="vm:PartiQlTabViewModel">
+      <views:PartiQlTabView />
+    </DataTemplate>
     <DataTemplate DataType="vm:CompareTabViewModel">
       <views:CompareView />
     </DataTemplate>

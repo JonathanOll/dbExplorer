@@ -417,7 +417,7 @@ public class ShortcutLabelsTests : ShellTestBase, IDisposable
         var file = window.FindControl<Menu>("MainMenu")!.Items.OfType<MenuItem>().First();
         file.Open();
         Settle();
-        var item = file.Items.OfType<MenuItem>().Single(i => i.Header as string == "_New SQL script");
+        var item = file.Items.OfType<MenuItem>().Single(i => i.Header as string == "New SQL script");
         Assert.Equal(KeyLabels.Show("Ctrl+N"), Shown(item));
 
         Rebind(KeyBindingService.Current, "file.new-script", "Ctrl+Shift+N");

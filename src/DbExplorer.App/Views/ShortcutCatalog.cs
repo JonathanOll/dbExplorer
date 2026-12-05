@@ -75,6 +75,26 @@ public static class ShortcutCatalog
             return [.. Rows(map, commands).Select(r => new ScriptShortcut(r.Item.Text, r.Item.Keys))];
         });
 
+    // The script keys a PartiQL tab honours: run, stop, complete, comments, panes, result tabs and the edits that only touch text.
+    private static readonly HashSet<string> PartiQlFlyoutIds = new(StringComparer.Ordinal)
+    {
+        "script.run-statement", "script.run-all", "script.stop", "script.complete", "script.toggle-comment", "script.block-comment",
+        "script.switch-pane", "script.move-up", "script.move-down", "script.duplicate-up", "script.duplicate-down",
+        "script.zoom-in", "script.zoom-out", "script.zoom-reset", "script.find",
+        "script.result-tab-1", "script.result-tab-2", "script.result-tab-3", "script.result-tab-4", "script.result-tab-5",
+        "script.result-tab-6", "script.result-tab-7", "script.result-tab-8", "script.result-tab-9",
+    };
+
+    private static Snapshot<IReadOnlyList<ScriptShortcut>>? _partiQlFlyout;
+
+    /// <summary>The rows of the PartiQL tab's shortcuts flyout: the script keys that also apply to a PartiQL statement.</summary>
+    internal static IReadOnlyList<ScriptShortcut> PartiQlFlyoutFor(KeyBindingService bindings) =>
+        Cached(ref _partiQlFlyout, bindings, map =>
+        {
+            var commands = ShortcutCatalogue.All.Where(c => c.Scope == ShortcutScope.ScriptEditor && PartiQlFlyoutIds.Contains(c.Id));
+            return [.. Rows(map, commands).Select(r => new ScriptShortcut(r.Item.Text, r.Item.Keys))];
+        });
+
     private static T Cached<T>(ref Snapshot<T>? slot, KeyBindingService bindings, Func<KeyBindingMap, T> build)
     {
         var map = bindings.Map;

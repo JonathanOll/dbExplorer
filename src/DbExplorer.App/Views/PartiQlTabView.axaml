@@ -1,0 +1,244 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DbExplorer.App.ViewModels"
+             xmlns:views="using:DbExplorer.App.Views"
+             xmlns:ae="using:AvaloniaEdit"
+             x:Class="DbExplorer.App.Views.PartiQlTabView"
+             x:DataType="vm:PartiQlTabViewModel">
+  <UserControl.Styles>
+    <!-- AvaloniaEdit's theme is part of this view, not of the application: it is only loaded when the first PartiQL tab opens. -->
+    <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+    <Style Selector="PathIcon.ok"><Setter Property="Foreground" Value="{DynamicResource DbxSuccess}" /></Style>
+    <Style Selector="PathIcon.bad"><Setter Property="Foreground" Value="{DynamicResource DbxError}" /></Style>
+    <Style Selector="PathIcon.warn"><Setter Property="Foreground" Value="{DynamicResource DbxWarn}" /></Style>
+    <Style Selector="PathIcon.run"><Setter Property="Foreground" Value="{DynamicResource DbxAccent}" /></Style>
+    <!-- the result line is a quiet band of one height -->
+    <Style Selector="Border.strip">
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="12,0" />
+    </Style>
+    <Style Selector="Border.strip TextBlock"><Setter Property="Padding" Value="0,0,2,0" /></Style>
+    <!-- the error card of a failed statement: a raised card edged in red -->
+    <Style Selector="Border.errorcard">
+      <Setter Property="Background" Value="{DynamicResource DbxSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DbxErrorBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource DbxCardRadius}" />
+      <Setter Property="Padding" Value="16,14" />
+    </Style>
+  </UserControl.Styles>
+
+  <UserControl.DataTemplates>
+    <!-- What the result strip shows for one statement: the grid and result line, or the reason nothing ran -->
+    <DataTemplate DataType="vm:PartiQlResultTab" x:DataType="vm:PartiQlResultTab">
+      <DockPanel>
+        <!-- Result line: counts on the left, Load more on the right (one request per click, never a loop) -->
+        <Border DockPanel.Dock="Bottom" Classes="toolbar strip" BorderThickness="0,1,0,0" IsVisible="{Binding !HasError}">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="StatusText" Text="{Binding StatusText}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <Button x:Name="LoadMoreButton" Grid.Column="1" MinHeight="24" Padding="10,0" Content="Load more" Command="{Binding LoadMoreCommand}"
+                    IsVisible="{Binding HasMore}" IsEnabled="{Binding !IsLoadingMore}" ToolTip.ShowOnDisabled="True"
+                    AutomationProperties.Name="Load more items">
+              <ToolTip.Tip>
+                <Panel>
+                  <TextBlock Text="Read the next page of this statement (one request)" IsVisible="{Binding !IsLoadingMore}" />
+                  <TextBlock Text="The next page is being read" IsVisible="{Binding IsLoadingMore}" />
+                </Panel>
+              </ToolTip.Tip>
+            </Button>
+          </Grid>
+        </Border>
+
+        <!-- A statement refused by the read-only guard: amber band with a lock -->
+        <Border DockPanel.Dock="Top" Classes="banner warn" IsVisible="{Binding IsBlocked}">
+          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+            <PathIcon Classes="bi" Grid.RowSpan="2" Data="{StaticResource IconLock}" Margin="0,1,10,0" VerticalAlignment="Top" />
+            <SelectableTextBlock Grid.Column="1" Text="{Binding ErrorText}" TextWrapping="Wrap" />
+            <Button Grid.Column="1" Grid.Row="1" Classes="ghost" MinHeight="26" Padding="8,0" Margin="-8,4,0,0" HorizontalAlignment="Left"
+                    Content="Go to statement" Click="OnGoToStatementClick" ToolTip.Tip="Select the statement in the editor" />
+          </Grid>
+        </Border>
+
+        <!-- Not run: the scan was declined. Not a failure -->
+        <Border DockPanel.Dock="Top" Classes="banner info" IsVisible="{Binding IsNotRun}">
+          <Grid ColumnDefinitions="Auto,*">
+            <PathIcon Classes="bi" Data="{StaticResource IconInfo}" Margin="0,1,10,0" VerticalAlignment="Top" />
+            <TextBlock Grid.Column="1" Text="{Binding ErrorText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+
+        <!-- A failure: one card with the message and what to do -->
+        <ScrollViewer DockPanel.Dock="Top" IsVisible="{Binding ShowFailure}" VerticalScrollBarVisibility="Auto">
+          <Border Classes="errorcard" Margin="12">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <PathIcon Data="{StaticResource IconError}" Width="16" Height="16" Foreground="{DynamicResource DbxError}" VerticalAlignment="Center" />
+                <TextBlock Classes="title" Text="The statement failed" VerticalAlignment="Center" />
+              </StackPanel>
+              <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto">
+                <SelectableTextBlock Text="{Binding ErrorText}" TextWrapping="Wrap" />
+              </ScrollViewer>
+              <WrapPanel Orientation="Horizontal" Margin="-8,0,0,0">
+                <Button Classes="ghost" MinHeight="26" Padding="8,0" Margin="0,0,4,0" Content="Go to statement" Click="OnGoToStatementClick"
+                        ToolTip.Tip="Select the statement in the editor" />
+                <Button Classes="ghost" MinHeight="26" Padding="8,0" Content="Copy" Click="OnCopyErrorClick"
+                        ToolTip.Tip="Copy the error message" AutomationProperties.Name="Copy the error message" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+        </ScrollViewer>
+
+        <!-- Items: read-only grid, in the server's order -->
+        <Grid IsVisible="{Binding !HasError}">
+          <views:ResultGrid Columns="{Binding Columns}" ItemsSource="{Binding Rows}" />
+        </Grid>
+      </DockPanel>
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <DockPanel>
+    <!-- Production: said in words on every tab of such a connection -->
+    <Border DockPanel.Dock="Top" Classes="banner error" IsVisible="{Binding ProductionNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Grid ColumnDefinitions="Auto,*">
+        <PathIcon Classes="bi" Data="{StaticResource IconWarning}" Margin="0,0,8,0" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding ProductionNotice}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <!-- Toolbar: run on the left; what is running, Stop, the connection and the shortcuts on the right -->
+    <Border DockPanel.Dock="Top" Classes="toolbar">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <Button x:Name="RunButton" Theme="{StaticResource DbxToolButton}" Classes="accent" Tag="{StaticResource IconPlay}" Content="Run"
+                  Command="{Binding RunStatementCommand}" AutomationProperties.Name="Run the statement at the cursor"
+                  ToolTip.Tip="{views:ShortcutText 'Run the statement at the cursor', script.run-statement}" />
+          <Button x:Name="RunAllButton" Theme="{StaticResource DbxToolButton}" Classes="run" Tag="{StaticResource IconPlayAll}" Content="Run all"
+                  Command="{Binding RunScriptCommand}" AutomationProperties.Name="Run the whole script"
+                  ToolTip.Tip="{views:ShortcutText 'Run the whole script, statement by statement', script.run-all}" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
+          <!-- Only while a read is in flight, so appearing never moves the buttons on the left -->
+          <StackPanel x:Name="BusyPanel" Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsBusy}">
+            <PathIcon Classes="spin run" Data="{StaticResource IconRefresh}" Width="14" Height="14" />
+            <TextBlock x:Name="BusyText" Classes="dim" Text="Running" VerticalAlignment="Center" />
+            <Button x:Name="StopButton" Theme="{StaticResource DbxToolButton}" Classes="stop" Tag="{StaticResource IconStop}" Content="Stop"
+                    Command="{Binding CancelCommand}" AutomationProperties.Name="Stop the run"
+                    ToolTip.Tip="{views:ShortcutText 'Stop the running statement (Esc too)', script.stop}" />
+          </StackPanel>
+
+          <views:EnvironmentBadge Environment="{Binding ConnectionEnvironment}" />
+          <Border Classes="badge" ToolTip.Tip="{Binding Connection.Name}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <views:EngineIcon Kind="{Binding Connection.Kind}" Width="12" Height="12" />
+              <TextBlock Text="{Binding Connection.Name}" MaxWidth="200" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="dim" Text="{Binding Connection.Kind, Converter={x:Static views:Icons.EngineName}}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Border>
+          <Border x:Name="ReadOnlyBadge" Classes="badge warn" IsVisible="{Binding IsReadOnly}"
+                  ToolTip.Tip="This connection is read-only: statements that write are refused. PartiQL here only reads.">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <PathIcon Data="{StaticResource IconLock}" Width="11" Height="11" />
+              <TextBlock Text="Read-only" />
+            </StackPanel>
+          </Border>
+
+          <Button x:Name="ShortcutsButton" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconKeyboard}"
+                  AutomationProperties.Name="PartiQL shortcuts" ToolTip.Tip="Keyboard shortcuts of the PartiQL editor">
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedRight">
+                <StackPanel MinWidth="300" Spacing="4">
+                  <TextBlock Classes="section" Text="PartiQL shortcuts" Margin="0,0,0,2" />
+                  <ItemsControl ItemsSource="{x:Static views:ScriptTabKeys.PartiQlShortcuts}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="views:ScriptShortcut">
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                          <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                          <Border Grid.Column="1" Classes="kbd" Margin="16,0,0,0"><TextBlock Text="{Binding Keys, Converter={x:Static views:KeyLabelConverter.Instance}}" /></Border>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <ProgressBar DockPanel.Dock="Top" Classes="thin" IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
+
+    <!-- The statement at the caret would scan the whole table: said while typing, nothing is read -->
+    <Border x:Name="ScanBand" DockPanel.Dock="Top" Classes="banner warn" IsVisible="{Binding ScanWarning, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Grid ColumnDefinitions="Auto,*">
+        <PathIcon Classes="bi" Data="{StaticResource IconWarning}" Margin="0,0,8,0" VerticalAlignment="Center" />
+        <TextBlock x:Name="ScanText" Grid.Column="1" Text="{Binding ScanWarning}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <Grid x:Name="SplitGrid">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="4*" MinHeight="80" />
+        <RowDefinition Height="6" />
+        <RowDefinition Height="6*" MinHeight="120" />
+      </Grid.RowDefinitions>
+
+      <Border Grid.Row="0" Background="{DynamicResource DbxContentBg}">
+        <Grid>
+          <ae:TextEditor x:Name="Editor" ShowLineNumbers="True" WordWrap="False"
+                         FontFamily="{DynamicResource DbxEditorFont}" FontSize="{DynamicResource DbxEditorFontSize}"
+                         Background="{DynamicResource DbxContentBg}" Foreground="{DynamicResource DbxText}"
+                         Padding="6,8,12,8"
+                         HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                         AutomationProperties.Name="PartiQL editor" />
+          <!-- Only while the editor is empty; never takes a click -->
+          <StackPanel x:Name="EditorHint" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                      Margin="0,0,20,12" IsHitTestVisible="False"
+                      IsVisible="{Binding Text, Converter={x:Static StringConverters.IsNullOrEmpty}}">
+            <Border Classes="kbd" IsVisible="{views:ShortcutHas script.complete}"><TextBlock Text="{views:ShortcutKey script.complete}" /></Border>
+            <TextBlock Classes="faint small" Text="complete tables and keys" VerticalAlignment="Center" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <GridSplitter x:Name="PaneSplitter" Grid.Row="1" ResizeDirection="Rows" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                    DragCompleted="OnSplitterDragCompleted" AutomationProperties.Name="Resize the editor and the results"
+                    ToolTip.Tip="Drag to resize" />
+
+      <!-- One tab per statement of the last run -->
+      <Grid Grid.Row="2" Background="{DynamicResource DbxContentBg}">
+        <StackPanel x:Name="EmptyState" Classes="empty" IsVisible="{Binding !ResultTabs.Count}">
+          <PathIcon Data="{StaticResource IconPlay}" />
+          <TextBlock Classes="h2" Text="Run a statement to see its items" />
+          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+            <TextBlock Classes="dim" Text="Press" VerticalAlignment="Center" />
+            <Border Classes="kbd" IsVisible="{views:ShortcutHas script.run-statement}"><TextBlock Text="{views:ShortcutKey script.run-statement}" /></Border>
+            <TextBlock Classes="dim" Text="to run the statement at the cursor." VerticalAlignment="Center" />
+          </StackPanel>
+        </StackPanel>
+
+        <TabControl x:Name="ResultTabStrip" Theme="{StaticResource DbxSubTabControl}" ItemContainerTheme="{StaticResource DbxSubTabItem}"
+                    ItemsSource="{Binding ResultTabs}" SelectedItem="{Binding SelectedResultTab}" IsVisible="{Binding !!ResultTabs.Count}"
+                    AutomationProperties.Name="Results">
+          <TabControl.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+          </TabControl.ItemsPanel>
+          <TabControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:IResultTab">
+              <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding ToolTipText}" AutomationProperties.Name="{Binding AutomationName}">
+                <PathIcon Classes="bad" Data="{StaticResource IconError}" Width="12" Height="12" IsVisible="{Binding ShowFailure}" />
+                <PathIcon Classes="warn" Data="{StaticResource IconLock}" Width="12" Height="12" IsVisible="{Binding IsBlocked}" />
+                <TextBlock Text="{Binding Header}" TextTrimming="CharacterEllipsis" MaxWidth="260" />
+              </StackPanel>
+            </DataTemplate>
+          </TabControl.ItemTemplate>
+          <TabControl.ContentTemplate>
+            <DataTemplate x:DataType="vm:IResultTab">
+              <ContentControl Content="{Binding}" />
+            </DataTemplate>
+          </TabControl.ContentTemplate>
+        </TabControl>
+      </Grid>
+    </Grid>
+  </DockPanel>
+</UserControl>

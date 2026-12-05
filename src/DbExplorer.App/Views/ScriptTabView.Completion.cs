@@ -27,7 +27,7 @@ public partial class ScriptTabView
     private static Application? s_styledApp;
 
     // The popup lives outside this view's visual tree: its look is added to the application once, on first use (lazy: startup stays lean).
-    private static void EnsureCompletionStyles()
+    internal static void EnsureCompletionStyles()
     {
         if (Application.Current is not { } app || ReferenceEquals(s_styledApp, app)) return;
         s_styledApp = app;

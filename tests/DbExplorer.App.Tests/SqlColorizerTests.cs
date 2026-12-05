@@ -52,6 +52,19 @@ public class SqlColorizerTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
+    public void PartiQlHighlighter_CarriesAnOpenBlockComment_AndKindGoesBackToSql()
+    {
+        var doc = new TextDocument("SELECT 1\n/* open\nstill\n*/ SELECT 2");
+        var c = new SqlColorizer { Highlighter = DbExplorer.Core.Scripting.PartiQl.PartiQlHighlighter.Instance };
+        c.Attach(doc);
+        Assert.Equal(SqlLineMode.BlockComment, c.StateAt(3).Mode);
+        Assert.Equal(SqlLineMode.BlockComment, c.StateAt(4).Mode);
+
+        c.Kind = DbKind.Postgres;   // an SQL dialect again
+        Assert.Equal(SqlLineMode.BlockComment, c.StateAt(3).Mode);
+    }
+
+    [Fact]
     public void PostgresBody_FollowsTheLanguageNamedAfterIt()
     {
         var doc = new TextDocument("CREATE FUNCTION f() RETURNS int AS $$\nreturn 1\n$$ LANGUAGE plpython3u;\nCREATE FUNCTION g() RETURNS int AS $$\nSELECT 1\n$$ LANGUAGE 'sql';");
