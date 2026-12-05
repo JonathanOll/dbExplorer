@@ -85,6 +85,14 @@ internal sealed class DynamoDbClient : IDocumentClient
                 return ToPage(response.Items, response.LastEvaluatedKey, response.ScannedCount, response.ConsumedCapacity);
             }, "Query", ct);
 
+    public Task<PartiQlPage> ExecutePartiQlAsync(PartiQlRequest request, CancellationToken ct) =>
+        Run(async client =>
+        {
+            var response = await client.ExecuteStatementAsync(DynamoDbRequests.BuildExecuteStatement(request), ct).ConfigureAwait(false);
+            return new PartiQlPage([.. (response.Items ?? []).Select(AttributeValueConverter.ToItem)],
+                string.IsNullOrEmpty(response.NextToken) ? null : response.NextToken, response.ConsumedCapacity?.CapacityUnits);
+        }, "ExecuteStatement", ct, request.Statement);
+
     private static DocumentPage ToPage(
         List<Dictionary<string, AttributeValue>>? items, Dictionary<string, AttributeValue>? lastKey, int? scanned,
         ConsumedCapacity? consumed) =>
@@ -110,7 +118,8 @@ internal sealed class DynamoDbClient : IDocumentClient
     }
 
     /// <summary>The only way to call the SDK. <paramref name="operation"/> names the call in a permission failure.</summary>
-    private async Task<T> Run<T>(Func<AmazonDynamoDBClient, Task<T>> call, string operation, CancellationToken ct)
+    private async Task<T> Run<T>(Func<AmazonDynamoDBClient, Task<T>> call, string operation, CancellationToken ct,
+        string? statement = null)
     {
         try
         {
@@ -132,7 +141,7 @@ internal sealed class DynamoDbClient : IDocumentClient
         }
         catch (Exception e)
         {
-            throw DynamoDbErrors.Classify(e, Aws with { Region = _region.Length > 0 ? _region : Aws.Region }, operation);
+            throw DynamoDbErrors.Classify(e, Aws with { Region = _region.Length > 0 ? _region : Aws.Region }, operation, statement);
         }
     }
 

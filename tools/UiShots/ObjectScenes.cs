@@ -98,6 +98,9 @@ internal sealed class SampleDocumentDriver : IDocumentDriver, IDocumentClient
             null, null, 0, 0, null, null, "ACTIVE"),
     });
 
+    public Task<PartiQlPage> ExecutePartiQlAsync(PartiQlRequest request, CancellationToken ct) =>
+        Task.FromResult(new PartiQlPage([], null, null));
+
     public Task<DocumentPage> ReadPageAsync(DocumentPageRequest request, CancellationToken ct) =>
         Task.FromResult(request.Table == "customers" ? Customers() : new DocumentPage([], null, 0, null));
 

@@ -27,6 +27,15 @@ internal static class DynamoDbRequests
         };
     }
 
+    /// <summary>No <c>Parameters</c> and no <c>ConsistentRead</c>: the statement text is sent as typed.</summary>
+    public static ExecuteStatementRequest BuildExecuteStatement(PartiQlRequest r) => new()
+    {
+        Statement = r.Statement,
+        NextToken = string.IsNullOrEmpty(r.NextToken) ? null : r.NextToken,
+        Limit = r.Limit,
+        ReturnConsumedCapacity = ReturnConsumedCapacity.TOTAL,
+    };
+
     public static QueryRequest BuildQuery(DocumentPageRequest r)
     {
         var key = r.Key ?? throw new ArgumentException("A Query needs a key condition.", nameof(r));

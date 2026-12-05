@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using Amazon.Runtime;
 using DbExplorer.Core.Model;
 using DbExplorer.Core.Sessions;
@@ -6,7 +7,7 @@ using DbExplorer.Core.Sessions;
 namespace DbExplorer.Core.Documents.DynamoDb;
 
 /// <summary>Turns AWS SDK failures into connection errors that name the failing step.</summary>
-internal static class DynamoDbErrors
+internal static partial class DynamoDbErrors
 {
     private static readonly HashSet<string> CredentialCodes = new(StringComparer.Ordinal)
     {
@@ -43,9 +44,13 @@ internal static class DynamoDbErrors
     /// here is the SDK's own timeout. Never <c>ConnectionStageException.Database</c>, which only knows SQL providers.
     /// </summary>
     /// <param name="operation">The DynamoDB call that failed (<c>ListTables</c>, <c>DescribeTable</c>, <c>Scan</c>, <c>Query</c>): the permission to name.</param>
-    public static ConnectionStageException Classify(Exception e, AwsConfig aws, string operation)
+    /// <param name="statement">The PartiQL text of an <c>ExecuteStatement</c>: it names the permission and the table.</param>
+    public static ConnectionStageException Classify(Exception e, AwsConfig aws, string operation, string? statement = null)
     {
         if (e is ConnectionStageException stage) return stage;
+        if (statement is not null && e is AmazonServiceException { ErrorCode: { } partiQlCode }
+            && ClassifyPartiQl(e, partiQlCode, statement) is { } partiQl)
+            return partiQl;
 
         if (e is AmazonServiceException { ErrorCode: { } code })
         {
@@ -80,6 +85,50 @@ internal static class DynamoDbErrors
                 $"Cannot reach DynamoDB at {Target(aws)}: {e.GetBaseException().Message.Trim()}", e);
 
         return new ConnectionStageException(ConnectionStage.AwsRequest, e.Message, e);
+    }
+
+    private static ConnectionStageException? ClassifyPartiQl(Exception e, string code, string statement)
+    {
+        var table = PartiQlTable(statement);
+        var on = table is null ? "" : $" on the table \"{table}\"";
+        return code switch
+        {
+            "ValidationException" => new ConnectionStageException(ConnectionStage.AwsRequest, "PartiQL: " + e.Message, e),
+            "AccessDeniedException" => new ConnectionStageException(ConnectionStage.AwsPermission,
+                $"These credentials lack the permission dynamodb:{PartiQlPermission(statement)}{on}.", e),
+            "ResourceNotFoundException" => new ConnectionStageException(ConnectionStage.AwsRequest,
+                table is null ? $"The table was not found: {e.Message}" : $"The table \"{table}\" was not found: {e.Message}", e),
+            _ => null,   // credentials, throttling, network: the common rules
+        };
+    }
+
+    private static string PartiQlPermission(string statement) =>
+        FirstWord(statement).ToUpperInvariant() switch
+        {
+            "INSERT" => "PartiQLInsert",
+            "UPDATE" => "PartiQLUpdate",
+            "DELETE" => "PartiQLDelete",
+            _ => "PartiQLSelect",
+        };
+
+    private static string FirstWord(string statement)
+    {
+        var text = statement.AsSpan().TrimStart();
+        var end = 0;
+        while (end < text.Length && char.IsLetter(text[end])) end++;
+        return text[..end].ToString();
+    }
+
+    [GeneratedRegex("""\b(?:FROM|INTO|UPDATE)\s+("(?:[^"]|"")+"|[A-Za-z0-9_.\-]+)""", RegexOptions.IgnoreCase)]
+    private static partial Regex TableRegex();
+
+    /// <summary>The table after FROM, INTO or UPDATE, unquoted; null when none is found. A hint for a message only.</summary>
+    internal static string? PartiQlTable(string statement)
+    {
+        var m = TableRegex().Match(statement);
+        if (!m.Success) return null;
+        var name = m.Groups[1].Value;
+        return name.StartsWith('"') ? name[1..^1].Replace("\"\"", "\"") : name;
     }
 
     private static bool IsNetwork(Exception e) =>

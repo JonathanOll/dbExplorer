@@ -60,6 +60,19 @@ internal sealed class FakeDocumentClient : IDocumentClient
     public TaskCompletionSource ReadGate { get; set; } = CompletedGate();
     public Exception? ReadFailure { get; set; }
 
+    /// <summary>Pages returned by <see cref="ExecutePartiQlAsync"/> in order; an empty queue answers an empty last page.</summary>
+    public Queue<PartiQlPage> PartiQlPages { get; } = new();
+    public List<PartiQlRequest> PartiQlRequests { get; } = [];
+    public Exception? PartiQlFailure { get; set; }
+
+    public Task<PartiQlPage> ExecutePartiQlAsync(PartiQlRequest request, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (PartiQlRequests) PartiQlRequests.Add(request);
+        if (PartiQlFailure is { } failure) throw failure;
+        return Task.FromResult(PartiQlPages.Count > 0 ? PartiQlPages.Dequeue() : new PartiQlPage([], null, null));
+    }
+
     public async Task<DocumentPage> ReadPageAsync(DocumentPageRequest request, CancellationToken ct)
     {
         lock (Requests) Requests.Add(request);

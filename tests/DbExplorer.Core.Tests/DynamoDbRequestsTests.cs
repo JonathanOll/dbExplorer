@@ -15,6 +15,29 @@ public class DynamoDbRequestsTests
         new("t", null, null, filters ?? [], null, 100);
 
     [Fact]
+    public void ExecuteStatement_SetsTheFiveFields()
+    {
+        var built = DynamoDbRequests.BuildExecuteStatement(new PartiQlRequest("SELECT * FROM \"t\"", "tok", 25));
+
+        Assert.Equal("SELECT * FROM \"t\"", built.Statement);
+        Assert.Equal("tok", built.NextToken);
+        Assert.Equal(25, built.Limit);
+        Assert.Equal(ReturnConsumedCapacity.TOTAL, built.ReturnConsumedCapacity);
+        Assert.Null(built.ConsistentRead);
+        Assert.True(built.Parameters is null or { Count: 0 });
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void ExecuteStatement_OmitsAnEmptyToken(string? token)
+    {
+        var built = DynamoDbRequests.BuildExecuteStatement(new PartiQlRequest("SELECT * FROM t", token, 100));
+
+        Assert.Null(built.NextToken);
+    }
+
+    [Fact]
     public void Requests_UsePlaceholdersForEveryName()
     {
         var request = Query(

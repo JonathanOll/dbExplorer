@@ -17,4 +17,7 @@ public interface IDocumentClient : IDisposable
 
     /// <summary>One Scan or Query call, one page, no loop: the caller decides whether to ask for the next one.</summary>
     Task<DocumentPage> ReadPageAsync(DocumentPageRequest request, CancellationToken ct);
+
+    /// <summary>One PartiQL <c>ExecuteStatement</c> call, one page, no loop. Failures are <c>ConnectionStageException</c>s.</summary>
+    Task<PartiQlPage> ExecutePartiQlAsync(PartiQlRequest request, CancellationToken ct);
 }

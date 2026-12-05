@@ -71,6 +71,28 @@ public class DynamoDbErrorsTests
     }
 
     [Theory]
+    [InlineData("ValidationException", "Statement wasn't well formed", "SELECT * FORM t", ConnectionStage.AwsRequest,
+        "DynamoDB request: PartiQL: Statement wasn't well formed")]
+    [InlineData("AccessDeniedException", "denied", "SELECT * FROM \"orders\"", ConnectionStage.AwsPermission,
+        "AWS permission: These credentials lack the permission dynamodb:PartiQLSelect on the table \"orders\".")]
+    [InlineData("AccessDeniedException", "denied", "delete from orders where pk='a'", ConnectionStage.AwsPermission,
+        "AWS permission: These credentials lack the permission dynamodb:PartiQLDelete on the table \"orders\".")]
+    [InlineData("ResourceNotFoundException", "Requested resource not found", "SELECT * FROM missing", ConnectionStage.AwsRequest,
+        "DynamoDB request: The table \"missing\" was not found: Requested resource not found")]
+    [InlineData("ThrottlingException", "slow", "SELECT * FROM t", ConnectionStage.AwsRequest,
+        "DynamoDB request: DynamoDB is throttling requests (ThrottlingException): wait a moment, then retry.")]
+    public void PartiQlErrors_Classify(string code, string text, string statement, ConnectionStage stage, string message)
+    {
+        var error = new AmazonDynamoDBException(text) { ErrorCode = code };
+
+        var ex = DynamoDbErrors.Classify(error, Region, "ExecuteStatement", statement);
+
+        Assert.Equal(stage, ex.Stage);
+        Assert.Equal(message, ex.Message);
+        Assert.Same(error, ex.InnerException);
+    }
+
+    [Theory]
     [MemberData(nameof(Cases))]
     public void Errors_Classify(Exception error, AwsConfig aws, string operation, ConnectionStage stage, string message)
     {

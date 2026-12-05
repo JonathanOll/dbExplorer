@@ -284,6 +284,102 @@ public sealed class DynamoDbIntegrationTests : IAsyncLifetime
         Assert.True(page.ConsumedCapacity > 0);
     }
 
+    private static PartiQlRequest Sql(string text, string? token = null, int limit = 100) => new(text, token, limit);
+
+    [SkippableFact]
+    public async Task PartiQl_SelectByKey_AndScan()
+    {
+        Skip.If(string.IsNullOrEmpty(Endpoint), "DBX_DYNAMODB is not set");
+        var table = await CreateRichTableAsync();
+        await PutAsync(table, Item("a", 1), Item("a", 2), Item("b", 1));
+        using var client = new DynamoDbClient(Config(Endpoint!), null);
+
+        var byKey = await client.ExecutePartiQlAsync(Sql($"SELECT * FROM \"{table}\" WHERE pk = 'a' AND sk = 1"), CancellationToken.None);
+        var all = await client.ExecutePartiQlAsync(Sql($"SELECT * FROM \"{table}\""), CancellationToken.None);
+
+        Assert.Single(byKey.Items);
+        Assert.Equal(3, all.Items.Count);
+        Assert.Null(all.NextToken);
+    }
+
+    [SkippableFact]
+    public async Task PartiQl_Limit_PagesWithAToken_UntilNoToken()
+    {
+        Skip.If(string.IsNullOrEmpty(Endpoint), "DBX_DYNAMODB is not set");
+        var table = await CreateRichTableAsync();
+        await PutAsync(table, Item("a", 1), Item("a", 2), Item("a", 3));
+        using var client = new DynamoDbClient(Config(Endpoint!), null);
+
+        // Not asserted: that a page holds exactly Limit items (it may be short or empty with a token).
+        var seen = 0;
+        string? token = null;
+        var calls = 0;
+        do
+        {
+            var page = await client.ExecutePartiQlAsync(Sql($"SELECT * FROM \"{table}\"", token, limit: 1), CancellationToken.None);
+            Assert.True(page.Items.Count <= 1);
+            seen += page.Items.Count;
+            token = page.NextToken;
+        } while (token is not null && ++calls < 20);
+
+        Assert.Null(token);
+        Assert.Equal(3, seen);
+    }
+
+    [SkippableFact]
+    public async Task PartiQl_SyntaxError_StartsWithPartiQl()
+    {
+        Skip.If(string.IsNullOrEmpty(Endpoint), "DBX_DYNAMODB is not set");
+        using var client = new DynamoDbClient(Config(Endpoint!), null);
+
+        var ex = await Assert.ThrowsAsync<ConnectionStageException>(
+            () => client.ExecutePartiQlAsync(Sql("SELEKT * FORM t"), CancellationToken.None));
+
+        Assert.Equal(ConnectionStage.AwsRequest, ex.Stage);
+        Assert.StartsWith("PartiQL: ", ex.Message);
+    }
+
+    [SkippableFact]
+    public async Task PartiQl_OrderByWithoutWhere_IsRefusedByTheServer()
+    {
+        Skip.If(string.IsNullOrEmpty(Endpoint), "DBX_DYNAMODB is not set");
+        var table = await CreateRichTableAsync();
+        using var client = new DynamoDbClient(Config(Endpoint!), null);
+
+        var ex = await Assert.ThrowsAsync<ConnectionStageException>(
+            () => client.ExecutePartiQlAsync(Sql($"SELECT * FROM \"{table}\" ORDER BY sk"), CancellationToken.None));
+
+        Assert.StartsWith("PartiQL: ", ex.Message);
+    }
+
+    [SkippableFact]
+    public async Task PartiQl_ReservedWordAsAttribute_WorksOnlyQuoted()
+    {
+        Skip.If(string.IsNullOrEmpty(Endpoint), "DBX_DYNAMODB is not set");
+        var table = await CreateRichTableAsync();
+        await PutAsync(table, Item("a", 1, ("status", S("open"))));
+        using var client = new DynamoDbClient(Config(Endpoint!), null);
+
+        var quoted = await client.ExecutePartiQlAsync(
+            Sql($"SELECT * FROM \"{table}\" WHERE pk = 'a' AND \"status\" = 'open'"), CancellationToken.None);
+        Assert.Single(quoted.Items);
+
+        await Assert.ThrowsAsync<ConnectionStageException>(() => client.ExecutePartiQlAsync(
+            Sql($"SELECT * FROM \"{table}\" WHERE pk = 'a' AND status = 'open'"), CancellationToken.None));
+    }
+
+    [SkippableFact]
+    public async Task PartiQl_MissingTable_NamesTheTable()
+    {
+        Skip.If(string.IsNullOrEmpty(Endpoint), "DBX_DYNAMODB is not set");
+        using var client = new DynamoDbClient(Config(Endpoint!), null);
+
+        var ex = await Assert.ThrowsAsync<ConnectionStageException>(
+            () => client.ExecutePartiQlAsync(Sql("SELECT * FROM \"dbx_missing_table\""), CancellationToken.None));
+
+        Assert.Contains("dbx_missing_table", ex.Message);
+    }
+
     [SkippableFact]
     public async Task Numbers_RoundTripAsText()
     {
