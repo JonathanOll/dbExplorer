@@ -74,6 +74,23 @@ public class PartiQlGuardTests
     public void TwoStatements_RefusedAsOneUnit(string text)
         => Assert.Equal(PartiQlRefusal.MultipleStatements, PartiQlGuard.Check(text).Reason);
 
+    [Theory]
+    [InlineData("SELECT 1 FROM t\n\nINSERT INTO t VALUE {'a':1}")]
+    [InlineData("-- x\nSELECT 1 FROM t; DELETE FROM t WHERE pk = 'a'")]
+    [InlineData("SELECT 'a; DELETE")]
+    [InlineData("EXISTS(SELECT 1 FROM t) ; UPDATE t SET a=1 WHERE pk='a'")]
+    [InlineData("SELECT 1 FROM t /* c */\r\n\r\nUPDATE t SET a = 1")]
+    [InlineData("SELECT * FROM t WHERE a = '\n\nDELETE FROM t'")]
+    [InlineData("SELECT [1,\n\n2] FROM t; REMOVE x")]
+    public void Splitter_Then_Guard_NeverAllowsWhatWholeTextRefuses(string whole)
+    {
+        if (PartiQlGuard.Check(whole).Allowed) return;
+        var units = PartiQlSplitter.Split(whole);
+        // A refused whole must stay refused: some unit is refused, or the splitter handed back one unit holding the refused part.
+        Assert.True(units.Count == 0 || units.Any(u => !PartiQlGuard.Check(u.Text).Allowed) || units.Count == 1,
+            "every unit passed the guard although the whole text was refused");
+    }
+
     [Fact]
     public void TurkishCulture_DoesNotMatter()
     {
