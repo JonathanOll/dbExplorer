@@ -31,6 +31,18 @@ internal sealed class FakeDocumentClient : IDocumentClient
         return Tables;
     }
 
+    public List<object> WriteRequests { get; } = [];
+
+    public Task<DocumentWriteResult> PutItemAsync(PutItemRequest request, CancellationToken ct) => Record(request);
+    public Task<DocumentWriteResult> UpdateItemAsync(UpdateItemRequest request, CancellationToken ct) => Record(request);
+    public Task<DocumentWriteResult> DeleteItemAsync(DeleteItemRequest request, CancellationToken ct) => Record(request);
+
+    private Task<DocumentWriteResult> Record(object request)
+    {
+        lock (WriteRequests) WriteRequests.Add(request);
+        throw new NotSupportedException("Scripted by the editing tasks.");
+    }
+
     public Task TestAsync(CancellationToken ct)
     {
         TestCalled = true;

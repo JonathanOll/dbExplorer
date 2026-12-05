@@ -85,6 +85,11 @@ internal sealed class DynamoDbClient : IDocumentClient
                 return ToPage(response.Items, response.LastEvaluatedKey, response.ScannedCount, response.ConsumedCapacity);
             }, "Query", ct);
 
+    // Real calls arrive with the client write task; until then the surface exists and nothing can reach it.
+    public Task<DocumentWriteResult> PutItemAsync(PutItemRequest request, CancellationToken ct) => throw new NotSupportedException();
+    public Task<DocumentWriteResult> UpdateItemAsync(UpdateItemRequest request, CancellationToken ct) => throw new NotSupportedException();
+    public Task<DocumentWriteResult> DeleteItemAsync(DeleteItemRequest request, CancellationToken ct) => throw new NotSupportedException();
+
     public Task<PartiQlPage> ExecutePartiQlAsync(PartiQlRequest request, CancellationToken ct) =>
         Run(async client =>
         {

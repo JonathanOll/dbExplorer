@@ -131,7 +131,7 @@ public sealed class DynamoDbIntegrationTests : IAsyncLifetime
     private async Task PutAsync(string table, params Dictionary<string, AttributeValue>[] items)
     {
         foreach (var item in items)
-            await _raw!.PutItemAsync(new PutItemRequest { TableName = table, Item = item });
+            await _raw!.PutItemAsync(new Amazon.DynamoDBv2.Model.PutItemRequest { TableName = table, Item = item });
     }
 
     private static Dictionary<string, AttributeValue> Item(string pk, int sk, params (string Name, AttributeValue Value)[] more)

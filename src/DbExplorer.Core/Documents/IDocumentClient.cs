@@ -20,4 +20,16 @@ public interface IDocumentClient : IDisposable
 
     /// <summary>One PartiQL <c>ExecuteStatement</c> call, one page, no loop. Failures are <c>ConnectionStageException</c>s.</summary>
     Task<PartiQlPage> ExecutePartiQlAsync(PartiQlRequest request, CancellationToken ct);
+
+    /// <summary>
+    /// One PutItem call, no loop. A failed condition is an outcome (<see cref="WriteOutcome.ConditionFailed"/>); every
+    /// other failure is a <c>ConnectionStageException</c>.
+    /// </summary>
+    Task<DocumentWriteResult> PutItemAsync(PutItemRequest request, CancellationToken ct);
+
+    /// <summary>One UpdateItem call; same failure rule as <see cref="PutItemAsync"/>.</summary>
+    Task<DocumentWriteResult> UpdateItemAsync(UpdateItemRequest request, CancellationToken ct);
+
+    /// <summary>One DeleteItem call; same failure rule as <see cref="PutItemAsync"/>.</summary>
+    Task<DocumentWriteResult> DeleteItemAsync(DeleteItemRequest request, CancellationToken ct);
 }
