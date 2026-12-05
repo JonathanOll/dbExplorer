@@ -61,7 +61,10 @@ DynamoDB has its own opt-in tests against DynamoDB Local: `DBX_DYNAMODB = 'http:
 a keyed `SELECT` and a scan, paging by `Limit` and `NextToken` until no token, a syntax error starting with `PartiQL:`, `ORDER BY`
 without `WHERE` refused by the server, a reserved word that works only quoted, a missing table named in the message. Item editing has its own cases: `PutItem` that refuses an existing key, `UpdateItem` with a stale expected value (the
 failed condition returns the stored item), `DeleteItem` of a missing item, and the PartiQL `INSERT`, `UPDATE` and `DELETE`
-shapes. The tests create uniquely named tables
+shapes. LocalStack also works: `docker run -p 4566:4566 localstack/localstack`, `DBX_DYNAMODB = 'http://127.0.0.1:4566'`
+(any credentials are accepted; LocalStack keeps tables per region, so use the region that created them, `us-east-1` for
+the `Local` source). Its `*.localhost.localstack.cloud` host names count as loopback: no plain-http warning. The suite has
+not been run against LocalStack yet (no Docker daemon was available): record failing cases here. The tests create uniquely named tables
 (`dbx_<guid>_a`, ...) and delete them, and assert nothing that Local does differently from the service. The differences
 seen in the spike: table names are case-insensitive, provisioned throughput is ignored, and `ExecuteStatement` honours
 `Limit` since Local 3.3.2 (older versions ignored it). Local also writes a number such as `1E+125` out in full (126

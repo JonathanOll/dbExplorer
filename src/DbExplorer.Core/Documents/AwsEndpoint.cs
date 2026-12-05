@@ -46,10 +46,14 @@ public static class AwsEndpoint
         return new AwsEndpointCheck(url, null, note, warning);
     }
 
-    /// <summary>True for 127.0.0.0/8, ::1 and localhost.</summary>
+    /// <summary>True for 127.0.0.0/8, ::1, localhost and LocalStack's localhost.localstack.cloud names.</summary>
     public static bool IsLoopback(Uri uri)
     {
         if (string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase))
+            return true;
+        // LocalStack's DNS resolves these to 127.0.0.1; suffix match only, no lookup (start-up and test hygiene).
+        if (string.Equals(uri.Host, "localhost.localstack.cloud", StringComparison.OrdinalIgnoreCase)
+            || uri.Host.EndsWith(".localhost.localstack.cloud", StringComparison.OrdinalIgnoreCase))
             return true;
         return IPAddress.TryParse(uri.Host.Trim('[', ']'), out var ip) && IPAddress.IsLoopback(ip);
     }
