@@ -9,8 +9,17 @@ public interface IDocumentGridHost
     /// <summary>Why "Copy as SQL INSERT / UPDATE" is off for these rows.</summary>
     string CopyAsSqlDisabledReason { get; }
 
-    /// <summary>Why editing a cell is off for these rows.</summary>
-    string EditDisabledReason { get; }
+    /// <summary>Why editing the item on this grid row is off; null when it can run.</summary>
+    string? EditDisabledReasonFor(int row);
+
+    /// <summary>Why deleting these grid rows is off; null when it can run.</summary>
+    string? DeleteDisabledReasonFor(IReadOnlyList<int> rows);
+
+    /// <summary>Opens the item editor on this row (wired by the shell).</summary>
+    Task EditRowAsync(int row);
+
+    /// <summary>Deletes the single row after its confirmation.</summary>
+    Task DeleteRowsAsync(IReadOnlyList<int> rows);
 
     /// <summary>The full items of the given grid rows as JSON: one object for one row, an array for several.</summary>
     string ItemsJson(IReadOnlyList<int> rows);

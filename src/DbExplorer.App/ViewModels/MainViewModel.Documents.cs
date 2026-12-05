@@ -28,7 +28,7 @@ public sealed partial class MainViewModel
         return tab;
     }
 
-    private DocumentTabHooks DocumentHooks() => new(ResolveDocumentSessionAsync, Tree.Dialogs, Status, new DocumentWriteGate(Guard));
+    private DocumentTabHooks DocumentHooks() => new(ResolveDocumentSessionAsync, Tree.Dialogs, Status, new DocumentWriteGate(Guard), Tree.FindDocumentSession);
 
     private PartiQlTabHooks PartiQlHooks() => new(ResolveDocumentSessionAsync, Tree.FindDocumentSession, Tree.Dialogs, Status, _scriptStore, new DocumentWriteGate(Guard));
 

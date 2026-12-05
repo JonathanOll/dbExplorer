@@ -130,8 +130,6 @@ public sealed partial class DocumentTabViewModel : IDocumentGridHost
 
     string IDocumentGridHost.CopyAsSqlDisabledReason => ConnectionNodeViewModel.NoSqlExportTipFor(Connection.Kind);
 
-    string IDocumentGridHost.EditDisabledReason => ConnectionNodeViewModel.NoEditTipFor(Connection.Kind);
-
     /// <summary>The grid shows the items in their order, one row each, so a row index is an item index.</summary>
     public string ItemsJson(IReadOnlyList<int> rows)
     {

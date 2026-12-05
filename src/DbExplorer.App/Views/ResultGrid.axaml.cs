@@ -1217,7 +1217,7 @@ public partial class ResultGrid : UserControl
             if (documents is not null)
             {
                 editSeparator.IsVisible = true;
-                Explain(documentEditItem, documents.EditDisabledReason);
+                Explain(documentEditItem, documents.EditDisabledReasonFor(_contextCell is { } cc ? RowIndexOf(cc) : -1));
             }
         };
         return menu;

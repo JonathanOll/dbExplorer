@@ -90,14 +90,26 @@ internal sealed class FakeDocumentClient : IDocumentClient
 
     public List<object> WriteRequests { get; } = [];
 
-    public Task<DocumentWriteResult> PutItemAsync(PutItemRequest request, CancellationToken ct) => Record(request);
-    public Task<DocumentWriteResult> UpdateItemAsync(UpdateItemRequest request, CancellationToken ct) => Record(request);
-    public Task<DocumentWriteResult> DeleteItemAsync(DeleteItemRequest request, CancellationToken ct) => Record(request);
+    public Task<DocumentWriteResult> PutItemAsync(PutItemRequest request, CancellationToken ct) => Record(request, ct);
+    public Task<DocumentWriteResult> UpdateItemAsync(UpdateItemRequest request, CancellationToken ct) => Record(request, ct);
+    public Task<DocumentWriteResult> DeleteItemAsync(DeleteItemRequest request, CancellationToken ct) => Record(request, ct);
 
-    private Task<DocumentWriteResult> Record(object request)
+    /// <summary>Scripted answers in order: a <see cref="DocumentWriteResult"/> is returned, an <see cref="Exception"/> is thrown.</summary>
+    public Queue<object> WriteScript { get; } = new();
+
+    /// <summary>Completed by default; replace it with a pending one to hold the next write inside the client.</summary>
+    public TaskCompletionSource WriteGate { get; set; } = Completed();
+    public TaskCompletionSource WriteEntered { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private async Task<DocumentWriteResult> Record(object request, CancellationToken ct)
     {
         lock (WriteRequests) WriteRequests.Add(request);
-        throw new NotSupportedException("Scripted by the editing tasks.");
+        WriteEntered.TrySetResult();
+        await WriteGate.Task.WaitAsync(ct).ConfigureAwait(false);
+        object next;
+        lock (WriteScript) next = WriteScript.Count > 0 ? WriteScript.Dequeue() : new DocumentWriteResult(WriteOutcome.Done, null, null);
+        if (next is Exception failure) throw failure;
+        return (DocumentWriteResult)next;
     }
 
     public Task TestAsync(CancellationToken ct) => Task.CompletedTask;

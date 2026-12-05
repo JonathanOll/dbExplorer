@@ -109,7 +109,7 @@ public sealed class DisabledFeatureTests : IDisposable
             case "search-connection":
                 _main.ShowSearch(SearchScope.Data);
                 return _main.SearchOverlay!.Connections.Single(c => c.Config.Id == _doc.Id).DisabledReason;
-            case "grid-edit": return ((IDocumentGridHost)OpenDocumentTab()).EditDisabledReason;
+            case "grid-edit": return ((IDocumentGridHost)OpenDocumentTab()).EditDisabledReasonFor(0);
             case "palette-add-row": OpenDocumentTab(); return Command("table.add-row").DisabledReason;
             case "palette-review-save": OpenDocumentTab(); return Command("table.review-save").DisabledReason;
             case "palette-revert": OpenDocumentTab(); return Command("table.revert").DisabledReason;

@@ -68,7 +68,11 @@ public sealed partial class DocumentTabViewModel
     public void Cancel() => _loadCts?.Cancel();
 
     /// <summary>The tab was closed: stops its load.</summary>
-    public void Close() => Cancel();
+    public void Close()
+    {
+        Cancel();
+        _writeCts?.Cancel();
+    }
 
     partial void OnDescriptionChanged(TableDescription? value)
     {
@@ -218,14 +222,7 @@ public sealed partial class DocumentTabViewModel
         var names = _columns.Names;
         if (GridColumns.Count != names.Count) GridColumns = BuildColumns(names);
 
-        var maxLength = SettingsService.Instance.Current.Results.MaxCellLength;
-        var rows = new ObservableCollection<RowViewModel>();
-        foreach (var item in page.Items)
-        {
-            var values = new object?[names.Count];
-            for (var i = 0; i < names.Count; i++) values[i] = CellValue(item, names[i], maxLength);
-            rows.Add(new RowViewModel(values));
-        }
+        var rows = BuildRows(page.Items, names);
 
         var pageIndex = _cursors.PageNumber - 1;
         if (_pageCounts.Count > pageIndex) _pageCounts.RemoveRange(pageIndex, _pageCounts.Count - pageIndex);
@@ -249,6 +246,19 @@ public sealed partial class DocumentTabViewModel
         StatusText = BuildStatus(applied, page);
         ErrorMessage = null;
         NotLoaded = false;
+    }
+
+    private static ObservableCollection<RowViewModel> BuildRows(IReadOnlyList<DocumentItem> items, IReadOnlyList<string> names)
+    {
+        var maxLength = SettingsService.Instance.Current.Results.MaxCellLength;
+        var rows = new ObservableCollection<RowViewModel>();
+        foreach (var item in items)
+        {
+            var values = new object?[names.Count];
+            for (var i = 0; i < names.Count; i++) values[i] = CellValue(item, names[i], maxLength);
+            rows.Add(new RowViewModel(values));
+        }
+        return rows;
     }
 
     /// <summary>The description of the index a request reads; null for the table itself.</summary>

@@ -16,6 +16,9 @@ public sealed class DocumentWriteGate(ProductionGuard guard)
     /// <summary>The status text of a refused write.</summary>
     public static string ReadOnlyText => ReadOnlyViolation.Text;
 
+    /// <summary>Whether a write asks the production dialog (a delete then skips its own plain confirmation).</summary>
+    public bool IsProduction(ConnectionConfig liveConfig) => guard.IsProduction(liveConfig);
+
     /// <param name="approval">The tab's "do not ask again"; ignored for a delete, which always asks.</param>
     public async Task<WriteDecision> AskAsync(
         ConnectionConfig liveConfig, WriteKind kind, string table, IReadOnlyList<string> items, ProductionApproval? approval)
