@@ -211,8 +211,16 @@ current-cell frame: 2 px accent, inside the cell).
   the sort key operator and its value boxes (shown only when the chosen key schema has a sort key; two boxes for between), each
   with its `fielderror` line, and **Read**, the one accent button (`Enter` in any box). Under it the filter rows (attribute,
   operator, type, value, remove; "Add filter"), whose section says and tooltips "Applied after reading: ...". A `banner info`
-  line explains a short or empty page. The grid is a plain `ResultGrid`: no filter row, no header sort, no edit; its cell menu
-  copies whole items with "Copy as > JSON" and dims "SQL INSERT / UPDATE" and "Edit…" with the reason. The status strip pages by
+  line explains a short or empty page. The grid is a plain `ResultGrid`: no filter row, no header sort, no in-grid edit; its cell menu
+  copies whole items with "Copy as > JSON", dims "SQL INSERT / UPDATE", and has **Edit…**, **New item** and **Delete item**
+  (danger class), each dimmed with the reason as tooltip (delete also for several rows). The toolbar has the matching icon
+  buttons (tooltips and `AutomationProperties.Name`). Edits go through the **item editor** (`DocumentItemEditorDialog`):
+  header (title, table), read-only key strip, the JSON editor, the error list (`Line n, column m: ...`), change summary and
+  size line, a banner area (`banner warn` / `banner err`: conflict with "Load the current item", missing item, failure,
+  unknown result) and the footer, where **Save** is the only accent button (its tooltip says why it is disabled).
+  `Ctrl+Enter` saves; `Esc` cancels and asks "Discard your changes?" only when the text changed. A delete asks with a danger
+  `ConfirmRequest` (red "Delete", Cancel focused); on production the write confirmation replaces it. Scenes: `document-edit`,
+  `document-edit-error`, `document-edit-conflict`, `document-delete-confirm`, `document-edit-production`, `document-edit-menu`. The status strip pages by
   cursor (Previous / "Page N" / Next, no last page, no page jump; a dimmed Next says why), then the status text (mode, page,
   items, read / returned with filters, RCU) and, right, the estimate ("about N (AWS estimate)") or "N items so far". A tab
   restored or reopened shows the "Not loaded" state with a secondary Reload and reads nothing until F5. A Scan of a big table
@@ -234,7 +242,8 @@ current-cell frame: 2 px accent, inside the cell).
   card, `ResultGrid` of items, page note `n items · x ms · r RCU · more available`, the **Load more** button, error and
   `Refused:` cards) lives in `PartiQlTabView.axaml`, not in `ScriptTabView.axaml`. A scan of a big table asks first (danger
   `ConfirmRequest`, red "Scan", Cancel focused). Keys are the script tab's (`ScriptTabKeys`); its flyout lists those that apply.
-  Scenes: `partiql-tab`, `partiql-scan-warning`, `partiql-load-more`, `partiql-error`, `partiql-scan-confirm`.
+  A run that contains a write on a production connection asks first (Cancel focused).
+  Scenes: `partiql-tab`, `partiql-scan-warning`, `partiql-load-more`, `partiql-error`, `partiql-scan-confirm`, `partiql-write-confirm`.
 - **Structure sub-tab**: columns, foreign keys and indexes share the height (`SharedHeightPanel`): a short section takes
   what it needs, the long ones split the rest and scroll their own rows (`ContentHeightDataGrid`). Never give a `DataGrid`
   an unbounded height (inside a `StackPanel` or a `ScrollViewer`): rows become unreachable and the scroll jumps.

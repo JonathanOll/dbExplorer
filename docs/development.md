@@ -59,7 +59,9 @@ DynamoDB has its own opt-in tests against DynamoDB Local: `DBX_DYNAMODB = 'http:
 `docker run -d -p 127.0.0.1:8000:8000 amazon/dynamodb-local`. Use `127.0.0.1`, not `localhost`: on Docker Desktop
 `localhost` tries IPv6 first and makes every first call about 2 seconds slower. The `PartiQl_*` cases cover `ExecuteStatement`:
 a keyed `SELECT` and a scan, paging by `Limit` and `NextToken` until no token, a syntax error starting with `PartiQL:`, `ORDER BY`
-without `WHERE` refused by the server, a reserved word that works only quoted, a missing table named in the message. The tests create uniquely named tables
+without `WHERE` refused by the server, a reserved word that works only quoted, a missing table named in the message. Item editing has its own cases: `PutItem` that refuses an existing key, `UpdateItem` with a stale expected value (the
+failed condition returns the stored item), `DeleteItem` of a missing item, and the PartiQL `INSERT`, `UPDATE` and `DELETE`
+shapes. The tests create uniquely named tables
 (`dbx_<guid>_a`, ...) and delete them, and assert nothing that Local does differently from the service. The differences
 seen in the spike: table names are case-insensitive, provisioned throughput is ignored, and `ExecuteStatement` honours
 `Limit` since Local 3.3.2 (older versions ignored it). Local also writes a number such as `1E+125` out in full (126

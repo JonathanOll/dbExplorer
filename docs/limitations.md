@@ -86,3 +86,12 @@ What dbExplorer does not do, and the edges of what it does. Linked groups and th
   connections opened since this feature exists (the cache is written after connecting). Objects of other connections come
   from that cache, so they can be older than the database. A word found only in a folder or group name is not highlighted
   (the row does not show it).
+
+## DynamoDB editing
+
+- A key attribute cannot be changed: create a new item, then delete the old one.
+- Items read through an index cannot be edited; open the table.
+- One item at a time: no batch edit, no multi-row delete. PartiQL `UPDATE` and `DELETE` take one full key.
+- An edit changes top-level attributes (a nested change replaces the whole top-level attribute) and is checked against the
+  values read for the changed attributes only; there is no "overwrite anyway".
+- PartiQL parameters (`?`) and `RETURNING` are not supported.

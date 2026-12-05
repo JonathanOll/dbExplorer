@@ -20,6 +20,9 @@ On a **Production** connection, a confirmation names the connection, server and 
 | Estimated plan | never: nothing runs (except a SQL Server script that mentions `SHOWPLAN`) |
 | Table tab, Apply after the SQL preview | always |
 | Database upgrade, run and retry | always, after the upgrade's own confirmation step |
+| DynamoDB item save or create (item editor) | always, once per save; "Don't ask again" applies |
+| DynamoDB item delete | always, never snoozed (no "Don't ask again") |
+| DynamoDB PartiQL run containing `INSERT`, `UPDATE` or `DELETE` | once for the run; "Don't ask again" applies |
 | Run on group | never asks: it is read-only and refuses writes |
 
 Plain reads, table browsing, search, diagrams and export never ask. A read-only connection does not ask either: it

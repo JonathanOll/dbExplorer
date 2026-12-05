@@ -134,7 +134,7 @@ another one, across tabs and connections. [Compare results](compare.md)
 
 ## DynamoDB tables
 
-A DynamoDB table opens in a **document tab**, read-only. With an empty partition key box it reads by **Scan**; type a
+A DynamoDB table opens in a **document tab**. With an empty partition key box it reads by **Scan**; type a
 partition key value (and optionally a sort key condition: `=`, `<`, `<=`, `>`, `>=`, between, begins with) to read by
 **Query**, on the table or on one of its indexes. Attribute filters are applied after reading: the read is still billed and
 a page can come back short. Pages of 100 items follow the engine's cursor: **Next** reads on, **Previous** reads the page
@@ -142,13 +142,30 @@ before again. A Scan of a table (or index) bigger than the threshold in **Settin
 with its size and an estimate of the read capacity units it costs. The cell menu copies an item as JSON and the item viewer
 shows its typed values. See [DynamoDB IAM policy](dynamodb-iam.md) for the permissions it needs.
 
+**Editing items** (connections that are not read-only): select a row, then **Edit item** (toolbar, cell menu or palette) opens
+the **item editor**, a dialog with the item as typed JSON (DynamoDB JSON: `{"S": "text"}`, `{"N": "12"}`, `{"M": {...}}`,
+numbers as text so no digit is lost). Errors show with line and column and disable **Save** (`Ctrl+Enter`). **New item** starts
+from the key attributes and **Duplicate** from the selected item; both only create: a create never replaces an existing item
+with the same key. **Delete item** asks for confirmation (Cancel is the default) and deletes one item at a time.
+- Key attributes are not editable: to change a key, create a new item, then delete the old one.
+- An edit is saved as an `UpdateItem` of the top-level attributes you changed (SET and REMOVE), not a whole-item replace. It is
+  checked against the values you read: if an attribute you changed was changed by someone else meanwhile, nothing is written
+  and the editor shows "This item changed since you read it" with **Load the current item**. If the item was deleted, it says
+  so and nothing is saved. Attributes you did not touch are not checked.
+- Items read through an index cannot be edited (they may be incomplete): open the table itself. A table not read yet, a
+  read-only connection, or several selected rows (for delete) disable the action, with the reason as tooltip.
+- A saved item is shown as the server returned it. A created item is appended to the page with "Created. Press F5 to read the
+  table again."; nothing is re-read by itself. After a timeout the editor says the result is unknown: reload the item to check.
+- On a **Production** connection a save, a create and a PartiQL write ask first; **a delete always asks** and never offers
+  "Don't ask again" ([environments](environments.md)). A read-only connection refuses every write.
+
 **PartiQL tab**: the connection's **New PartiQL script** entry opens a script tab that runs PartiQL `SELECT` (and
-`EXISTS(SELECT ...)`) statements. It has the editor, highlighting, completion (names the session already holds), Run, Run all,
+`EXISTS(SELECT ...)`) statements and, on a connection that is not read-only, `INSERT`, `UPDATE` and `DELETE`. It has the editor, highlighting, completion (names the session already holds), Run, Run all,
 Stop and result tabs of a script tab. A statement ends at `;` or at a blank line. A result shows the items with the count, the
 time and the read capacity consumed. A run reads one page of at most 100 items evaluated; when the server says more is
 available, **Load more** reads the next page, one call per click. A `SELECT` with no condition on the partition key scans the
-table: an amber band says so, and a table over the threshold in **Settings > Data** asks before running. Editing statements
-(`INSERT`, `UPDATE`, `DELETE`) are refused until editing exists, parameters (`?`) are not supported yet, and a PartiQL tab has
+table: an amber band says so, and a table over the threshold in **Settings > Data** asks before running. `UPDATE` and `DELETE`
+need the full primary key in `WHERE`; parameters (`?`) and `RETURNING` are not supported, and a PartiQL tab has
 no file open or save in this version. [PartiQL on DynamoDB](scripts.md#partiql-on-dynamodb)
 
 ## Command palette

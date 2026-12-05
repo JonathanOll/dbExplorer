@@ -1,8 +1,10 @@
 # A read-only IAM policy for DynamoDB
 
-dbExplorer only reads a DynamoDB account: it lists the tables, describes them, and reads items with `Scan`, `Query` or a PartiQL `SELECT`. It
-never writes. The policies below grant exactly that, so a connection keeps working while the account cannot be changed
-through it, whatever the app does.
+dbExplorer reads a DynamoDB account: it lists the tables, describes them, and reads items with `Scan`, `Query` or a PartiQL `SELECT`.
+It writes (edit, create or delete an item, PartiQL `INSERT`, `UPDATE`, `DELETE`) only on a connection that is not flagged
+read-only, and only when you ask. The policies below grant reading only, so the account cannot be changed through the
+connection, whatever the app does: a read-only role remains the real barrier. To allow editing, add the statement of
+[Allowing edits](#allowing-edits).
 
 Every action and condition key on this page was checked against the AWS documentation on 2026-12-03:
 
@@ -64,9 +66,9 @@ Replace the region, the account and the table names (or use `table/*` for every 
 }
 ```
 
-`dynamodb:PartiQLSelect` is needed by the PartiQL tab; without it the document tab still works. dbExplorer sends only `SELECT`
-and `EXISTS(SELECT ...)` statements: it never needs `dynamodb:PartiQLInsert`, `dynamodb:PartiQLUpdate` or
-`dynamodb:PartiQLDelete`, so a role without them is a read-only role. The tab's own check of the statement text is lexical, a
+`dynamodb:PartiQLSelect` is needed by the PartiQL tab; without it the document tab still works. On a read-only connection dbExplorer sends only `SELECT`
+and `EXISTS(SELECT ...)` statements and never needs `dynamodb:PartiQLInsert`, `dynamodb:PartiQLUpdate` or
+`dynamodb:PartiQLDelete`: a role without them is a read-only role. The tab's own check of the statement text is lexical, a
 safety net against accidents and not a security boundary: the IAM policy is the boundary. When a policy denies a statement (a
 missing action, or the `dynamodb:FullTableScan` condition below), the tab shows the AWS message in the result.
 
@@ -129,6 +131,43 @@ To go further, `Query` can be limited to some partition key values with `dynamod
 `ForAllValues` modifier and recommends a `Null` condition next to it, because a `ForAllValues` condition is true when the
 key is absent from the request (see "Example 8" on the fine-grained access page). This narrows what can be read, it is not
 needed to stop scans.
+
+## Allowing edits
+
+Editing items needs the read actions above (the editor reads the table description) plus write actions on the **table ARN
+only**. Do not list the index ARNs for them: a write never goes through an index, and the app refuses to edit items read
+through an index.
+
+| What you do in dbExplorer | API call | IAM action |
+| --- | --- | --- |
+| Save an edit in the item editor | `UpdateItem` | `dynamodb:UpdateItem` |
+| Create or duplicate an item | `PutItem` | `dynamodb:PutItem` |
+| Delete an item | `DeleteItem` | `dynamodb:DeleteItem` |
+| PartiQL `INSERT` | `ExecuteStatement` | `dynamodb:PartiQLInsert` |
+| PartiQL `UPDATE` | `ExecuteStatement` | `dynamodb:PartiQLUpdate` |
+| PartiQL `DELETE` | `ExecuteStatement` | `dynamodb:PartiQLDelete` |
+
+```json
+{
+  "Sid": "EditItems",
+  "Effect": "Allow",
+  "Action": [
+    "dynamodb:PutItem",
+    "dynamodb:UpdateItem",
+    "dynamodb:DeleteItem",
+    "dynamodb:PartiQLInsert",
+    "dynamodb:PartiQLUpdate",
+    "dynamodb:PartiQLDelete"
+  ],
+  "Resource": "arn:aws:dynamodb:eu-west-3:123456789012:table/orders"
+}
+```
+
+Add it to the `Statement` list of a policy above; the PartiQL actions are needed only for PartiQL writes. A denied write
+shows "These credentials lack the permission dynamodb:UpdateItem." (the action it needed; for PartiQL, the `PartiQL...`
+action and the table). The action names were checked on 2026-12-05 against the ones the app reports in its error texts
+(`DynamoDbErrors`); the AWS pages cited at the top remain the reference. Flagging a connection **read-only** in dbExplorer is
+a second guard, not a replacement: use a role without these actions for anything that must never be written.
 
 ## Where the policy goes
 

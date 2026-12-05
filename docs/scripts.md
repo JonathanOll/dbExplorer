@@ -67,11 +67,20 @@ like a script tab: Run the statement at the cursor, Run all, Stop, completion, c
 
 - **Statements**: split on `;` and on blank lines, outside strings, quoted names, comments and brackets. One statement per run
   unit; two statements in one unit are refused ("run one statement at a time").
-- **What runs**: `SELECT`, and `EXISTS(SELECT ...)`. The check is lexical: a statement is refused when a write word (`INSERT`,
-  `UPDATE`, `DELETE`, `REPLACE`, `UPSERT`, `REMOVE`, `SET`, `VALUE`, `VALUES`) appears outside strings, quoted names and comments,
-  so quote an attribute that has such a name (`"value"`). `INSERT`, `UPDATE` and `DELETE` get "editing statements are not
-  available yet", or "this connection is read-only" on a read-only connection. It is a safety net, not a security boundary: use a
-  read-only IAM role ([DynamoDB IAM policy](dynamodb-iam.md)).
+- **What runs**: `SELECT`, and `EXISTS(SELECT ...)`; on a connection that is **not read-only**, also these write shapes:
+  `INSERT INTO "table" VALUE {...}`, `UPDATE "table" SET a = ... [REMOVE b] WHERE <full key>` and
+  `DELETE FROM "table" WHERE <full key>`. The check is lexical, on tokens: any other statement with a write word (`REPLACE`,
+  `UPSERT`, ...) is refused, so quote an attribute that has such a name (`"value"`). It is a safety net, not a security
+  boundary: use an IAM role that allows only what you want ([DynamoDB IAM policy](dynamodb-iam.md)).
+- **Writes**: `UPDATE` and `DELETE` need the **full primary key** in `WHERE` (`pk = ... AND sk = ...`; both parts when the
+  table has a sort key), so they touch one item. The table is described first; if that fails the statement is refused. An
+  `UPDATE` cannot assign a key attribute. `RETURNING` is refused. A key that matches no item changes nothing ("no item matches
+  this key"); an `INSERT` of an existing key changes nothing ("an item with this key already exists"). On a **read-only**
+  connection every write is refused ("this connection is read-only, only SELECT and EXISTS statements run."); the flag is read
+  again at each run.
+- **Production**: on a Production connection a run that contains writes asks first, once for the whole run (Cancel is the
+  default; "Don't ask again in this tab for 5 min" applies as for scripts). Declined: "Not run: the write was not confirmed."
+  ([environments](environments.md)).
 - **Parameters**: `?` is refused ("parameters (?) are not supported yet"). Write the value in the statement.
 - **Scan warning**: a `SELECT` with no condition on the partition key (an `OR`, a `NOT`, `<>`, `begins_with` on the key, a
   condition on the sort key only all count) reads the whole table. The editor then shows "This SELECT has no condition on the
