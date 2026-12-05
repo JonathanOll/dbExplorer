@@ -23,7 +23,8 @@ internal sealed class SqlColorizer : DocumentColorizingTransformer, ILineTracker
     private TextView? _view;
     private int _firstInvalid = 1;
     private bool _redrawPosted;
-    private SqlHighlighter _highlighter = SqlHighlighter.For(DbKind.SqlServer);
+    private ILineHighlighter _highlighter = SqlHighlighter.For(DbKind.SqlServer);
+    private DbKind _kind = DbKind.SqlServer;
 
     /// <summary>Lines lexed so far (tests check that an edit does not re-lex the whole script).</summary>
     internal int LinesLexed { get; private set; }
@@ -33,11 +34,23 @@ internal sealed class SqlColorizer : DocumentColorizingTransformer, ILineTracker
 
     public DbKind Kind
     {
-        get => _highlighter.Kind;
+        get => _kind;
         set
         {
-            if (_highlighter.Kind == value) return;
-            _highlighter = SqlHighlighter.For(value);
+            if (_kind == value && _highlighter is SqlHighlighter) return;
+            _kind = value;
+            Highlighter = SqlHighlighter.For(value);
+        }
+    }
+
+    /// <summary>Colours with another language (PartiQL); setting <see cref="Kind"/> selects an SQL dialect again.</summary>
+    public ILineHighlighter Highlighter
+    {
+        get => _highlighter;
+        set
+        {
+            if (ReferenceEquals(_highlighter, value)) return;
+            _highlighter = value;
             _firstInvalid = 1;
             _view?.Redraw();
         }
@@ -105,7 +118,7 @@ internal sealed class SqlColorizer : DocumentColorizingTransformer, ILineTracker
         LinesLexed++;
         var document = _document!;
         // A PostgreSQL body may say its language only after its closing tag ("$$ LANGUAGE plpython3u"): look there.
-        SqlBodyLanguage? after = _highlighter.Kind == DbKind.Postgres
+        SqlBodyLanguage? after = _highlighter is SqlHighlighter { Kind: DbKind.Postgres }
             ? (bodyStart, tag) => LanguageAfter(document, line.Offset + bodyStart, tag)
             : null;
         return _highlighter.Highlight(document.GetText(line.Offset, line.Length), start, spans, after);

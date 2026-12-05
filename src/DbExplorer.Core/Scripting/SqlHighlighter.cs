@@ -69,7 +69,7 @@ public delegate string? SqlBodyLanguage(int bodyStart, string tag);
 /// dollar quotes, word characters), but one line at a time from a <see cref="SqlLineState"/>, so an editor only colours the
 /// lines it shows.
 /// </summary>
-public sealed class SqlHighlighter
+public sealed class SqlHighlighter : ILineHighlighter
 {
     // Built over the relational kinds only: a kind without a dialect makes SqlLexOptions.For throw, which in a type initialiser
     // would take every engine down with it.
