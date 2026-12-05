@@ -28,9 +28,9 @@ public sealed partial class MainViewModel
         return tab;
     }
 
-    private DocumentTabHooks DocumentHooks() => new(ResolveDocumentSessionAsync, Tree.Dialogs, Status);
+    private DocumentTabHooks DocumentHooks() => new(ResolveDocumentSessionAsync, Tree.Dialogs, Status, new DocumentWriteGate(Guard));
 
-    private PartiQlTabHooks PartiQlHooks() => new(ResolveDocumentSessionAsync, Tree.FindDocumentSession, Tree.Dialogs, Status, _scriptStore);
+    private PartiQlTabHooks PartiQlHooks() => new(ResolveDocumentSessionAsync, Tree.FindDocumentSession, Tree.Dialogs, Status, _scriptStore, new DocumentWriteGate(Guard));
 
     /// <summary>
     /// The live document session of a connection, connecting it through the tree first (its node follows). Throws with the

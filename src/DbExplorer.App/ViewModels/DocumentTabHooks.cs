@@ -10,7 +10,9 @@ namespace DbExplorer.App.ViewModels;
 /// <param name="Dialogs">Asks before a costly full Scan.</param>
 /// <param name="Status">The status bar: a read shows there with its Cancel button, as in a table tab. Without it reads still
 /// run, cancellable only through the tab.</param>
+/// <param name="WriteGate">Read-only and production check every write asks first; null in tests that never write.</param>
 public sealed record DocumentTabHooks(
     Func<ConnectionConfig, CancellationToken, Task<DocumentSession>> ResolveSessionAsync,
     IDialogService Dialogs,
-    StatusModel? Status = null);
+    StatusModel? Status = null,
+    DocumentWriteGate? WriteGate = null);

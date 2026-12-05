@@ -117,15 +117,24 @@ public abstract class TabViewModel : ObservableObject
             if (!c.IsProduction) return null;
             if (EngineCapabilities.For(c.Kind).IsDocument)
             {
-                // Where it lives is the endpoint or the region (as in the navigator); there are no writes to confirm yet.
-                var where = !string.IsNullOrWhiteSpace(c.Aws?.Endpoint) ? c.Aws.Endpoint : c.Aws?.Region;
-                var line = string.Join(" · ", new[] { "Production", c.Name, where }.Where(p => !string.IsNullOrWhiteSpace(p)));
-                return c.ReadOnly ? $"{line}. Read-only: writes are refused." : line;
+                return DocumentNotice(c, EngineCapabilities.For(c.Kind).HasItemEditing);
             }
             var consequence = c.ReadOnly ? "Read-only: writes are refused." : "Writes ask for confirmation.";
             var database = c.Kind == DbKind.Sqlite ? Path.GetFileName(c.Database) : c.Database;
             return $"Production · {c.Name} · {database}. {consequence}";
         }
+    }
+
+    /// <summary>
+    /// The banner of a production document connection. Where it lives is the endpoint or the region (as in the navigator);
+    /// writes ask for confirmation only once the engine can edit, before that there is nothing to confirm.
+    /// </summary>
+    internal static string DocumentNotice(ConnectionConfig c, bool editing)
+    {
+        var where = !string.IsNullOrWhiteSpace(c.Aws?.Endpoint) ? c.Aws.Endpoint : c.Aws?.Region;
+        var line = string.Join(" · ", new[] { "Production", c.Name, where }.Where(p => !string.IsNullOrWhiteSpace(p)));
+        if (c.ReadOnly) return $"{line}. Read-only: writes are refused.";
+        return editing ? $"{line}. Writes ask for confirmation." : line;
     }
 
     /// <summary>Repaints the selector after the groups or connections of the config changed.</summary>

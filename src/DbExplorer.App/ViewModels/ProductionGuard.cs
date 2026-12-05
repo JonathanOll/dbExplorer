@@ -5,10 +5,16 @@ namespace DbExplorer.App.ViewModels;
 /// <summary>One production database a write is about to reach.</summary>
 public sealed record ProductionTarget(string Connection, string Server, string Database)
 {
-    public static ProductionTarget Of(ConnectionConfig c) => new(
-        c.Name,
-        c.Kind == DbKind.Sqlite ? "SQLite file" : c.Port is { } port ? $"{c.Host}:{port}" : c.Host ?? "",
-        c.Database);
+    public static ProductionTarget Of(ConnectionConfig c)
+    {
+        // A document connection has no host: where it lives is the endpoint (local / proxy) or AWS, in the region.
+        if (EngineCapabilities.For(c.Kind).IsDocument)
+            return new(c.Name, !string.IsNullOrWhiteSpace(c.Aws?.Endpoint) ? c.Aws.Endpoint : "AWS", c.Aws?.Region ?? c.Database);
+        return new(
+            c.Name,
+            c.Kind == DbKind.Sqlite ? "SQLite file" : c.Port is { } port ? $"{c.Host}:{port}" : c.Host ?? "",
+            c.Database);
+    }
 }
 
 /// <summary>What the confirmation dialog shows: where, what is about to be done and the statements (or scripts) concerned.</summary>
