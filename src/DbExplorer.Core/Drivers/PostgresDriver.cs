@@ -219,9 +219,24 @@ public sealed partial class PostgresDriver(ISecretProtector? secrets = null) : I
     public static void ConfigureParameter(DbParameter parameter, ColumnInfo column)
     {
         var p = (NpgsqlParameter)parameter;
+        var type = column.DataType.Trim().ToLowerInvariant();
+
+        // Typed text goes as "unknown", like a quoted literal: the server gives it the type of the column. Bound as text it
+        // is refused for jsonb, inet, enum, bit, arrays... ("column is of type jsonb but expression is of type text").
+        if (p.Value is string)
+        {
+            p.NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Unknown;
+            return;
+        }
+        // Npgsql sends a TimeSpan as interval, which a time column does not compare with or accept.
+        if (p.Value is TimeSpan)
+        {
+            if (type.StartsWith("time", StringComparison.Ordinal) && !type.StartsWith("timestamp", StringComparison.Ordinal))
+                p.NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Time;
+            return;
+        }
         if (p.Value is not DateTime value) return;
 
-        var type = column.DataType.Trim().ToLowerInvariant();
         if (type.StartsWith("timestamp", StringComparison.Ordinal))
         {
             if (type.Contains("with time zone", StringComparison.Ordinal))
@@ -251,7 +266,8 @@ public sealed partial class PostgresDriver(ISecretProtector? secrets = null) : I
     {
         "bool" => typeof(bool),
         "int2" => typeof(short),
-        "int4" or "oid" => typeof(int),
+        "int4" => typeof(int),
+        "oid" => typeof(uint),
         "int8" => typeof(long),
         "float4" => typeof(float),
         "float8" => typeof(double),

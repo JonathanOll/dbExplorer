@@ -21,6 +21,7 @@ public class FilterParserTests
     [InlineData("=5", FilterOp.Eq, "5")]
     [InlineData("= 5", FilterOp.Eq, "5")]
     [InlineData("!=x", FilterOp.Ne, "x")]
+    [InlineData("<>x", FilterOp.Ne, "x")]
     [InlineData("<10", FilterOp.Lt, "10")]
     [InlineData(">=3", FilterOp.Ge, "3")]
     [InlineData("<=3", FilterOp.Le, "3")]

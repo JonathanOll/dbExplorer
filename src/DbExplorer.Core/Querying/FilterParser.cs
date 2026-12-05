@@ -8,7 +8,7 @@ public enum FilterOp { Contains, Eq, Ne, Lt, Gt, Le, Ge, IsNull, NotNull, In }
 public record FilterExpr(FilterOp Op, IReadOnlyList<string> Values);
 
 /// <summary>
-/// Parses the text typed in a column filter box: <c>text</c> (contains), <c>=v</c>, <c>!=v</c>, <c>&lt;v</c>,
+/// Parses the text typed in a column filter box: <c>text</c> (contains), <c>=v</c>, <c>!=v</c> (or <c>&lt;&gt;v</c>), <c>&lt;v</c>,
 /// <c>&gt;v</c>, <c>&lt;=v</c>, <c>&gt;=v</c>, <c>null</c>, <c>!null</c>, <c>in (a, b, c)</c>.
 /// </summary>
 public static partial class FilterParser
@@ -16,7 +16,7 @@ public static partial class FilterParser
     // Two-character operators first so that "<=" is not read as "<" followed by "=3".
     private static readonly (string Prefix, FilterOp Op)[] Operators =
     [
-        ("!=", FilterOp.Ne), ("<=", FilterOp.Le), (">=", FilterOp.Ge),
+        ("!=", FilterOp.Ne), ("<>", FilterOp.Ne), ("<=", FilterOp.Le), (">=", FilterOp.Ge),
         ("=", FilterOp.Eq), ("<", FilterOp.Lt), (">", FilterOp.Gt),
     ];
 

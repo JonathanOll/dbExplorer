@@ -101,6 +101,37 @@ public class ParameterTypingTests
         Assert.Equal(NpgsqlDbType.Date, Pg(new DateTime(2024, 3, 5), "date").NpgsqlDbType);
     }
 
+    [Theory]
+    [InlineData("jsonb")]
+    [InlineData("inet")]
+    [InlineData("mood")]
+    [InlineData("integer[]")]
+    public void Postgres_TypedText_IsSentAsUnknown_SoTheServerPicksTheColumnType(string dataType)
+    {
+        Assert.Equal(NpgsqlDbType.Unknown, Pg("{\"a\":1}", dataType).NpgsqlDbType);
+    }
+
+    [Theory]
+    [InlineData("time without time zone")]
+    [InlineData("time(3) without time zone")]
+    public void Postgres_TimeSpan_IsATimeOnATimeColumn(string dataType)
+    {
+        Assert.Equal(NpgsqlDbType.Time, Pg(TimeSpan.FromHours(1), dataType).NpgsqlDbType);
+    }
+
+    [Fact]
+    public void Postgres_TimeSpan_OnAnIntervalColumn_IsLeftAsInterval()
+    {
+        Assert.NotEqual(NpgsqlDbType.Time, Pg(TimeSpan.FromHours(1), "interval").NpgsqlDbType);
+    }
+
+    [Fact]
+    public void Postgres_OidColumn_AcceptsValuesAboveInt32()
+    {
+        var column = new ColumnInfo("o", "oid", PostgresDriver.MapClrType("oid"), false, false, 0);
+        Assert.Equal(3_000_000_000u, Converted(column, "3000000000"));
+    }
+
     [Fact]
     public void Sqlite_ParameterIsUnchanged()
     {
