@@ -174,8 +174,8 @@ current-cell frame: 2 px accent, inside the cell).
   after another folder (a 2 px accent insertion line; no nesting); the folder menu also has "Move up" / "Move down".
   A document connection (DynamoDB) has the `IconDocumentDb` engine icon (braces; `EngineIcon` picks it by family through
   `EngineCapabilities`), one "Tables (n)" node and its tables (`IconTable`, menu: **Open** in a document tab, `Enter`, and "Copy name"); a table opens on a "Keys" node (`IconKey`: `pk (S)`, partition first) and an "Indexes" node (`IconIndex`: `gsi1 · global · gk (S), gs (N) · ALL`, ellipsis and tooltip when long), each described on first expansion only (one cached describe per table, an error row with the stage message on failure); its tooltip reads
-  "Amazon DynamoDB · eu-west-3 · profile dev-sso" (or the endpoint). Its menu dims "New SQL script", "ER diagram" and "Add to group…"
-  with the reason as tooltip ("Not available for DynamoDB.", "No foreign keys in DynamoDB."); the same
+  "Amazon DynamoDB · eu-west-3 · profile dev-sso" (or the endpoint). Its menu says "New PartiQL script" (enabled, `NewScriptLabel`) and dims "ER diagram" and "Add to group…"
+  with the reason as tooltip ("Not available for DynamoDB.", "No foreign keys in DynamoDB."; `NoNewScriptTip` is the reason of a connection with neither SQL nor PartiQL); the same
   commands reached another way (shortcut, palette, drag onto a group) refuse with that message in the status bar.
   "Go to table…" stays enabled: a DynamoDB table opens in a tab, so the table picker lists the tables.
   Everywhere else a relational feature is offered for a DynamoDB connection or tab it is dimmed with one of the spec's sentences,
@@ -227,6 +227,14 @@ current-cell frame: 2 px accent, inside the cell).
   Indexes, Capacity, Items and size with the AWS estimate note, Stream and TTL; `unknown` / `Off` when absent), an error
   banner when the describe failed, "Not described yet" before the first read; its Reload is F5 (describe and read page 1).
   Scenes: `document-tab`, `document-scan-confirm`, `document-structure`, `document-item`.
+- **PartiQL tab** (`PartiQlTabView`, a script tab of a DynamoDB connection): the script toolbar (Run, the one accent button,
+  Run all, Stop), the editor (AvaloniaEdit with `PartiQlHighlighter` and the completion popup), an amber scan band under it
+  ("This SELECT has no condition on the partition key: it scans the whole table.") and the results strip. It is its own view,
+  not a mode of `ScriptTabView`, and loads lazily with the first PartiQL tab. Its result template (`PartiQlResultTab`: statement
+  card, `ResultGrid` of items, page note `n items · x ms · r RCU · more available`, the **Load more** button, error and
+  `Refused:` cards) lives in `PartiQlTabView.axaml`, not in `ScriptTabView.axaml`. A scan of a big table asks first (danger
+  `ConfirmRequest`, red "Scan", Cancel focused). Keys are the script tab's (`ScriptTabKeys`); its flyout lists those that apply.
+  Scenes: `partiql-tab`, `partiql-scan-warning`, `partiql-load-more`, `partiql-error`, `partiql-scan-confirm`.
 - **Structure sub-tab**: columns, foreign keys and indexes share the height (`SharedHeightPanel`): a short section takes
   what it needs, the long ones split the rest and scroll their own rows (`ContentHeightDataGrid`). Never give a `DataGrid`
   an unbounded height (inside a `StackPanel` or a `ScrollViewer`): rows become unreachable and the scroll jumps.

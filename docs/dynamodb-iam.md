@@ -1,6 +1,6 @@
 # A read-only IAM policy for DynamoDB
 
-dbExplorer only reads a DynamoDB account: it lists the tables, describes them, and reads items with `Scan` or `Query`. It
+dbExplorer only reads a DynamoDB account: it lists the tables, describes them, and reads items with `Scan`, `Query` or a PartiQL `SELECT`. It
 never writes. The policies below grant exactly that, so a connection keeps working while the account cannot be changed
 through it, whatever the app does.
 
@@ -22,7 +22,7 @@ Every action and condition key on this page was checked against the AWS document
 | The TTL line of the Structure panel | `DescribeTimeToLive` | `dynamodb:DescribeTimeToLive` | the table |
 | Read with a key condition | `Query` | `dynamodb:Query` | the table, or the index read from |
 | Read without a key condition | `Scan` | `dynamodb:Scan` | the table, or the index read from |
-| PartiQL `SELECT` (a later version) | `ExecuteStatement` | `dynamodb:PartiQLSelect` | the table or index |
+| Run a `SELECT` in a PartiQL tab, Load more | `ExecuteStatement` | `dynamodb:PartiQLSelect` | the table or index |
 
 A denied `DescribeTimeToLive` is not an error: the Structure panel shows the TTL as `unknown`. A denied `Scan` or `Query`
 shows the AWS message in the tab.
@@ -64,7 +64,11 @@ Replace the region, the account and the table names (or use `table/*` for every 
 }
 ```
 
-`dynamodb:PartiQLSelect` is only needed once dbExplorer runs PartiQL; it can be left out until then.
+`dynamodb:PartiQLSelect` is needed by the PartiQL tab; without it the document tab still works. dbExplorer sends only `SELECT`
+and `EXISTS(SELECT ...)` statements: it never needs `dynamodb:PartiQLInsert`, `dynamodb:PartiQLUpdate` or
+`dynamodb:PartiQLDelete`, so a role without them is a read-only role. The tab's own check of the statement text is lexical, a
+safety net against accidents and not a security boundary: the IAM policy is the boundary. When a policy denies a statement (a
+missing action, or the `dynamodb:FullTableScan` condition below), the tab shows the AWS message in the result.
 
 ## A stricter variant: no full table scan
 

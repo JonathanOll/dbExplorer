@@ -142,6 +142,15 @@ before again. A Scan of a table (or index) bigger than the threshold in **Settin
 with its size and an estimate of the read capacity units it costs. The cell menu copies an item as JSON and the item viewer
 shows its typed values. See [DynamoDB IAM policy](dynamodb-iam.md) for the permissions it needs.
 
+**PartiQL tab**: the connection's **New PartiQL script** entry opens a script tab that runs PartiQL `SELECT` (and
+`EXISTS(SELECT ...)`) statements. It has the editor, highlighting, completion (names the session already holds), Run, Run all,
+Stop and result tabs of a script tab. A statement ends at `;` or at a blank line. A result shows the items with the count, the
+time and the read capacity consumed. A run reads one page of at most 100 items evaluated; when the server says more is
+available, **Load more** reads the next page, one call per click. A `SELECT` with no condition on the partition key scans the
+table: an amber band says so, and a table over the threshold in **Settings > Data** asks before running. Editing statements
+(`INSERT`, `UPDATE`, `DELETE`) are refused until editing exists, parameters (`?`) are not supported yet, and a PartiQL tab has
+no file open or save in this version. [PartiQL on DynamoDB](scripts.md#partiql-on-dynamodb)
+
 ## Command palette
 
 `Ctrl+Shift+K` (or View > Command palette...) lists every command of the app in one searchable box.

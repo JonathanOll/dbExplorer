@@ -59,6 +59,32 @@ Group runs (one statement on every database) are not recorded.
   editor removes both. Characters you typed yourself are never skipped or removed.
 - **Tools > Settings > Editor > Close brackets and quotes** switches the auto-close off. Surrounding a selection stays.
 
+## PartiQL on DynamoDB
+
+A DynamoDB connection has **New PartiQL script** instead of "New SQL script". Its tab (`PartiQL 1`, `PartiQL 2`, ...) works
+like a script tab: Run the statement at the cursor, Run all, Stop, completion, comments, result tabs, with the same keys
+([shortcuts](shortcuts.md)). The text of an open tab is restored with the session, but nothing runs on open or restore.
+
+- **Statements**: split on `;` and on blank lines, outside strings, quoted names, comments and brackets. One statement per run
+  unit; two statements in one unit are refused ("run one statement at a time").
+- **What runs**: `SELECT`, and `EXISTS(SELECT ...)`. The check is lexical: a statement is refused when a write word (`INSERT`,
+  `UPDATE`, `DELETE`, `REPLACE`, `UPSERT`, `REMOVE`, `SET`, `VALUE`, `VALUES`) appears outside strings, quoted names and comments,
+  so quote an attribute that has such a name (`"value"`). `INSERT`, `UPDATE` and `DELETE` get "editing statements are not
+  available yet", or "this connection is read-only" on a read-only connection. It is a safety net, not a security boundary: use a
+  read-only IAM role ([DynamoDB IAM policy](dynamodb-iam.md)).
+- **Parameters**: `?` is refused ("parameters (?) are not supported yet"). Write the value in the statement.
+- **Scan warning**: a `SELECT` with no condition on the partition key (an `OR`, a `NOT`, `<>`, `begins_with` on the key, a
+  condition on the sort key only all count) reads the whole table. The editor then shows "This SELECT has no condition on the
+  partition key: it scans the whole table." once the table's description is known; deciding never connects or reads items.
+  Running such a statement on a table over the scan threshold (**Settings > Data**) asks first.
+- **Pages**: a run reads one page of at most 100 items evaluated. The result says `n items · x ms · r RCU`, plus `· more
+  available` when the server returned a continuation token. A page can be short or empty while more is available: **Load more**
+  reads the next page, one call per click, never a loop.
+- **Engine limits** (DynamoDB, not dbExplorer): no aggregates (`COUNT`, `SUM`, ...), no `JOIN`, no `LIMIT` clause (the tab sets
+  the page size), and `ORDER BY` needs a `WHERE` on the partition key. Reserved words used as attribute names must be quoted. An
+  engine error is shown as `PartiQL: ...` in the result.
+- **Not in this version**: `.partiql` files (open, save), formatting, plans, history, query groups.
+
 ## Query parameters
 
 ![The parameters band over the editor, light](ui/after/script-parameters-light.png)
