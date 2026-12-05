@@ -497,4 +497,160 @@ public sealed class PartiQlTabViewModelTests : IDisposable
 
     [Fact]
     public void Title_IsPartiQlWithItsNumber() => Assert.Equal("PartiQL 1", Tab().Title);
+
+    // ---- writes ----
+
+    private const string Update = "UPDATE \"orders\" SET a = 1 WHERE pk = 'a'";
+    private const string Delete = "DELETE FROM \"orders\" WHERE pk = 'b'";
+    private const string Insert = "INSERT INTO \"orders\" VALUE {'pk': 'c'}";
+
+    private readonly FakeProductionDialogs _prod = new() { Confirm = true };
+
+    private PartiQlTabViewModel WritingTab(ConnectionConfig? conn = null, bool editing = true) =>
+        new(conn ?? _conn, new PartiQlTabHooks(
+            // Like the shell: the live session as it is (its config may be newer than the tab's), opened only when absent.
+            async (c, ct) => _fx.Sessions.FindDocument(c.Id) ?? await _fx.Sessions.GetOrOpenDocumentAsync(c, ct),
+            id => _fx.Sessions.FindDocument(id),
+            _fx.Dialogs, _fx.Status, null, new DocumentWriteGate(new ProductionGuard(_prod)), _ => editing), 1);
+
+    private ConnectionConfig Production => _conn with { Environment = DbEnvironment.Production };
+
+    [Fact]
+    public async Task Write_OnDevelopment_RunsWithoutADialog_AndShowsOneLine()
+    {
+        Describe();
+        _client.PartiQlPages.Enqueue(new PartiQlPage([], null, 2.0));
+        var tab = WritingTab();
+        tab.Text = Update;
+
+        await tab.RunScriptCommand.ExecuteAsync(null);
+
+        Assert.Empty(_prod.Requests);
+        Assert.Equal(Update, Assert.Single(_client.PartiQlRequests).Statement);
+        var result = Result(tab);
+        Assert.False(result.HasError);
+        Assert.False(result.HasMore);
+        Assert.Empty(result.Rows);
+        Assert.StartsWith("Done · ", result.StatusText);
+        Assert.EndsWith(" · 2 WCU", result.StatusText);
+    }
+
+    [Fact]
+    public async Task Write_OnProduction_AsksOnce_ForARunOfThree_BeforeAnythingRuns()
+    {
+        Describe();
+        var tab = WritingTab(Production);
+        tab.Text = $"SELECT * FROM \"orders\" WHERE pk = 'a'; {Update}; {Delete}; {Insert}";
+
+        await tab.RunScriptCommand.ExecuteAsync(null);
+
+        var request = Assert.Single(_prod.Requests);
+        Assert.Equal("Run 3 PartiQL statements that write", request.Action);
+        Assert.Equal([Update, Delete, Insert], request.Items);
+        Assert.Equal(4, _client.PartiQlRequests.Count);
+    }
+
+    [Fact]
+    public async Task Write_OnProduction_Declined_RunsNothing()
+    {
+        Describe();
+        _prod.Confirm = false;
+        var tab = WritingTab(Production);
+        tab.Text = $"SELECT * FROM \"orders\" WHERE pk = 'a'; {Update}";
+
+        await tab.RunScriptCommand.ExecuteAsync(null);
+
+        Assert.Empty(_client.PartiQlRequests);
+        var result = Result(tab);
+        Assert.True(result.IsNotRun);
+        Assert.Equal("Not run: the write was not confirmed.", result.ErrorText);
+    }
+
+    [Fact]
+    public async Task Write_ReadOnlyFlippedAfterTheTabOpened_Refuses_WithoutAsking()
+    {
+        Describe();
+        var tab = WritingTab(Production);
+        var session = await _fx.Sessions.GetOrOpenDocumentAsync(Production, CancellationToken.None);
+        session.UpdateConfig(session.Config with { ReadOnly = true });
+        tab.Text = Delete;
+
+        await tab.RunScriptCommand.ExecuteAsync(null);
+
+        Assert.Empty(_prod.Requests);
+        Assert.Empty(_client.PartiQlRequests);
+        var result = Result(tab);
+        Assert.True(result.IsBlocked);
+        Assert.Equal("Refused: this connection is read-only, only SELECT and EXISTS statements run.", result.ErrorText);
+    }
+
+    [Fact]
+    public async Task Write_ProductionFlippedAfterTheTabOpened_Asks()
+    {
+        Describe();
+        var tab = WritingTab();
+        var session = await _fx.Sessions.GetOrOpenDocumentAsync(_conn, CancellationToken.None);
+        session.UpdateConfig(session.Config with { Environment = DbEnvironment.Production });
+        tab.Text = Update;
+
+        await tab.RunScriptCommand.ExecuteAsync(null);
+
+        Assert.Single(_prod.Requests);
+        Assert.Single(_client.PartiQlRequests);
+    }
+
+    [Fact]
+    public async Task Write_WithoutFullKey_IsRefused_AndNotAsked()
+    {
+        Describe();
+        var tab = WritingTab(Production);
+        tab.Text = "DELETE FROM \"orders\" WHERE a = 1";
+
+        await tab.RunScriptCommand.ExecuteAsync(null);
+
+        Assert.Empty(_prod.Requests);
+        Assert.Empty(_client.PartiQlRequests);
+        Assert.StartsWith("Refused: UPDATE and DELETE need the full primary key", Result(tab).ErrorText);
+    }
+
+    [Fact]
+    public async Task Write_DescribedWithDescribeAsync_AndNotByTheLiveWarning()
+    {
+        Describe();
+        var tab = WritingTab();
+        tab.Text = Update;
+        tab.UpdateScanWarning();
+        Assert.Empty(_client.Described);
+
+        await tab.RunScriptCommand.ExecuteAsync(null);
+
+        Assert.Equal(["orders"], _client.Described);
+    }
+
+    [Fact]
+    public async Task Write_WhileEditingIsOff_Refuses_LikeReadOnly()
+    {
+        Describe();
+        var tab = WritingTab(editing: false);
+        tab.Text = Update;
+
+        await tab.RunScriptCommand.ExecuteAsync(null);
+
+        Assert.Empty(_prod.Requests);
+        Assert.Empty(_client.PartiQlRequests);
+        Assert.Equal("Refused: this connection is read-only, only SELECT and EXISTS statements run.", Result(tab).ErrorText);
+    }
+
+    [Fact]
+    public async Task Write_WithTheDefaultHooks_StaysRefused_WhileTheCapabilityIsDark()
+    {
+        Describe();
+        var tab = Tab();
+        tab.Text = Delete;
+
+        await tab.RunScriptCommand.ExecuteAsync(null);
+
+        Assert.Empty(_client.PartiQlRequests);
+        Assert.True(Result(tab).IsBlocked);
+    }
 }

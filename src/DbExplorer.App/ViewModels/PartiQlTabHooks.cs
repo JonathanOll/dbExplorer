@@ -12,11 +12,13 @@ namespace DbExplorer.App.ViewModels;
 /// <param name="Dialogs">Asks before a costly full Scan.</param>
 /// <param name="Status">The status bar: a read shows there with its Cancel button. Without it reads still run.</param>
 /// <param name="Store">Keeps the unsaved text between runs; null disables the autosave.</param>
-/// <param name="WriteGate">Read-only and production check every write asks first; null in tests that never write.</param>
+/// <param name="WriteGate">Read-only and production check every write asks first; null in tests that never write, and then no write runs.</param>
+/// <param name="ItemEditing">Whether the engine allows writes at all; null reads <c>EngineCapabilities.HasItemEditing</c>. A seam for tests while the capability is dark.</param>
 public sealed record PartiQlTabHooks(
     Func<ConnectionConfig, CancellationToken, Task<DocumentSession>> ResolveSessionAsync,
     Func<Guid, DocumentSession?> FindSession,
     IDialogService Dialogs,
     StatusModel? Status = null,
     ScriptSessionStore? Store = null,
-    DocumentWriteGate? WriteGate = null);
+    DocumentWriteGate? WriteGate = null,
+    Func<DbKind, bool>? ItemEditing = null);

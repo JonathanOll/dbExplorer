@@ -25,7 +25,7 @@ public class PartiQlRunnerTests
 
     [Theory]
     [InlineData(true, "Refused: this connection is read-only, only SELECT and EXISTS statements run.")]
-    [InlineData(false, "Refused: editing statements are not available yet, only SELECT and EXISTS run.")]
+    [InlineData(false, "Refused: this connection is read-only, only SELECT and EXISTS statements run.")]
     public async Task Write_RefusedWithoutClientCall_WordingFollowsReadOnly(bool readOnly, string expected)
     {
         var client = new FakeDocumentClient();
@@ -128,5 +128,85 @@ public class PartiQlRunnerTests
         cts.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             PartiQlRunner.ExecuteAsync(client, Stmt("SELECT * FROM t"), Open, null, cts.Token));
+    }
+
+    // ---- writes ----
+
+    private static readonly PartiQlOptions Writes = new(false, true);
+
+    private static TableDescription Keyed(bool sort = false) => new(
+        "t", sort
+            ? [new KeyAttribute("pk", "S", KeyRole.Partition), new KeyAttribute("sk", "N", KeyRole.Sort)]
+            : [new KeyAttribute("pk", "S", KeyRole.Partition)],
+        [], "PAY_PER_REQUEST", null, null, 0, 0, null, null, "ACTIVE");
+
+    [Theory]
+    [InlineData("INSERT INTO \"t\" VALUE {'pk': 'a'}", PartiQlStatementKind.Insert)]
+    [InlineData("UPDATE \"t\" SET a = 1 WHERE pk = 'a'", PartiQlStatementKind.Update)]
+    [InlineData("DELETE FROM \"t\" WHERE pk = 'a'", PartiQlStatementKind.Delete)]
+    public async Task Write_SendsExactText_NoItemsNoToken(string text, PartiQlStatementKind kind)
+    {
+        var client = new FakeDocumentClient();
+        var r = await PartiQlRunner.ExecuteAsync(client, Stmt(text), Writes, null, default, Keyed());
+        Assert.Null(r.Error);
+        Assert.Equal(kind, r.Kind);
+        Assert.Equal(text, Assert.Single(client.PartiQlRequests).Statement);
+        Assert.Empty(r.Items);
+        Assert.Null(r.NextToken);
+    }
+
+    [Theory]
+    [InlineData("DELETE FROM \"t\" WHERE a = 1", "Refused: UPDATE and DELETE need the full primary key in WHERE (pk = ... AND sk = ...).")]
+    [InlineData("UPDATE \"t\" SET pk = 'b' WHERE pk = 'a'", "Refused: a key attribute cannot be changed by UPDATE.")]
+    [InlineData("INSERT INTO \"t\" VALUES (1)", "Refused: INSERT needs INSERT INTO \"table\" VALUE {...}.")]
+    [InlineData("REPLACE INTO \"t\" VALUE {}", "Refused: this statement is not supported for DynamoDB (INSERT, UPDATE, DELETE and SELECT run).")]
+    public async Task Write_Refused_SendsNothing(string text, string expected)
+    {
+        var client = new FakeDocumentClient();
+        var r = await PartiQlRunner.ExecuteAsync(client, Stmt(text), Writes, null, default, Keyed());
+        Assert.True(r.Refused);
+        Assert.Equal(expected, r.Error);
+        Assert.Empty(client.PartiQlRequests);
+    }
+
+    [Fact]
+    public async Task Write_WithoutDescription_Refused()
+    {
+        var client = new FakeDocumentClient();
+        var r = await PartiQlRunner.ExecuteAsync(client, Stmt("DELETE FROM \"t\" WHERE pk = 'a'"), Writes, null, default);
+        Assert.True(r.Refused);
+        Assert.Empty(client.PartiQlRequests);
+    }
+
+    [Theory]
+    [InlineData("INSERT INTO \"t\" VALUE {'pk': 'a'}")]
+    [InlineData("UPDATE \"t\" SET a = 1 WHERE pk = 'a'")]
+    [InlineData("DELETE FROM \"t\" WHERE pk = 'a'")]
+    public async Task Write_ReadOnly_SendsNothing(string text)
+    {
+        var client = new FakeDocumentClient();
+        var r = await PartiQlRunner.ExecuteAsync(client, Stmt(text), new PartiQlOptions(true, true), null, default, Keyed());
+        Assert.True(r.Refused);
+        Assert.Equal("Refused: this connection is read-only, only SELECT and EXISTS statements run.", r.Error);
+        Assert.Empty(client.PartiQlRequests);
+    }
+
+    [Fact]
+    public async Task Select_WithWritesAllowed_StillPagesAndReportsKind()
+    {
+        var client = new FakeDocumentClient();
+        var r = await PartiQlRunner.ExecuteAsync(client, Stmt("SELECT * FROM \"t\""), Writes, null, default);
+        Assert.Null(r.Error);
+        Assert.Equal(PartiQlStatementKind.Select, r.Kind);
+    }
+
+    [Fact]
+    public async Task Write_Cancellation_Propagates()
+    {
+        var client = new FakeDocumentClient();
+        using var cts = new CancellationTokenSource();
+        client.PartiQlFailure = new OperationCanceledException();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            PartiQlRunner.ExecuteAsync(client, Stmt("DELETE FROM \"t\" WHERE pk = 'a'"), Writes, null, cts.Token, Keyed()));
     }
 }

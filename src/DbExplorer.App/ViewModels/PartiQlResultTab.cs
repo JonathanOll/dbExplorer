@@ -16,12 +16,14 @@ public sealed partial class PartiQlResultTab : ObservableObject, IResultTab
 {
     public const string EmptyPageText = "No item in this page, but the read is not finished. Load more reads the next page.";
     public const string NotConfirmedText = "Not run: the scan was not confirmed.";
+    public const string WriteNotConfirmedText = "Not run: the write was not confirmed.";
 
     private readonly DocumentColumns _known = new();
     private readonly List<DocumentItem> _items = [];
     private readonly IReadOnlyList<KeyAttribute> _keys;
     private readonly int _maxCellLength;
     private readonly Func<PartiQlResultTab, Task>? _loadMore;
+    private bool _isWrite;
     private TimeSpan _duration;
     private double? _rcu;
 
@@ -107,6 +109,7 @@ public sealed partial class PartiQlResultTab : ObservableObject, IResultTab
     /// <summary>Adds a page: rows appended, columns grown (the rows already shown are widened, never reordered).</summary>
     internal void Append(PartiQlStatementResult page)
     {
+        _isWrite = page.Kind != PartiQlStatementKind.Select;
         _items.AddRange(page.Items);
         _duration += page.Duration;
         if (page.ConsumedCapacity is { } rcu) _rcu = (_rcu ?? 0) + rcu;
@@ -124,11 +127,19 @@ public sealed partial class PartiQlResultTab : ObservableObject, IResultTab
         {
             foreach (var item in page.Items) Rows.Add(Row(item));
         }
-        StatusText = BuildStatus(page.Items.Count);
+        StatusText = _isWrite ? WriteStatus() : BuildStatus(page.Items.Count);
     }
 
     /// <summary>A failed Load more: the rows stay, the status line says why, and the button can be pressed again.</summary>
     internal void FailMore(string message) => StatusText = $"Load more failed: {message}";
+
+    /// <summary>A write has no rows, no grid and no Load more: one line with what it cost.</summary>
+    private string WriteStatus()
+    {
+        List<string> parts = ["Done", $"{((long)_duration.TotalMilliseconds).ToString(CultureInfo.InvariantCulture)} ms"];
+        if (_rcu is { } wcu) parts.Add($"{wcu.ToString("0.###", CultureInfo.InvariantCulture)} WCU");
+        return string.Join(" · ", parts);
+    }
 
     private string BuildStatus(int pageItems)
     {

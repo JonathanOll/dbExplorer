@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.Input;
 using DbExplorer.App.Settings;
 using DbExplorer.Core.Documents;
+using DbExplorer.Core.Model;
 using DbExplorer.Core.Scripting;
 using DbExplorer.Core.Scripting.PartiQl;
 using DbExplorer.Core.Sessions;
@@ -12,6 +13,7 @@ public sealed partial class PartiQlTabViewModel
     private CancellationTokenSource? _runCts;
     private CancellationTokenSource? _moreCts;
     private int _runVersion;
+    private readonly ProductionApproval _productionApproval = new();
 
     /// <summary>Ctrl+Enter: the selection when there is one, else the statement the caret is in.</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -54,7 +56,6 @@ public sealed partial class PartiQlTabViewModel
         ResultTabs.Clear();
         SelectedResultTab = null;
         IsBusy = true;
-        var options = new PartiQlOptions(Connection.ReadOnly);
         var maxCell = SettingsService.Instance.Current.Results.MaxCellLength;
         try
         {
@@ -68,6 +69,28 @@ public sealed partial class PartiQlTabViewModel
             {
                 Show(Failed(1, statements[0], ErrorText.Describe(e)), Current);
                 return;
+            }
+
+            // Read-only is judged on the live config (the flag may have changed since the tab opened), not on the tab's.
+            var options = OptionsFor(session);
+            var writeTables = new Dictionary<ScriptStatement, TableDescription?>();
+            if (options.AllowWrites)
+            {
+                var gated = await DescribeWritesAsync(session, statements, writeTables, ct);
+                if (gated.Count > 0 && _hooks.WriteGate is { } gate)
+                {
+                    var decision = await gate.AskAsync(session.Config, WriteKind.PartiQl, gated[0].Table,
+                        gated.Select(g => g.Statement.Text).ToList(), _productionApproval);
+                    if (!Current() || ct.IsCancellationRequested) return;
+                    if (decision != WriteDecision.Allowed)
+                    {
+                        var declined = decision == WriteDecision.Declined;
+                        var text = declined ? PartiQlResultTab.WriteNotConfirmedText : PartiQlRunner.RefusedPrefix + ReadOnlyText;
+                        Show(new PartiQlResultTab(1, new PartiQlStatementResult(
+                            gated[0].Statement, [], null, null, TimeSpan.Zero, text, !declined), [], maxCell, notRun: declined), Current);
+                        return;
+                    }
+                }
             }
 
             var number = 0;
@@ -86,7 +109,8 @@ public sealed partial class PartiQlTabViewModel
                 if (!Current() || ct.IsCancellationRequested) return;
 
                 var client = session.Client;
-                var result = await Task.Run(() => PartiQlRunner.ExecuteAsync(client, statement, options, null, ct), ct).WaitAsync(ct);
+                writeTables.TryGetValue(statement, out var writeTable);
+                var result = await Task.Run(() => PartiQlRunner.ExecuteAsync(client, statement, options, null, ct, writeTable), ct).WaitAsync(ct);
                 if (!Current()) return;
                 var tab = new PartiQlResultTab(number, result, description?.Keys ?? [], maxCell, loadMore: LoadMoreAsync) { Session = session };
                 Show(tab, Current);
@@ -107,6 +131,44 @@ public sealed partial class PartiQlTabViewModel
             cts.Dispose();
             if (Current()) IsBusy = false;
         }
+    }
+
+    private const string ReadOnlyText = "this connection is read-only, only SELECT and EXISTS statements run.";
+
+    /// <summary>Writes run only when neither the live config nor the engine forbids them and a gate can ask: otherwise the runner refuses them.</summary>
+    private PartiQlOptions OptionsFor(DocumentSession session)
+    {
+        var readOnly = session.Config.ReadOnly || Connection.ReadOnly;
+        var engine = (_hooks.ItemEditing ?? (kind => EngineCapabilities.For(kind).HasItemEditing))(Connection.Kind);
+        return new PartiQlOptions(readOnly, !readOnly && engine && _hooks.WriteGate is not null);
+    }
+
+    /// <summary>
+    /// Describes (metadata only, cached) the table of every statement that is not provably a SELECT and returns those the guard
+    /// accepts: the ones to confirm. A refused statement is not listed (it stops the run on its own) and never reaches the network.
+    /// </summary>
+    private static async Task<List<(ScriptStatement Statement, string Table)>> DescribeWritesAsync(
+        DocumentSession session, IReadOnlyList<ScriptStatement> statements,
+        Dictionary<ScriptStatement, TableDescription?> descriptions, CancellationToken ct)
+    {
+        var gated = new List<(ScriptStatement, string)>();
+        foreach (var statement in statements)
+        {
+            if (PartiQlGuard.Classify(statement.Text) == PartiQlStatementKind.Select) continue;
+            if (PartiQlWriteGuard.Check(statement.Text, null, true).Source?.Table is not { } name) continue;
+            TableDescription? description = null;
+            try
+            {
+                description = await session.DescribeAsync(name, ct);
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                // unknown: the guard refuses a write it cannot check
+            }
+            descriptions[statement] = description;
+            if (PartiQlWriteGuard.Check(statement.Text, description, true).Allowed) gated.Add((statement, name));
+        }
+        return gated;
     }
 
     private void Show(PartiQlResultTab tab, Func<bool> current)
@@ -169,7 +231,7 @@ public sealed partial class PartiQlTabViewModel
         var cts = _moreCts = new CancellationTokenSource();
         var ct = cts.Token;
         var statement = new ScriptStatement(tab.StatementText, tab.StartOffset, tab.EndOffset);
-        var options = new PartiQlOptions(Connection.ReadOnly);
+        var options = OptionsFor(session);
         try
         {
             using var _ = _hooks.Status?.Busy("Reading the next page…", () => cts.Cancel());

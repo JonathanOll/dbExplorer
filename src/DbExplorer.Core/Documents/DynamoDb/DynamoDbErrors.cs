@@ -103,9 +103,16 @@ internal static partial class DynamoDbErrors
                 $"These credentials lack the permission dynamodb:{PartiQlPermission(statement)}{on}.", e),
             "ResourceNotFoundException" => new ConnectionStageException(ConnectionStage.AwsRequest,
                 table is null ? $"The table was not found: {e.Message}" : $"The table \"{table}\" was not found: {e.Message}", e),
+            // A failed condition of an UPDATE / DELETE means no item has this key; an INSERT of an existing key says so itself.
+            "ConditionalCheckFailedException" => new ConnectionStageException(ConnectionStage.AwsRequest,
+                FirstWord(statement).Equals("INSERT", StringComparison.OrdinalIgnoreCase) ? PartiQlDuplicateText : PartiQlNoMatchText, e),
+            "DuplicateItemException" => new ConnectionStageException(ConnectionStage.AwsRequest, PartiQlDuplicateText, e),
             _ => null,   // credentials, throttling, network: the common rules
         };
     }
+
+    private const string PartiQlNoMatchText = "PartiQL: no item matches this key, nothing was changed.";
+    private const string PartiQlDuplicateText = "PartiQL: an item with this key already exists, nothing was changed.";
 
     private static string PartiQlPermission(string statement) =>
         FirstWord(statement).ToUpperInvariant() switch

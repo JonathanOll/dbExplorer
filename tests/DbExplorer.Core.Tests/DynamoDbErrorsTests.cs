@@ -91,6 +91,14 @@ public class DynamoDbErrorsTests
         "AWS permission: These credentials lack the permission dynamodb:PartiQLDelete on the table \"orders\".")]
     [InlineData("ResourceNotFoundException", "Requested resource not found", "SELECT * FROM missing", ConnectionStage.AwsRequest,
         "DynamoDB request: The table \"missing\" was not found: Requested resource not found")]
+    [InlineData("ConditionalCheckFailedException", "cond", "UPDATE \"t\" SET a = 1 WHERE pk = 'a'", ConnectionStage.AwsRequest,
+        "DynamoDB request: PartiQL: no item matches this key, nothing was changed.")]
+    [InlineData("ConditionalCheckFailedException", "cond", "DELETE FROM \"t\" WHERE pk = 'a'", ConnectionStage.AwsRequest,
+        "DynamoDB request: PartiQL: no item matches this key, nothing was changed.")]
+    [InlineData("ConditionalCheckFailedException", "cond", "INSERT INTO \"t\" VALUE {'pk': 'a'}", ConnectionStage.AwsRequest,
+        "DynamoDB request: PartiQL: an item with this key already exists, nothing was changed.")]
+    [InlineData("DuplicateItemException", "dup", "INSERT INTO \"t\" VALUE {'pk': 'a'}", ConnectionStage.AwsRequest,
+        "DynamoDB request: PartiQL: an item with this key already exists, nothing was changed.")]
     [InlineData("ThrottlingException", "slow", "SELECT * FROM t", ConnectionStage.AwsRequest,
         "DynamoDB request: DynamoDB is throttling requests (ThrottlingException): wait a moment, then retry.")]
     public void PartiQlErrors_Classify(string code, string text, string statement, ConnectionStage stage, string message)
