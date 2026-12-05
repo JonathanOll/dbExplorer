@@ -123,6 +123,7 @@ public static class Exporter
             ExportKind.Tsv => Delimited("\t"),
             ExportKind.Delimited => Delimited(spec.Text.Delimiter),
             ExportKind.Json => new JsonRowWriter(output),
+            ExportKind.DocumentJson => new DocumentJsonRowWriter(output),
             ExportKind.Markdown => new MarkdownWriter(output, spec.Text.NullText, spec.Text.DateFormat),
             ExportKind.SqlInsert => new SqlInsertWriter(output, spec.Database, table),
             ExportKind.SqlUpdate => new SqlUpdateWriter(output, spec.Database, table, spec.KeyColumns),
@@ -146,7 +147,7 @@ public static class Exporter
     {
         ExportKind.Csv => "csv",
         ExportKind.Tsv => "tsv",
-        ExportKind.Json => "json",
+        ExportKind.Json or ExportKind.DocumentJson => "json",
         ExportKind.Xlsx => "xlsx",
         ExportKind.Markdown => "md",
         ExportKind.SqlInsert or ExportKind.SqlUpdate or ExportKind.InList => "sql",

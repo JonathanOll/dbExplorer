@@ -1,7 +1,7 @@
 namespace DbExplorer.Core.Export;
 
 /// <summary>The shapes rows can be written in, for the clipboard and for files.</summary>
-public enum ExportKind { Csv, Tsv, Json, Xlsx, SqlInsert, Markdown, SqlUpdate, InList, ColumnNames, Delimited }
+public enum ExportKind { Csv, Tsv, Json, Xlsx, SqlInsert, Markdown, SqlUpdate, InList, ColumnNames, Delimited, DocumentJson }
 
 /// <summary>When a delimited field is put between double quotes.</summary>
 public enum QuoteMode { WhenNeeded, Always, Never }

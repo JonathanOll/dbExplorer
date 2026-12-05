@@ -40,7 +40,7 @@ public static class GridCopy
     {
         ExportKind.Csv => "CSV",
         ExportKind.Tsv => "TSV",
-        ExportKind.Json => "JSON",
+        ExportKind.Json or ExportKind.DocumentJson => "JSON",
         ExportKind.Xlsx => "Excel (XLSX)",
         ExportKind.Markdown => "Markdown",
         ExportKind.SqlInsert => "SQL INSERT",
