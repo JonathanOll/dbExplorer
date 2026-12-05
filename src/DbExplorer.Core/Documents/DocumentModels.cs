@@ -26,7 +26,12 @@ public sealed record TableDescription(
     long? SizeBytes,
     string? TtlAttribute,
     string? StreamView,
-    string Status);
+    string Status,
+    TtlStatus Ttl = TtlStatus.Unknown,
+    bool TtlDenied = false,
+    bool StreamEnabled = false,
+    string? StreamArn = null,
+    string? StreamLabel = null);
 
 /// <summary>Where the next page starts: the engine's last evaluated key. Never saved.</summary>
 public sealed record DocumentCursor(IReadOnlyList<KeyValuePair<string, DocumentValue>> LastKey);

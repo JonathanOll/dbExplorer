@@ -7,7 +7,8 @@ namespace DbExplorer.Core.Documents.DynamoDb;
 internal static class DynamoDbTableMapper
 {
     // The full names: the SDK has a TableDescription of its own.
-    public static TableDescription ToDescription(Amazon.DynamoDBv2.Model.TableDescription t, string? ttlAttribute)
+    public static TableDescription ToDescription(Amazon.DynamoDBv2.Model.TableDescription t, string? ttlAttribute,
+        TtlStatus ttl = TtlStatus.Unknown, bool ttlDenied = false)
     {
         var types = (t.AttributeDefinitions ?? [])
             .GroupBy(a => a.AttributeName, StringComparer.Ordinal)
@@ -18,6 +19,8 @@ internal static class DynamoDbTableMapper
         var onDemand = t.BillingModeSummary?.BillingMode is { } mode
             ? mode == BillingMode.PAY_PER_REQUEST
             : provisioned is { ReadCapacityUnits: 0, WriteCapacityUnits: 0 };
+
+        var streamOn = t.StreamSpecification is { StreamEnabled: true };
 
         List<IndexDescription> indexes = [];
         foreach (var g in t.GlobalSecondaryIndexes ?? [])
@@ -38,7 +41,13 @@ internal static class DynamoDbTableMapper
             t.TableSizeBytes,
             ttlAttribute,
             t.StreamSpecification is { StreamEnabled: true } stream ? stream.StreamViewType?.Value : null,
-            t.TableStatus?.Value ?? "");
+            t.TableStatus?.Value ?? "",
+            ttl,
+            ttlDenied,
+            // A leftover latest-stream ARN of a stream turned off must not read as active: both are dropped.
+            streamOn,
+            streamOn ? t.LatestStreamArn : null,
+            streamOn ? t.LatestStreamLabel : null);
     }
 
     /// <summary>The attribute holding the expiry, only while time to live is on or being switched on.</summary>
@@ -46,6 +55,43 @@ internal static class DynamoDbTableMapper
         ttl?.TimeToLiveStatus == TimeToLiveStatus.ENABLED || ttl?.TimeToLiveStatus == TimeToLiveStatus.ENABLING
             ? ttl.AttributeName
             : null;
+
+    /// <summary>The status of a <c>DescribeTimeToLive</c> answer; <see cref="TtlStatus.Unknown"/> when it said nothing.</summary>
+    public static TtlStatus TtlStatusOf(TimeToLiveDescription? ttl)
+    {
+        var status = ttl?.TimeToLiveStatus;
+        if (status == TimeToLiveStatus.ENABLED) return TtlStatus.Enabled;
+        if (status == TimeToLiveStatus.ENABLING) return TtlStatus.Enabling;
+        if (status == TimeToLiveStatus.DISABLING) return TtlStatus.Disabling;
+        if (status == TimeToLiveStatus.DISABLED) return TtlStatus.Disabled;
+        return TtlStatus.Unknown;
+    }
+
+    /// <summary>
+    /// Reads time to live without failing the describe: any service failure leaves it <see cref="TtlStatus.Unknown"/>, and
+    /// <c>denied</c> tells a missing permission from a throttle or a network fault. Cancellation still propagates.
+    /// </summary>
+    public static async Task<(TtlStatus Status, string? Attribute, bool Denied)> ReadTtlAsync(
+        Func<Task<TimeToLiveDescription?>> call)
+    {
+        try
+        {
+            var described = await call().ConfigureAwait(false);
+            return (TtlStatusOf(described), TtlAttribute(described), false);
+        }
+        catch (Amazon.Runtime.AmazonServiceException e)
+        {
+            return (TtlStatus.Unknown, null, IsDenied(e));
+        }
+        catch (Amazon.Runtime.AmazonClientException)
+        {
+            return (TtlStatus.Unknown, null, false);
+        }
+    }
+
+    private static bool IsDenied(Amazon.Runtime.AmazonServiceException e) =>
+        e.StatusCode == System.Net.HttpStatusCode.Forbidden
+        || e.ErrorCode is "AccessDeniedException" or "AccessDenied" or "UnauthorizedOperation";
 
     private static List<KeyAttribute> Keys(List<KeySchemaElement>? schema, Dictionary<string, string> types) =>
         [.. (schema ?? []).Select(k => new KeyAttribute(

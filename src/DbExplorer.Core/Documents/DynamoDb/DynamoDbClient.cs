@@ -57,19 +57,12 @@ internal sealed class DynamoDbClient : IDocumentClient
         {
             var response = await client.DescribeTableAsync(new DescribeTableRequest { TableName = table }, ct).ConfigureAwait(false);
 
-            // Time to live is a nicety on the Structure panel: a denied permission must not hide the keys and indexes.
-            string? ttl = null;
-            try
-            {
-                var described = await client.DescribeTimeToLiveAsync(
-                    new DescribeTimeToLiveRequest { TableName = table }, ct).ConfigureAwait(false);
-                ttl = DynamoDbTableMapper.TtlAttribute(described.TimeToLiveDescription);
-            }
-            catch (AmazonServiceException)
-            {
-            }
+            // Time to live is a nicety on the Structure panel: a failed read must not hide the keys and indexes, nor pass for Off.
+            var (status, attribute, denied) = await DynamoDbTableMapper.ReadTtlAsync(async () =>
+                (await client.DescribeTimeToLiveAsync(new DescribeTimeToLiveRequest { TableName = table }, ct).ConfigureAwait(false))
+                .TimeToLiveDescription).ConfigureAwait(false);
 
-            return DynamoDbTableMapper.ToDescription(response.Table, ttl);
+            return DynamoDbTableMapper.ToDescription(response.Table, attribute, status, denied);
         }, "DescribeTable", ct);
 
     public Task<DocumentPage> ReadPageAsync(DocumentPageRequest request, CancellationToken ct) =>

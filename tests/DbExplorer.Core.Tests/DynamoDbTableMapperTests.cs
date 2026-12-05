@@ -113,4 +113,92 @@ public class DynamoDbTableMapperTests
 
     [Fact]
     public void TtlAttribute_Null_IsNull() => Assert.Null(DynamoDbTableMapper.TtlAttribute(null));
+
+    [Theory]
+    [InlineData("ENABLED", TtlStatus.Enabled)]
+    [InlineData("ENABLING", TtlStatus.Enabling)]
+    [InlineData("DISABLING", TtlStatus.Disabling)]
+    [InlineData("DISABLED", TtlStatus.Disabled)]
+    public void TtlStatusOf_MapsEveryStatus(string status, TtlStatus expected) =>
+        Assert.Equal(expected, DynamoDbTableMapper.TtlStatusOf(
+            new TimeToLiveDescription { TimeToLiveStatus = TimeToLiveStatus.FindValue(status) }));
+
+    [Fact]
+    public void TtlStatusOf_Null_IsUnknown() => Assert.Equal(TtlStatus.Unknown, DynamoDbTableMapper.TtlStatusOf(null));
+
+    [Fact]
+    public async Task ReadTtl_AccessDenied_IsUnknownAndDenied()
+    {
+        var (status, attribute, denied) = await DynamoDbTableMapper.ReadTtlAsync(
+            () => throw new AmazonDynamoDBException("no") { ErrorCode = "AccessDeniedException" });
+
+        Assert.Equal(TtlStatus.Unknown, status);
+        Assert.Null(attribute);
+        Assert.True(denied);
+    }
+
+    [Fact]
+    public async Task ReadTtl_Throttle_IsUnknownButNotDenied()
+    {
+        var (status, _, denied) = await DynamoDbTableMapper.ReadTtlAsync(
+            () => throw new AmazonDynamoDBException("slow") { ErrorCode = "ThrottlingException" });
+
+        Assert.Equal(TtlStatus.Unknown, status);
+        Assert.False(denied);
+    }
+
+    [Fact]
+    public async Task ReadTtl_Success_GivesStatusAndAttribute()
+    {
+        var (status, attribute, denied) = await DynamoDbTableMapper.ReadTtlAsync(() => Task.FromResult<TimeToLiveDescription?>(
+            new TimeToLiveDescription { TimeToLiveStatus = TimeToLiveStatus.ENABLED, AttributeName = "expires" }));
+
+        Assert.Equal(TtlStatus.Enabled, status);
+        Assert.Equal("expires", attribute);
+        Assert.False(denied);
+    }
+
+    [Fact]
+    public async Task ReadTtl_Cancellation_Propagates() =>
+        await Assert.ThrowsAsync<OperationCanceledException>(
+            () => DynamoDbTableMapper.ReadTtlAsync(() => throw new OperationCanceledException()));
+
+    [Fact]
+    public void Stream_On_CarriesArnAndLabel()
+    {
+        var sdk = Sdk();
+        sdk.LatestStreamArn = "arn:aws:dynamodb:eu-west-3:1:table/orders/stream/2026";
+        sdk.LatestStreamLabel = "2026";
+
+        var d = DynamoDbTableMapper.ToDescription(sdk, null);
+
+        Assert.True(d.StreamEnabled);
+        Assert.Equal("arn:aws:dynamodb:eu-west-3:1:table/orders/stream/2026", d.StreamArn);
+        Assert.Equal("2026", d.StreamLabel);
+    }
+
+    [Fact]
+    public void Stream_TurnedOff_LeftoverArnIsNotShown()
+    {
+        var sdk = Sdk();
+        sdk.StreamSpecification = new StreamSpecification { StreamEnabled = false };
+        sdk.LatestStreamArn = "arn:old";
+        sdk.LatestStreamLabel = "old";
+
+        var d = DynamoDbTableMapper.ToDescription(sdk, null);
+
+        Assert.False(d.StreamEnabled);
+        Assert.Null(d.StreamArn);
+        Assert.Null(d.StreamLabel);
+        Assert.Null(d.StreamView);
+    }
+
+    [Fact]
+    public void Stream_Absent_IsOff()
+    {
+        var d = DynamoDbTableMapper.ToDescription(new Amazon.DynamoDBv2.Model.TableDescription { TableName = "t" }, null);
+
+        Assert.False(d.StreamEnabled);
+        Assert.Null(d.StreamArn);
+    }
 }
