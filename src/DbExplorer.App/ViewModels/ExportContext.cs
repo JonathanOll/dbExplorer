@@ -1,3 +1,4 @@
+using DbExplorer.Core.Documents;
 using DbExplorer.Core.Export;
 using DbExplorer.Core.Model;
 
@@ -13,6 +14,12 @@ public sealed class ExportContext
 
     /// <summary>The rows the grid shows, in its order.</summary>
     public required IReadOnlyList<object?[]> Rows { get; init; }
+
+    /// <summary>The rows are documents: SQL and Excel are not offered, and JSON writes the items themselves.</summary>
+    public bool IsDocument { get; init; }
+
+    /// <summary>The items behind <see cref="Rows"/>, one to one; the typed JSON export writes these, not the cell text.</summary>
+    public IReadOnlyList<DocumentItem>? JsonItems { get; init; }
 
     /// <summary>The selected cells; null when nothing is selected.</summary>
     public GridSlice? Selection { get; init; }
@@ -44,6 +51,12 @@ public sealed class ExportContext
     /// </summary>
     public (IReadOnlyList<ExportColumn> Columns, IReadOnlyList<object?[]> Rows) Data(ExportScope scope, ExportKind kind)
     {
+        if (kind == ExportKind.DocumentJson && JsonItems is { } items)
+        {
+            var chosen = scope == ExportScope.Selection && Selection is { } s ? s.Rows : Enumerable.Range(0, items.Count).ToList();
+            return ([new ExportColumn("item", "document", typeof(string))],
+                chosen.Where(r => r >= 0 && r < items.Count).Select(r => new object?[] { items[r] }).ToList());
+        }
         if (scope != ExportScope.Selection || Selection is not { } slice) return (Columns, Rows);
         IEnumerable<int> picked = slice.Columns;
         if (kind == ExportKind.SqlUpdate)

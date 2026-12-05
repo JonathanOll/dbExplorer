@@ -37,10 +37,15 @@ public partial class ResultGrid : IGridCommands
     private IDocumentGridHost? DocumentHost =>
         this.GetVisualAncestors().OfType<Control>().Select(c => c.DataContext).OfType<IDocumentGridHost>().FirstOrDefault();
 
+    internal const string NoDocumentExportText = "Export is not available for this grid.";
+
     private ExportContext ContextFor(GridSlice? slice)
     {
         var columns = Columns ?? [];
         var rows = ShownRows.Select(r => GridCellColumn.ValuesOf(r) ?? []).ToList();
+        // The display text of a document ("{3 fields}") is never exported: a document grid without its tab exports nothing.
+        if (DocumentHost is not null && ExportHost is null)
+            return new ExportContext { Columns = [], Rows = [], Selection = null, IsDocument = true, AllRowsUnavailable = NoDocumentExportText };
         return ExportHost?.CreateExportContext(columns, rows, slice) ?? new ExportContext
         {
             Columns = columns.Select(c => new ExportColumn(c.Name, c.TypeName, c.ClrType)).ToList(),

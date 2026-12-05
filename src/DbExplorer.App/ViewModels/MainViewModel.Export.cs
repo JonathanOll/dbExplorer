@@ -13,6 +13,8 @@ public sealed partial class MainViewModel
         {
             if (tab is TableTabViewModel table) table.ExportServices = services;
             else if (tab is ScriptTabViewModel script) script.ExportServices = services;
+            else if (tab is DocumentTabViewModel document) document.ExportServices = services;
+            else if (tab is PartiQlTabViewModel partiql) partiql.ExportServices = services;
             else if (tab is CompareTabViewModel compare) compare.ExportServices = services;
         }
 

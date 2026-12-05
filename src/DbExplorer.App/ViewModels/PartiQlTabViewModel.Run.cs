@@ -174,6 +174,7 @@ public sealed partial class PartiQlTabViewModel
     private void Show(PartiQlResultTab tab, Func<bool> current)
     {
         if (!current()) return;
+        tab.ExportServices = ExportServices;
         ResultTabs.Add(tab);
         SelectedResultTab = tab;
     }

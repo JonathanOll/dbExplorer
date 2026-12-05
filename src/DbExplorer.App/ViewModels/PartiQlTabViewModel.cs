@@ -54,6 +54,19 @@ public sealed partial class PartiQlTabViewModel : TabViewModel
     [ObservableProperty] private int _caretOffset;
     [ObservableProperty] private int _selectionStart;
     [ObservableProperty] private int _selectionLength;
+    private ExportServices? _exportServices;
+
+    /// <summary>Copy and export of the result grids; set by the shell, handed to every result tab.</summary>
+    public ExportServices? ExportServices
+    {
+        get => _exportServices;
+        set
+        {
+            _exportServices = value;
+            foreach (var tab in ResultTabs.OfType<PartiQlResultTab>()) tab.ExportServices = value;
+        }
+    }
+
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private IResultTab? _selectedResultTab;
 

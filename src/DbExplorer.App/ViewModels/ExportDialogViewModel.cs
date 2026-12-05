@@ -44,6 +44,11 @@ public sealed partial class ExportDialogViewModel : ObservableObject
     {
         _context = context;
         _services = services;
+        // Capability, not engine: documents have no SQL, and a workbook has no cell form for a nested value.
+        Formats = (context.IsDocument
+                ? new[] { ExportKind.Csv, ExportKind.Tsv, ExportKind.Json, ExportKind.Markdown }
+                : [ExportKind.Csv, ExportKind.Tsv, ExportKind.Json, ExportKind.Xlsx, ExportKind.SqlInsert, ExportKind.Markdown])
+            .Select(k => new ExportChoice<ExportKind>(GridCopy.Name(k), k)).ToList();
         var saved = services.Preferences;
         _format = Formats.FirstOrDefault(f => f.Value == saved.Format) ?? Formats[0];
         _encoding = Encodings.First(e => e.Value == saved.Encoding);
@@ -64,9 +69,16 @@ public sealed partial class ExportDialogViewModel : ObservableObject
     /// <summary>Raised when the dialog should close (exported, or cancelled while idle).</summary>
     public event Action? CloseRequested;
 
-    public IReadOnlyList<ExportChoice<ExportKind>> Formats { get; } =
-        new[] { ExportKind.Csv, ExportKind.Tsv, ExportKind.Json, ExportKind.Xlsx, ExportKind.SqlInsert, ExportKind.Markdown }
-            .Select(k => new ExportChoice<ExportKind>(GridCopy.Name(k), k)).ToList();
+    public IReadOnlyList<ExportChoice<ExportKind>> Formats { get; }
+
+    public const string DocumentNote =
+        "Sets are written as arrays and binary as base64. Nested values are written as JSON text in CSV.";
+
+    /// <summary>What the file does to values that have no flat form; null for rows of a table.</summary>
+    public string? FormatNote => _context.IsDocument ? DocumentNote : null;
+
+    // One JSON entry in the list: for items it writes the typed items, not the cells.
+    private ExportKind FileKind => _context.IsDocument && Format.Value == ExportKind.Json ? ExportKind.DocumentJson : Format.Value;
 
     public IReadOnlyList<ExportChoice<ExportEncoding>> Encodings { get; } =
     [
@@ -121,7 +133,7 @@ public sealed partial class ExportDialogViewModel : ObservableObject
     /// <summary>The tooltip of Export: what it does, or why it is off (an export is running).</summary>
     public string ExportTip => IsExporting ? "An export is running: wait for it, or cancel it." : "Choose the file and write it (Enter)";
 
-    private ExportSpec Spec => new(Format.Value)
+    private ExportSpec Spec => new(FileKind)
     {
         Text = new DelimitedOptions
         {
