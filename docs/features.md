@@ -143,10 +143,11 @@ with its size and an estimate of the read capacity units it costs. The cell menu
 shows its typed values. See [DynamoDB IAM policy](dynamodb-iam.md) for the permissions it needs.
 
 **Export**: **Export…** (`Ctrl+E`) on a document tab or a PartiQL result writes the **loaded items** (or the selected rows) as
-JSON or CSV, also TSV and Markdown. JSON keeps the typed values (a 38-digit number or `1E+125` is written as read, sets as
+JSON or CSV, also TSV and Markdown. On a document tab, **All rows** (offered while pages remain) reads the Scan or Query again
+from the first page, one page at a time, writing as it goes; a big Scan asks for confirmation first (after the file is chosen),
+and the items can change between pages. A PartiQL result exports its loaded items only. JSON keeps the typed values (a 38-digit number or `1E+125` is written as read, sets as
 arrays, binary as base64); in CSV a missing attribute is an empty cell (the dialog's NULL text), a stored `NULL` is `NULL`
-and a nested value is JSON text. SQL `INSERT` and Excel are not offered for documents. Only the loaded items are exported: the
-dialog never re-reads the table. [Copy and export](export.md)
+and a nested value is JSON text. SQL `INSERT` and Excel are not offered for documents. [Copy and export](export.md)
 
 **Structure panel**: besides keys, indexes, capacity and size, a **Stream and TTL** section shows whether a stream is on (its
 view type, label and a copy button for its ARN; dbExplorer does not read stream records) and the TTL state and attribute.

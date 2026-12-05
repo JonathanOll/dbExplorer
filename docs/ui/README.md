@@ -241,8 +241,8 @@ current-cell frame: 2 px accent, inside the cell).
   Scan, billed like a read, and after a refusal that it needs `dynamodb:Scan`). A sample adds an "Attributes seen in the first N
   items read" section at the end (name, types, percentage, `key`) and a dim footnote that it is not the whole table.
   **Export** of a document grid opens the same export dialog as a table, with CSV, TSV, JSON and Markdown only (SQL `INSERT` and
-  Excel are hidden, not dimmed), a one-sentence note under the format list and "All rows" dimmed with "Only the loaded items can
-  be exported."
+  Excel are hidden, not dimmed), a one-sentence note under the format list, and "All rows" (re-reads every page; a big Scan asks
+  first) or, when nothing remains to read, dimmed with the reason.
   The **connection dialog** of a DynamoDB connection has, in its Advanced fold (opened by itself when one of its fields is in
   error), the Endpoint and the **Role ARN** field (shown for every source but a local emulator; label "Role ARN", watermark
   `arn:aws:iam::123456789012:role/name`, hint "Assumed with the credentials above. Leave empty to use them directly."). A

@@ -89,8 +89,8 @@ What dbExplorer does not do, and the edges of what it does. Linked groups and th
 
 ## DynamoDB
 
-- Export covers the loaded items (and a selection) only, as JSON, CSV, TSV or Markdown; SQL `INSERT` and Excel are not
-  offered for documents.
+- Export is JSON, CSV, TSV or Markdown; SQL `INSERT` and Excel are not offered for documents. A PartiQL result exports its
+  loaded items only. "All rows" of a document tab reads the table again, so items changed meanwhile can be missing or duplicated.
 - Streams: the Structure panel shows the stream's view type, label and ARN, never its records.
 - The attribute sample is 50 items of one Scan page: it is not a schema, and an attribute that none of them has is missing
   from it. It is not merged into the grid's columns.
