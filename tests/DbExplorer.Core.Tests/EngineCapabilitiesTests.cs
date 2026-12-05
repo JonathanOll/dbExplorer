@@ -66,6 +66,15 @@ public class EngineCapabilitiesTests
     }
 
     [Fact]
+    public void HasPartiQl_IsFalseForEveryKind_AndNeverWithSqlScripts() =>
+        Assert.All(Enum.GetValues<DbKind>(), k =>
+        {
+            var c = EngineCapabilities.For(k);
+            Assert.False(c.HasPartiQl);   // dark until the PartiQL tab ships
+            Assert.False(c.HasSqlScripts && c.HasPartiQl);
+        });
+
+    [Fact]
     public void HasTableTabs_IsTrueForEveryKind() =>
         Assert.All(Enum.GetValues<DbKind>(), k => Assert.True(EngineCapabilities.For(k).HasTableTabs));
 

@@ -11,6 +11,7 @@ public enum EngineFamily { Relational, Document }
 public sealed record EngineCapabilities(
     EngineFamily Family,
     bool HasSqlScripts,
+    bool HasPartiQl,
     bool HasPlans,
     bool HasStatistics,
     bool HasDiagrams,
@@ -36,7 +37,7 @@ public sealed record EngineCapabilities(
     // A document engine has no relational feature; it is read-only until the user opts in to writes. Its tables open in the
     // item browser (HasTableTabs), not in the relational table tab.
     private static readonly EngineCapabilities DynamoDb = new(
-        EngineFamily.Document, HasSqlScripts: false, HasPlans: false, HasStatistics: false, HasDiagrams: false, HasGroups: false,
+        EngineFamily.Document, HasSqlScripts: false, HasPartiQl: false, HasPlans: false, HasStatistics: false, HasDiagrams: false, HasGroups: false,
         HasSqlExport: false, HasSchemaCompare: false, HasUpgrade: false, HasDataSearch: false,
         HasTableTabs: true, ExactCount: false,
         OffsetPaging: false, HasNetworkEndpoint: false, DefaultPort: null, ReadOnlyByDefault: true);
@@ -52,7 +53,7 @@ public sealed record EngineCapabilities(
     };
 
     private static EngineCapabilities Relational(bool statistics, bool upgrade, bool network, int? port) => new(
-        EngineFamily.Relational, HasSqlScripts: true, HasPlans: true, HasStatistics: statistics, HasDiagrams: true, HasGroups: true,
+        EngineFamily.Relational, HasSqlScripts: true, HasPartiQl: false, HasPlans: true, HasStatistics: statistics, HasDiagrams: true, HasGroups: true,
         HasSqlExport: true, HasSchemaCompare: true, HasUpgrade: upgrade, HasDataSearch: true,
         HasTableTabs: true, ExactCount: true,
         OffsetPaging: true, HasNetworkEndpoint: network, DefaultPort: port, ReadOnlyByDefault: false);
