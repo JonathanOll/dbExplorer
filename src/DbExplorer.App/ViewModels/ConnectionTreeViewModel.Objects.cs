@@ -55,6 +55,8 @@ public partial class ConnectionTreeViewModel
         {
             var routines = await _sessions.LoadRoutinesAsync(session, CancellationToken.None);
             if (!ReferenceEquals(node.Children, children)) return;   // disconnected or refreshed meanwhile
+            // No schema level (MySQL): the routine groups already sit under the connection, a schema node would be a blank twin.
+            if (!session.Driver.HasSchemas) return;
             foreach (var schema in routines.Select(r => r.Ref.Schema ?? "").Distinct(StringComparer.OrdinalIgnoreCase)
                          .OrderBy(s => s, StringComparer.OrdinalIgnoreCase))
             {

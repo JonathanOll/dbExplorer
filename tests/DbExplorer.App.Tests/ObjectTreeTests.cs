@@ -21,6 +21,10 @@ internal sealed class RoutineDriver : IDbDriver
 
     public DbKind Kind => DbKind.Postgres;
     public bool HasRoutines => true;
+
+    /// <summary>False: like MySQL and SQLite, the tables sit directly under the connection.</summary>
+    public bool Schemas { get; set; } = true;
+    public bool HasSchemas => Schemas;
     public string ParamPrefix => _inner.ParamPrefix;
     public string Quote(string identifier) => _inner.Quote(identifier);
     public string QuoteTable(TableRef t) => _inner.QuoteTable(t);
@@ -167,6 +171,23 @@ public class ObjectTreeTests : IDisposable
         Assert.Equal(4, _fx.Cache.LoadRoutines(config.Id).Count);
         node.Children[0].IsExpanded = true;
         Assert.Equal(["Procedures", "Functions"], node.Children[0].Children.Select(c => c.Title));
+    }
+
+    [Fact]
+    public async Task Background_OnAnEngineWithoutSchemas_AddsNoSchemaNode()
+    {
+        var driver = new RoutineDriver { Schemas = false };
+        driver.Tables.Add(Info(null, "users", false));
+        driver.Routines.Add(new(new TableRef(null, "add_user"), RoutineKind.Procedure, "text", 1));
+        var config = Conn("My", database: "db", kind: DbKind.MySql);
+        var sessions = new SessionManager(_fx.Store, _fx.Cache, _fx.Protector, _ => driver);
+        var tree = new ConnectionTreeViewModel(_fx.Store, new AppConfig([], [config], new()), sessions, _fx.Status, _fx.Dialogs, _fx.DBeaverDir);
+        var node = tree.NodeOf(config.Id)!;
+
+        await tree.ConnectAsync(node);
+        await tree.LoadRoutinesInBackgroundAsync(node, sessions.Find(config.Id)!);
+
+        Assert.DoesNotContain(node.Children, c => c is SchemaNodeViewModel);
     }
 
     [Fact]
