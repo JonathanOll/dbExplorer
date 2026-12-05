@@ -142,6 +142,28 @@ before again. A Scan of a table (or index) bigger than the threshold in **Settin
 with its size and an estimate of the read capacity units it costs. The cell menu copies an item as JSON and the item viewer
 shows its typed values. See [DynamoDB IAM policy](dynamodb-iam.md) for the permissions it needs.
 
+**Export**: **Export…** (`Ctrl+E`) on a document tab or a PartiQL result writes the **loaded items** (or the selected rows) as
+JSON or CSV, also TSV and Markdown. JSON keeps the typed values (a 38-digit number or `1E+125` is written as read, sets as
+arrays, binary as base64); in CSV a missing attribute is an empty cell (the dialog's NULL text), a stored `NULL` is `NULL`
+and a nested value is JSON text. SQL `INSERT` and Excel are not offered for documents. Only the loaded items are exported: the
+dialog never re-reads the table. [Copy and export](export.md)
+
+**Structure panel**: besides keys, indexes, capacity and size, a **Stream and TTL** section shows whether a stream is on (its
+view type, label and a copy button for its ARN; dbExplorer does not read stream records) and the TTL state and attribute.
+When the TTL could not be read it says `unknown (dynamodb:DescribeTimeToLive is not allowed)` or `unknown (not read)`, never
+`Off`. With TTL on, a line reminds that expired items can stay visible for up to 48 hours. **Sample 50 items** reads one page
+of 50 items with a single Scan (never automatic, billed like any read, no confirmation) and lists the attributes seen, their
+types and how many of the sampled items have them. It is a sample: an attribute absent from it may exist elsewhere. F5 clears it.
+
+![Structure panel with an attribute sample](ui/after/document-sample-light.png)
+
+**Assuming a role**: the connection dialog's Advanced section has a **Role ARN** field (not for a local emulator). The
+credentials of the connection (AWS profile or access keys) are then used to call `sts:AssumeRole`, for one hour, refreshed by
+the SDK. An AWS profile that itself has `role_arn` and a `source_profile` (static keys or SSO) works without the field. An
+`mfa_serial` profile or a web identity role is refused with a message. A malformed ARN is flagged in the field; a role AWS
+refuses reports that the role could not be assumed, naming the trust policy and `sts:AssumeRole`.
+See [DynamoDB IAM policy](dynamodb-iam.md#assuming-a-role).
+
 **Editing items** (connections that are not read-only): select a row, then **Edit item** (toolbar, cell menu or palette) opens
 the **item editor**, a dialog with the item as typed JSON (DynamoDB JSON: `{"S": "text"}`, `{"N": "12"}`, `{"M": {...}}`,
 numbers as text so no digit is lost). Errors show with line and column and disable **Save** (`Ctrl+Enter`). **New item** starts

@@ -87,6 +87,16 @@ What dbExplorer does not do, and the edges of what it does. Linked groups and th
   from that cache, so they can be older than the database. A word found only in a folder or group name is not highlighted
   (the row does not show it).
 
+## DynamoDB
+
+- Export covers the loaded items (and a selection) only, as JSON, CSV, TSV or Markdown; SQL `INSERT` and Excel are not
+  offered for documents.
+- Streams: the Structure panel shows the stream's view type, label and ARN, never its records.
+- The attribute sample is 50 items of one Scan page: it is not a schema, and an attribute that none of them has is missing
+  from it. It is not merged into the grid's columns.
+- Assuming a role: a role that needs an MFA code (`mfa_serial`) is refused, and so is a web identity role
+  (`web_identity_token_file`). There is no prompt for a token code.
+
 ## DynamoDB editing
 
 - A key attribute cannot be changed: create a new item, then delete the old one.

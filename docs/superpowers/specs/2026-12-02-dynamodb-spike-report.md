@@ -249,3 +249,18 @@ explicitement ; ne jamais laisser le SDK la deviner. `sso_region` (region du por
 
 Nettoyage : harness et configs temporaires (dans le scratchpad de session, hors repo) supprimes ; fichiers `~/.aws` non modifies ;
 aucun fichier suivi du repo touche en dehors de ce rapport (modification non commitee).
+
+## A faire : verification manuelle de l'assume-role (non faite)
+
+Le code est livre et teste sans serveur (`DynamoDbCredentialTests`) ; l'appel STS reel n'a pas ete verifie. A cocher sur un
+vrai compte, un controle apres l'autre (noter le resultat et la latence a cote) :
+
+- [ ] 1. Profil avec `role_arn` + `source_profile` a cles statiques : connexion et lecture d'une table.
+- [ ] 2. Meme profil, `source_profile` en SSO (`aws sso login` fait) : connexion et lecture.
+- [ ] 3. Role ARN explicite dans la boite de connexion, avec des cles d'acces : connexion et lecture.
+- [ ] 4. Refus par la trust policy du role : message `The role "..." could not be assumed: ...`, a l'etape des identifiants.
+- [ ] 5. Source SSO expiree : message `aws sso login`, pas le message du role.
+- [ ] 6. Latence du premier appel, profil avec region et profil sans region (region saisie dans la connexion) : aucun
+  sondage IMDS (comparer aux 865 ms du point 5 des surprises).
+- [ ] 7. Rafraichissement apres l'expiration d'une heure : laisser la connexion ouverte plus d'une heure, relire une table.
+- [ ] 8. Profil avec `mfa_serial` : refus avec le message MFA, sans appel reseau.

@@ -73,6 +73,14 @@ digits), so the number test compares with what a raw `GetItem` returns. The read
 a new test table needs all three to be reusable by them. Credential resolution is tested without a server, on temp AWS files:
 the test assembly points `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` at a sandbox before anything touches the SDK,
 which reads both once per process, so no test reads your real `~/.aws`.
+Assuming a role is covered without a server: `AwsArnTests` (the ARN form), `DynamoDbCredentialTests` (a profile with `role_arn` and
+`source_profile`, an explicit Role ARN on keys or a profile, `mfa_serial` and web identity refused, `Local` plus a Role ARN
+refused, the STS region explicit so no instance metadata probe) and `DynamoDbErrorsTests` (the role message). The real STS
+call is a manual check, see the matrix in the [spike report](superpowers/specs/2026-12-02-dynamodb-spike-report.md). The
+`AWSSDK.SecurityToken` assembly is loaded only when a role is assumed, never at start-up. TTL and stream details and the
+attribute sample are covered by `DynamoDbTableMapperTests`, `DynamoDbClientTests` and `DocumentStructureTests`; the
+integration suite does not exercise them.
+
 
 The SSH tunnel has its own opt-in test, `DBX_SSH = 'user:password@sshHost:22|targetHost:5432'` (the target is resolved from
 the SSH server). Without it the tests cover host key storage and refusal, the session / tunnel life cycle (a fake

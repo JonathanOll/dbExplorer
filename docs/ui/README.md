@@ -234,7 +234,22 @@ current-cell frame: 2 px accent, inside the cell).
   cell still opens the value viewer. The **Structure** sub-tab shows the tab's cached describe as plain text (Table, Keys,
   Indexes, Capacity, Items and size with the AWS estimate note, Stream and TTL; `unknown` / `Off` when absent), an error
   banner when the describe failed, "Not described yet" before the first read; its Reload is F5 (describe and read page 1).
-  Scenes: `document-tab`, `document-scan-confirm`, `document-structure`, `document-item`.
+  The Stream and TTL section reads, in the same two-column rows: Stream (`On: <view type> · ...` or `Off`), Stream ARN with an icon
+  copy button (tooltip "Copy the stream ARN", automation name), Label, a dim note "dbExplorer does not read stream records.",
+  TTL (`On: <attribute> (epoch seconds)`, `Off`, or `unknown (...)`, never `Off` for a read that failed) and, when it is on, a dim
+  48-hour note. The toolbar of the sub-tab has **Sample 50 items** (a secondary button, never accent; the tooltip says it is one
+  Scan, billed like a read, and after a refusal that it needs `dynamodb:Scan`). A sample adds an "Attributes seen in the first N
+  items read" section at the end (name, types, percentage, `key`) and a dim footnote that it is not the whole table.
+  **Export** of a document grid opens the same export dialog as a table, with CSV, TSV, JSON and Markdown only (SQL `INSERT` and
+  Excel are hidden, not dimmed), a one-sentence note under the format list and "All rows" dimmed with "Only the loaded items can
+  be exported."
+  The **connection dialog** of a DynamoDB connection has, in its Advanced fold (opened by itself when one of its fields is in
+  error), the Endpoint and the **Role ARN** field (shown for every source but a local emulator; label "Role ARN", watermark
+  `arn:aws:iam::123456789012:role/name`, hint "Assumed with the credentials above. Leave empty to use them directly."). A
+  malformed ARN gets the `error` class and a `fielderror` line once a test or a save was asked for. Scenes:
+  `connection-dialog-dynamodb`, `connection-dialog-role`.
+  Scenes: `document-tab`, `document-scan-confirm`, `document-structure`, `document-structure-ttl` (stream on, TTL on),
+  `document-structure-ttl-unknown` (TTL denied), `document-sample`, `document-export`, `document-item`.
 - **PartiQL tab** (`PartiQlTabView`, a script tab of a DynamoDB connection): the script toolbar (Run, the one accent button,
   Run all, Stop), the editor (AvaloniaEdit with `PartiQlHighlighter` and the completion popup), an amber scan band under it
   ("This SELECT has no condition on the partition key: it scans the whole table.") and the results strip. It is its own view,
@@ -368,7 +383,7 @@ dotnet run --project tools/UiShots -- <outDir> [scene,scene...|all] [light|dark]
 dotnet run --project tools/UiShots -- --scroll 3        # scroll benchmark of a 200 x 20 grid, prints ms per frame
 ```
 
-Scenes: `er-diagram`, `er-diagram-focus`, `er-diagram-hover`, `er-diagram-large`, `er-diagram-export`, `empty`, `main-table`, `table-edit`, `table-structure`, `table-structure-wide`, `table-structure-filter`, `table-structure-nomatch`, `script`, `script-error`, `script-empty`, `script-hover`, `script-write-check`, `quick-open`, `quick-open-extended`, `quick-open-words`, `connection-dialog`, `connection-dialog-entra`, `connection-dialog-ssh`, `connection-dialog-tls`, `connection-dialog-dynamodb`, `host-key-dialog`,
+Scenes: `er-diagram`, `er-diagram-focus`, `er-diagram-hover`, `er-diagram-large`, `er-diagram-export`, `empty`, `main-table`, `table-edit`, `table-structure`, `table-structure-wide`, `table-structure-filter`, `table-structure-nomatch`, `script`, `script-error`, `script-empty`, `script-hover`, `script-write-check`, `quick-open`, `quick-open-extended`, `quick-open-words`, `connection-dialog`, `connection-dialog-entra`, `connection-dialog-ssh`, `connection-dialog-tls`, `connection-dialog-dynamodb`, `connection-dialog-role`, `host-key-dialog`,
 `sql-preview`, `virtual-key`, `history` (the Query history window), `search`, `search-data`, `format-sql`, `confirm-dialog`, `live-theme-switch` (flips the theme while the window shows),
 `main-table-125` (1024x640 DIP, the 1280x800 window at 125 percent scaling), the Settings dialog (`settings-appearance`,
 `settings-editor`, `settings-results`, `settings-history`, `settings-format`, `settings-shortcuts`, `settings-shortcuts-capture`, `settings-shortcuts-presets`, `settings-upgrade`, `settings-search`, `settings-appearance-125`, `settings-shortcuts-125`), `settings-claude`, `settings-claude-activity`, `script-claude`,
@@ -381,7 +396,7 @@ section of the navigator), `group-editor`, `group-editor-warning` (one member + 
 three databases: status panel and All / Differences), `navigator-dynamodb` (a DynamoDB connection's tables, its menu with the
 dimmed relational items and one reason tooltip) and `navigator-dynamodb-tooltip` (its row tooltip) and `navigator-dynamodb-keys` (a table open on its keys and indexes), `document-tab` (a DynamoDB table queried by
 key with a filter: map, list, binary and NULL cells, a short page) and `document-scan-confirm` (the confirmation before a
-full Scan of a big table, Cancel focused), `document-structure` (its Structure sub-tab) and `document-item` (the item viewer on
+full Scan of a big table, Cancel focused), `document-structure` (its Structure sub-tab), `document-structure-ttl`, `document-structure-ttl-unknown`, `document-sample` (the attribute sample, scrolled to its end), `document-export` (the export dialog on three selected items, JSON) and `document-item` (the item viewer on
 the first row: an empty string and an empty set reading "empty", its address and geo maps open, "Copy as JSON" with the keyboard focus ring). The `group-*` scenes use a demo config with three
 groups; the Group icon is `IconGroup` / `IconGroupAdd` in `Icons.axaml`. The navigator is 304 px wide by default.
 The "before" images were made from the same tool at the original UI (commit `024c5ff`, with the one grid fix of commit `a5d3399`,
