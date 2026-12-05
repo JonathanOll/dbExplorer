@@ -45,10 +45,8 @@ public sealed class PartiQlShellTests : IDisposable
     {
         var main = new MainViewModel(_tree, _fx.Status);
         main.UseScriptTabs(_files, _store, null);
-        if (partiQl)
-            main.CapabilitiesOf = kind => kind == DbKind.DynamoDb
-                ? EngineCapabilities.For(kind) with { HasPartiQl = true }
-                : EngineCapabilities.For(kind);
+        // The shipped capability is on: a "dark" shell fakes it off to keep pinning the refusal path.
+        main.CapabilitiesOf = kind => EngineCapabilities.For(kind) with { HasPartiQl = partiQl && kind == DbKind.DynamoDb };
         return main;
     }
 
@@ -69,7 +67,6 @@ public sealed class PartiQlShellTests : IDisposable
         Assert.Equal("Not available for DynamoDB.", main.NoNewScriptTip);
         Assert.False(main.CanNewScript);
         Assert.Equal("New SQL script", main.NewScriptLabel);
-        Assert.Equal("Not available for DynamoDB.", DocNode.NoNewScriptTip);
     }
 
     [Fact]

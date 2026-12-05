@@ -37,7 +37,7 @@ public sealed record EngineCapabilities(
     // A document engine has no relational feature; it is read-only until the user opts in to writes. Its tables open in the
     // item browser (HasTableTabs), not in the relational table tab.
     private static readonly EngineCapabilities DynamoDb = new(
-        EngineFamily.Document, HasSqlScripts: false, HasPartiQl: false, HasPlans: false, HasStatistics: false, HasDiagrams: false, HasGroups: false,
+        EngineFamily.Document, HasSqlScripts: false, HasPartiQl: true, HasPlans: false, HasStatistics: false, HasDiagrams: false, HasGroups: false,
         HasSqlExport: false, HasSchemaCompare: false, HasUpgrade: false, HasDataSearch: false,
         HasTableTabs: true, ExactCount: false,
         OffsetPaging: false, HasNetworkEndpoint: false, DefaultPort: null, ReadOnlyByDefault: true);

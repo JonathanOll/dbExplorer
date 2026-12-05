@@ -66,11 +66,11 @@ public class EngineCapabilitiesTests
     }
 
     [Fact]
-    public void HasPartiQl_IsFalseForEveryKind_AndNeverWithSqlScripts() =>
+    public void HasPartiQl_IsTrueOnlyForDynamoDb_AndNeverWithSqlScripts() =>
         Assert.All(Enum.GetValues<DbKind>(), k =>
         {
             var c = EngineCapabilities.For(k);
-            Assert.False(c.HasPartiQl);   // dark until the PartiQL tab ships
+            Assert.Equal(k == DbKind.DynamoDb, c.HasPartiQl);
             Assert.False(c.HasSqlScripts && c.HasPartiQl);
         });
 

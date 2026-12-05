@@ -222,8 +222,6 @@ public sealed class DynamoDbTreeTests : IDisposable
     }
 
     [Theory]
-    [InlineData("tree-new-script", "Not available for DynamoDB.")]
-    [InlineData("main-new-script", "Not available for DynamoDB.")]
     [InlineData("main-open-script-file", "Not available for DynamoDB.")]
     [InlineData("diagram", "No foreign keys in DynamoDB.")]
     [InlineData("palette-diagram", "No foreign keys in DynamoDB.")]

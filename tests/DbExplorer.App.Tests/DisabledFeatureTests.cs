@@ -148,29 +148,25 @@ public sealed class DisabledFeatureTests : IDisposable
 
     // ---- phase-1 leftovers ----
 
-    [Theory]
-    [InlineData("palette-new-script")]
-    [InlineData("palette-open-script")]
-    [InlineData("palette-new-script-on")]
-    [InlineData("menu-new-script")]
-    [InlineData("welcome-new-script")]
-    public void CommandNeedingSql_GreysADocumentConnection(string surface)
+    [Fact]
+    public void UpgradeAndSqlScripts_StayGreyOnADocumentConnection()
     {
         Select(_doc);
 
-        var reason = surface switch
-        {
-            "palette-new-script" => Command("file.new-script").DisabledReason,
-            "palette-open-script" => Command("file.open-script").DisabledReason,
-            "palette-new-script-on" => Choice("file.new-script-on", _doc).DisabledReason,
-            "menu-new-script" => _main.NoScriptsTip,
-            "welcome-new-script" => _main.NewScriptCardTip,
-            _ => throw new ArgumentOutOfRangeException(nameof(surface)),
-        };
-
-        Assert.Equal(NotAvailable, reason);
+        Assert.Equal(NotAvailable, _main.NoScriptsTip);
         Assert.False(_main.CanUseScripts);
-        Assert.False(_main.CanNewScriptCard);
+    }
+
+    [Fact]
+    public void NewScript_OnADocumentConnection_IsOpenForPartiQl()
+    {
+        Select(_doc);
+
+        Assert.Null(Command("file.new-script").DisabledReason);
+        Assert.Null(Choice("file.new-script-on", _doc).DisabledReason);
+        Assert.Null(_main.NoNewScriptTip);
+        Assert.True(_main.CanNewScriptCard);
+        Assert.Equal("New PartiQL script", _main.NewScriptLabel);
     }
 
     [Fact]
