@@ -51,6 +51,27 @@ public static class PartiQlGuard
         return new PartiQlVerdict(true, null, PartiQlRefusal.None);
     }
 
+    /// <summary>
+    /// The kind of a statement from its first significant token only (comments skipped, case-insensitive). <c>EXISTS(SELECT</c> is a
+    /// select; <c>REPLACE</c>, <c>UPSERT</c>, an unterminated text and anything else is <see cref="PartiQlStatementKind.Unsupported"/>.
+    /// A safety use treats everything that is not <c>Select</c> as a write.
+    /// </summary>
+    public static PartiQlStatementKind Classify(string statementText)
+    {
+        var text = statementText ?? "";
+        var lex = PartiQlLexer.Lex(text);
+        var tokens = lex.Tokens;
+        if (lex.OpenComment || tokens.Any(t => t.Unterminated) || tokens.Count == 0) return PartiQlStatementKind.Unsupported;
+        if (IsWord(text, tokens, 0, "SELECT")) return PartiQlStatementKind.Select;
+        if (IsWord(text, tokens, 0, "EXISTS") && tokens.Count > 2 && tokens[1].Kind == PartiQlTokenKind.Other
+            && text[tokens[1].Start] == '(' && IsWord(text, tokens, 2, "SELECT"))
+            return PartiQlStatementKind.Select;
+        if (IsWord(text, tokens, 0, "INSERT")) return PartiQlStatementKind.Insert;
+        if (IsWord(text, tokens, 0, "UPDATE")) return PartiQlStatementKind.Update;
+        if (IsWord(text, tokens, 0, "DELETE")) return PartiQlStatementKind.Delete;
+        return PartiQlStatementKind.Unsupported;
+    }
+
     private static bool IsWord(string text, List<PartiQlToken> tokens, int index, string word) =>
         index < tokens.Count && tokens[index].Kind == PartiQlTokenKind.Word
         && string.Equals(text.Substring(tokens[index].Start, tokens[index].End - tokens[index].Start), word, StringComparison.OrdinalIgnoreCase);
