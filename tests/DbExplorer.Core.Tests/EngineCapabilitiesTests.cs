@@ -14,6 +14,19 @@ public class EngineCapabilitiesTests
             Assert.Equal(!k.IsRelational(), caps.IsDocument);
         });
 
+    [Fact]
+    public void HasItemEditing_IsDarkAndOnlyForDocumentEngines() =>
+        Assert.All(Enum.GetValues<DbKind>(), k =>
+        {
+            var caps = EngineCapabilities.For(k);
+            if (caps.HasItemEditing) Assert.True(caps.IsDocument);
+            if (k.IsRelational()) Assert.False(caps.HasItemEditing);
+        });
+
+    [Fact]
+    public void DynamoDb_ItemEditing_IsStillDark() =>
+        Assert.False(EngineCapabilities.For(DbKind.DynamoDb).HasItemEditing);
+
     [Theory]
     [InlineData(DbKind.Postgres, false, false, true, 5432)]
     [InlineData(DbKind.SqlServer, true, true, true, 1433)]

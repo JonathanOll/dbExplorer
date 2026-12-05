@@ -8,6 +8,7 @@ public enum EngineFamily { Relational, Document }
 /// <c>true</c> flag means the feature exists; the <c>IDbDriver</c> flags (<c>HasSchemas</c>, <c>SupportsStatistics</c>,
 /// <c>SupportsActualPlan</c>) still refine it.
 /// </summary>
+// HasItemEditing: item-level editing of a document engine (not the relational grid's own staged edit; false for every relational kind).
 public sealed record EngineCapabilities(
     EngineFamily Family,
     bool HasSqlScripts,
@@ -21,6 +22,7 @@ public sealed record EngineCapabilities(
     bool HasUpgrade,
     bool HasDataSearch,
     bool HasTableTabs,
+    bool HasItemEditing,
     bool ExactCount,
     bool OffsetPaging,
     bool HasNetworkEndpoint,
@@ -39,7 +41,7 @@ public sealed record EngineCapabilities(
     private static readonly EngineCapabilities DynamoDb = new(
         EngineFamily.Document, HasSqlScripts: false, HasPartiQl: true, HasPlans: false, HasStatistics: false, HasDiagrams: false, HasGroups: false,
         HasSqlExport: false, HasSchemaCompare: false, HasUpgrade: false, HasDataSearch: false,
-        HasTableTabs: true, ExactCount: false,
+        HasTableTabs: true, HasItemEditing: false, ExactCount: false,
         OffsetPaging: false, HasNetworkEndpoint: false, DefaultPort: null, ReadOnlyByDefault: true);
 
     public static EngineCapabilities For(DbKind kind) => kind switch
@@ -55,6 +57,6 @@ public sealed record EngineCapabilities(
     private static EngineCapabilities Relational(bool statistics, bool upgrade, bool network, int? port) => new(
         EngineFamily.Relational, HasSqlScripts: true, HasPartiQl: false, HasPlans: true, HasStatistics: statistics, HasDiagrams: true, HasGroups: true,
         HasSqlExport: true, HasSchemaCompare: true, HasUpgrade: upgrade, HasDataSearch: true,
-        HasTableTabs: true, ExactCount: true,
+        HasTableTabs: true, HasItemEditing: false, ExactCount: true,
         OffsetPaging: true, HasNetworkEndpoint: network, DefaultPort: port, ReadOnlyByDefault: false);
 }
