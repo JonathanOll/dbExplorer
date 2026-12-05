@@ -98,8 +98,31 @@ internal sealed class SampleDocumentDriver : IDocumentDriver, IDocumentClient
             null, null, 0, 0, null, null, "ACTIVE"),
     });
 
-    public Task<PartiQlPage> ExecutePartiQlAsync(PartiQlRequest request, CancellationToken ct) =>
-        Task.FromResult(new PartiQlPage([], null, null));
+    public Task<PartiQlPage> ExecutePartiQlAsync(PartiQlRequest request, CancellationToken ct)
+    {
+        // what the PartiQL scenes need: a page with a map and a NULL, a page with more behind it, and a server-side rejection
+        if (request.Statement.Contains("status = 'late' AND", StringComparison.Ordinal))
+            throw new InvalidOperationException("PartiQL: Statement wasn't well formed, can't be processed: line 2:42 no viable alternative at input 'AND' (near the end of the statement).");
+        if (!request.Statement.Contains("\"orders\"", StringComparison.Ordinal)) return Task.FromResult(new PartiQlPage([], null, null));
+        return Task.FromResult(new PartiQlPage(Orders(), request.Statement.Contains("-- more", StringComparison.Ordinal) ? "next-page" : null, 0.5));
+    }
+
+    private static List<DocumentItem> Orders()
+    {
+        static KeyValuePair<string, DocumentValue> A(string name, DocumentValue value) => new(name, value);
+        static DocumentItem Order(string created, string status, string total, DocumentValue shipping) => new(
+            [A("customer_id", new DocString("C-1001")), A("created_at", new DocNumber(created)), A("status", new DocString(status)),
+             A("total", new DocNumber(total)), A("shipping", shipping)]);
+        static DocumentValue Ship(string city, string carrier) => new DocMap([A("city", new DocString(city)), A("carrier", new DocString(carrier))]);
+        return
+        [
+            Order("1764806400", "shipped", "129.90", Ship("Paris", "Colissimo")),
+            Order("1764547200", "paid", "54.00", Ship("Paris", "Chronopost")),
+            Order("1763942400", "delivered", "310.25", Ship("Lyon", "DHL")),
+            Order("1762732800", "cancelled", "18.50", new DocNull()),
+            Order("1761696000", "delivered", "76.40", Ship("Nantes", "Colissimo")),
+        ];
+    }
 
     public Task<DocumentPage> ReadPageAsync(DocumentPageRequest request, CancellationToken ct) =>
         Task.FromResult(request.Table == "customers" ? Customers() : new DocumentPage([], null, 0, null));
@@ -281,6 +304,68 @@ internal static partial class Scenes
             copy.Focus(Avalonia.Input.NavigationMethod.Tab);
             await Settle();
         }
+        return null;
+    }
+
+    internal enum PartiQlShot { Tab, ScanWarning, LoadMore, Error, ScanConfirm }
+
+    /// <summary>
+    /// A PartiQL tab on a hand-built DynamoDB session (nothing reaches AWS), after one run of the statement of the shot.
+    /// The scan confirmation goes through the real dialog service, Cancel focused as the user sees it after Tab.
+    /// </summary>
+    private static async Task<Window?> PartiQlTab(Demo d, PartiQlShot shot)
+    {
+        var config = new ConnectionConfig(new Guid("6d1f0c2e-6a55-4e1b-9a63-0f2f5b8a7c11"), "Orders (AWS)", DbKind.DynamoDb, "Production",
+            null, null, "eu-west-3", null, null, false, false, true)
+        {
+            Aws = new AwsConfig("eu-west-3", AwsAuthKind.Profile, "dev-sso"),
+        };
+        d.Tree.Config.Connections.Add(config);
+        d.Tree.Rebuild();
+        await Open(d);
+        d.AllConnectionNodes().First(n => n.Config == d.Shop).IsExpanded = false;
+        var node = d.AllConnectionNodes().First(n => n.Config.Id == config.Id);
+        var driver = new SampleDocumentDriver();
+        var session = new DocumentSession(config, driver, driver, ["customers", "events", "invoices", "orders"]);
+        ConnectionTreeViewModel.ApplyDocumentTables(node, session);
+        node.State = ConnectionState.Connected;
+        node.Children[0].IsExpanded = true;
+        d.Tree.SelectedNode = node;
+
+        var confirm = shot == PartiQlShot.ScanConfirm;
+        IDialogService dialogs = confirm ? new DbExplorer.App.DialogService(d.Window) : d.Dialogs;
+        var tab = new PartiQlTabViewModel(config, new PartiQlTabHooks((_, _) => Task.FromResult(session), _ => session, dialogs, d.Main.Status), 1)
+        {
+            Text = shot switch
+            {
+                PartiQlShot.ScanWarning => "-- every order, whatever the customer\nSELECT * FROM \"orders\";",
+                PartiQlShot.LoadMore => "-- more\nSELECT customer_id, created_at, status, total, shipping\nFROM \"orders\"\nWHERE customer_id = 'C-1001';",
+                PartiQlShot.Error => "SELECT customer_id, status FROM \"orders\"\nWHERE customer_id = 'C-1001' AND status = 'late' AND",
+                PartiQlShot.ScanConfirm => "SELECT * FROM \"events\";",
+                _ => "SELECT customer_id, created_at, status, total, shipping\nFROM \"orders\"\nWHERE customer_id = 'C-1001'\nORDER BY created_at DESC;",
+            },
+        };
+        d.Main.Tabs.Add(tab);
+        d.Main.ActiveTab = tab;
+        await session.DescribeAsync(confirm ? "events" : "orders", CancellationToken.None);   // the live scan warning reads the cached description only
+        await Settle();
+        tab.CaretOffset = tab.Text.Length - 1;
+        tab.UpdateScanWarning();
+
+        if (confirm)
+        {
+            _ = tab.RunScriptAsync();   // waits on the dialog, which the shot shows
+            await Settle();
+            var dialog = d.Window.OwnedWindows.Last();
+            var buttons = dialog.GetVisualDescendants().OfType<Button>().ToList();
+            buttons.First(b => Equals(b.Content, "Scan")).Focus(Avalonia.Input.NavigationMethod.Tab);
+            buttons.First(b => Equals(b.Content, "Cancel")).Focus(Avalonia.Input.NavigationMethod.Tab);
+            await Settle();
+            return dialog;
+        }
+
+        await tab.RunScriptAsync();
+        await Settle();
         return null;
     }
 
