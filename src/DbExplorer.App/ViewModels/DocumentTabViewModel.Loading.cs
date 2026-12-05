@@ -65,7 +65,11 @@ public sealed partial class DocumentTabViewModel
     public Task PreviousPageAsync() => _applied is not null && _cursors.CanGoBack ? LoadAsync(Move.Previous, false) : Task.CompletedTask;
 
     /// <summary>Stops the running load; the rows on screen stay and nothing is reported.</summary>
-    public void Cancel() => _loadCts?.Cancel();
+    public void Cancel()
+    {
+        _loadCts?.Cancel();
+        _sampleCts?.Cancel();
+    }
 
     /// <summary>The tab was closed: stops its load.</summary>
     public void Close()
@@ -109,6 +113,7 @@ public sealed partial class DocumentTabViewModel
                 {
                     var described = await session.DescribeAsync(Table, ct, forceDescribe);
                     if (!Current()) return;
+                    if (forceDescribe) ClearSample();   // F5 starts the table over, as the session's describe cache does
                     Description = described;
                 }
             }

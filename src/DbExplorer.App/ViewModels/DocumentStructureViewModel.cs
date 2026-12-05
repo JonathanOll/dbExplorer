@@ -19,16 +19,46 @@ public sealed partial class DocumentStructureViewModel
 {
     public const string EstimateNote = "(refreshed by AWS about every 6 hours)";
 
+    public const string SampleFootnote = "Not the whole table: an attribute missing here may exist in other items.";
+    public const string EmptySampleText = "The table is empty.";
+    public const string SampleButtonText = "Sample 50 items";
+
+    /// <summary>Why the sample asks for no confirmation: it is one ordinary page.</summary>
+    public const string SampleTooltip = "Reads 50 items with one Scan to list the attributes seen. Billed like any read; not the whole table.";
+
+    private const string QueryOnlyHint = " It needs dynamodb:Scan: a policy that grants Query only is refused.";
+
     private readonly Func<Task>? _reload;
+    private readonly Func<Task>? _sample;
 
     /// <param name="error">The stage message of the describe that failed, shown while there is no description.</param>
     /// <param name="reload">The tab's refresh; null in a structure that cannot reload (nothing happens).</param>
-    public DocumentStructureViewModel(TableDescription? description, string? error, Func<Task>? reload = null)
+    /// <param name="sample">The attribute sample the user asked for earlier, if any.</param>
+    /// <param name="sampleError">Why the last sample failed; the previous sample stays shown.</param>
+    /// <param name="takeSample">The tab's one-Scan read; null when this structure cannot sample.</param>
+    public DocumentStructureViewModel(TableDescription? description, string? error, Func<Task>? reload = null,
+        AttributeSample? sample = null, string? sampleError = null, Func<Task>? takeSample = null)
     {
         _reload = reload;
+        _sample = takeSample;
         Error = error;
-        Sections = description is null ? [] : Build(description);
+        Sample = sample;
+        SampleError = sampleError;
+        Sections = description is null ? [] : Build(description, sample);
     }
+
+    /// <summary>The attributes seen by the last explicit sample; null until the user asks.</summary>
+    public AttributeSample? Sample { get; }
+
+    public string? SampleError { get; }
+
+    public bool HasSampleError => SampleError is not null;
+
+    /// <summary>The button's tooltip; the permission hint is added only once a sample failed.</summary>
+    public string SampleTooltipNow => SampleError is null ? SampleTooltip : SampleTooltip + QueryOnlyHint;
+
+    [RelayCommand]
+    private Task TakeSample() => _sample?.Invoke() ?? Task.CompletedTask;
 
     /// <summary>Nothing described yet: true until the tab's first describe lands.</summary>
     public bool Empty => Sections.Count == 0;
@@ -44,6 +74,25 @@ public sealed partial class DocumentStructureViewModel
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task Reload() => _reload?.Invoke() ?? Task.CompletedTask;
+
+    private static IReadOnlyList<DocumentStructureSection> Build(TableDescription d, AttributeSample? sample)
+    {
+        List<DocumentStructureSection> sections = [.. Build(d)];
+        if (sample is not null) sections.Add(SampleSection(sample));
+        return sections;
+    }
+
+    private static DocumentStructureSection SampleSection(AttributeSample sample)
+    {
+        var title = $"Attributes seen in the first {sample.ItemCount} items read";
+        if (sample.ItemCount == 0) return new(title, [new("", EmptySampleText)]);
+        List<DocumentStructureRow> rows = [];
+        foreach (var a in sample.Attributes)
+            rows.Add(new(a.Name, $"{string.Join(", ", a.Types)} · {a.Percent}%{(a.IsKey ? " · key" : "")}"));
+        if (sample.Truncated) rows.Add(new("", $"Only the first {DocumentAttributeSample.MaxAttributes} attribute names are listed.", Dim: true));
+        rows.Add(new("", SampleFootnote, Dim: true));
+        return new(title, rows);
+    }
 
     private static IReadOnlyList<DocumentStructureSection> Build(TableDescription d) =>
     [
@@ -86,7 +135,7 @@ public sealed partial class DocumentStructureViewModel
             "NEW_AND_OLD_IMAGES" => "both images",
             _ => null,
         };
-        return meaning is null ? $"On: {d.StreamView}" : $"On: {d.StreamView} � {meaning}";
+        return meaning is null ? $"On: {d.StreamView}" : $"On: {d.StreamView} · {meaning}";
     }
 
     /// <summary>Off only when AWS said so: a TTL that could not be read is never shown as off.</summary>

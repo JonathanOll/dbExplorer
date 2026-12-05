@@ -65,7 +65,7 @@ public sealed class DocumentStructureTests : IDisposable
         ], Lines(structure, "Items and size"));
         Assert.Equal(
         [
-            "Stream: On: NEW_AND_OLD_IMAGES � both images",
+            "Stream: On: NEW_AND_OLD_IMAGES · both images",
             "dbExplorer does not read stream records.",
             "TTL: On: expires_at (epoch seconds)",
             "Expired items can stay visible for up to 48 hours before DynamoDB deletes them.",
@@ -97,7 +97,7 @@ public sealed class DocumentStructureTests : IDisposable
     {
         var structure = new DocumentStructureViewModel(Orders(stream: view), null);
 
-        Assert.Contains($"Stream: On: {view} � {meaning}", Lines(structure, "Stream and TTL"));
+        Assert.Contains($"Stream: On: {view} · {meaning}", Lines(structure, "Stream and TTL"));
     }
 
     [Fact]
@@ -195,5 +195,135 @@ public sealed class DocumentStructureTests : IDisposable
 
         Assert.Equal(described + 1, Described());   // F5's forced describe, not the cached one
         Assert.Equal(reads + 1, Reads());
+    }
+
+    private static DocumentItem Item(params (string Name, DocumentValue Value)[] attrs) =>
+        new(attrs.Select(a => new KeyValuePair<string, DocumentValue>(a.Name, a.Value)).ToList());
+
+    private async Task<DocumentTabViewModel> LoadedTabAsync()
+    {
+        _client.Descriptions["orders"] = Orders(size: 0);
+        _client.Pages[""] = new DocumentPage(
+            [Item(("pk", new DocString("a")), ("sk", new DocNumber("1")), ("note", new DocString("x")))], null, 1, null);
+        var tab = new DocumentTabViewModel(_conn, "orders",
+            new DocumentTabHooks((c, ct) => _fx.Sessions.GetOrOpenDocumentAsync(c, ct), _fx.Dialogs, _fx.Status));
+        await tab.ApplyAsync();
+        return tab;
+    }
+
+    private int ReadCount() { lock (_client.Requests) return _client.Requests.Count; }
+
+    private static string SampleTitle(DocumentStructureViewModel s) => s.Sections.Single(x => x.Title.StartsWith("Attributes seen", StringComparison.Ordinal)).Title;
+
+    [Fact]
+    public async Task Sample_IsNotTaken_UntilAsked_AndHasNoSection()
+    {
+        var tab = await LoadedTabAsync();
+        Assert.Equal(1, ReadCount());   // page 1 only
+        Assert.Null(tab.Structure.Sample);
+        Assert.DoesNotContain(tab.Structure.Sections, s => s.Title.StartsWith("Attributes seen", StringComparison.Ordinal));
+        Assert.Contains("one Scan", DocumentStructureViewModel.SampleTooltip);
+        Assert.Contains("not the whole table", DocumentStructureViewModel.SampleTooltip);
+    }
+
+    [Fact]
+    public async Task TakeSampleCommand_ReadsOnePageOfFifty_OnTheTable_AndShowsTheAttributes()
+    {
+        var tab = await LoadedTabAsync();
+        _client.Pages[""] = new DocumentPage(
+            [Item(("pk", new DocString("a")), ("sk", new DocNumber("1")), ("note", new DocString("x"))), Item(("pk", new DocString("b")), ("sk", new DocNumber("2")))],
+            new DocumentCursor([new("pk", new DocString("b"))]), 2, null);
+        var before = ReadCount();
+
+        await tab.Structure.TakeSampleCommand.ExecuteAsync(null);
+
+        Assert.Equal(before + 1, ReadCount());
+        DocumentPageRequest request;
+        lock (_client.Requests) request = _client.Requests[^1];
+        Assert.Equal(("orders", null, null, 0, null, DocumentAttributeSample.Limit), (request.Table, request.Index, request.Key, request.Filters.Count, request.Cursor, request.Limit));
+        Assert.Equal("Attributes seen in the first 2 items read", SampleTitle(tab.Structure));
+        var lines = Lines(tab.Structure, SampleTitle(tab.Structure));
+        Assert.Equal("pk: S · 100% · key", lines[0]);
+        Assert.Equal("sk: N · 100% · key", lines[1]);
+        Assert.Equal("note: S · 50%", lines[2]);
+        Assert.Contains(DocumentStructureViewModel.SampleFootnote, lines);
+    }
+
+    [Fact]
+    public async Task Sample_OnAnIndexTab_StillScansTheTable()
+    {
+        var tab = await LoadedTabAsync();
+        tab.IndexChoice = 1;
+        Assert.Equal("by-status", tab.IndexName);
+        await tab.Structure.TakeSampleCommand.ExecuteAsync(null);
+        DocumentPageRequest request;
+        lock (_client.Requests) request = _client.Requests[^1];
+        Assert.Null(request.Index);
+        Assert.Null(request.Key);
+    }
+
+    [Fact]
+    public async Task Sample_SecondClick_ReadsAgain_AndRefreshClearsIt()
+    {
+        var tab = await LoadedTabAsync();
+        await tab.Structure.TakeSampleCommand.ExecuteAsync(null);
+        var afterFirst = ReadCount();
+        await tab.Structure.TakeSampleCommand.ExecuteAsync(null);
+        Assert.Equal(afterFirst + 1, ReadCount());
+        Assert.NotNull(tab.Structure.Sample);
+
+        await tab.RefreshAsync();
+        Assert.Null(tab.Structure.Sample);
+    }
+
+    [Fact]
+    public async Task Sample_EmptyTable_SaysSo()
+    {
+        var tab = await LoadedTabAsync();
+        _client.Pages[""] = new DocumentPage([], null, 0, null);
+        await tab.Structure.TakeSampleCommand.ExecuteAsync(null);
+        Assert.Equal([DocumentStructureViewModel.EmptySampleText], Lines(tab.Structure, SampleTitle(tab.Structure)));
+    }
+
+    [Fact]
+    public async Task Sample_Denied_ShowsTheMessage_AndKeepsTheOldSample()
+    {
+        var tab = await LoadedTabAsync();
+        await tab.Structure.TakeSampleCommand.ExecuteAsync(null);
+        var old = tab.Structure.Sample;
+        Assert.DoesNotContain("Query", DocumentStructureViewModel.SampleTooltip);
+
+        _client.ReadFailure = new ConnectionStageException(ConnectionStage.AwsRequest, "not authorized to perform dynamodb:Scan");
+        await tab.Structure.TakeSampleCommand.ExecuteAsync(null);
+
+        Assert.Same(old, tab.Structure.Sample);
+        Assert.Contains("dynamodb:Scan", tab.Structure.SampleError);
+        Assert.Contains("Query", tab.Structure.SampleTooltipNow);   // the Query-only hint appears only after a failure
+    }
+
+    [Fact]
+    public async Task Sample_Cancelled_LeavesThePreviousState()
+    {
+        var tab = await LoadedTabAsync();
+        _client.ReadEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _client.ReadGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var run = tab.Structure.TakeSampleCommand.ExecuteAsync(null);
+        await _client.ReadEntered.Task;
+        tab.Cancel();
+        await run;
+
+        Assert.Null(tab.Structure.Sample);
+        Assert.Null(tab.Structure.SampleError);
+        _client.ReadGate.TrySetResult();
+    }
+
+    [Fact]
+    public async Task Sample_IsCachedOnTheSession_ForCompletion()
+    {
+        var tab = await LoadedTabAsync();
+        await tab.Structure.TakeSampleCommand.ExecuteAsync(null);
+        var session = await _fx.Sessions.GetOrOpenDocumentAsync(_conn, CancellationToken.None);
+        Assert.True(session.TryGetSample("orders", out var sample));
+        Assert.Equal(1, sample.ItemCount);
     }
 }

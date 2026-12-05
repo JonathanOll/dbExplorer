@@ -438,4 +438,29 @@ public sealed class DocumentTabViewTests : IDisposable
             k => k.Gesture == new KeyGesture(Key.Enter) && ReferenceEquals(k.Command, tab.ReadCommand)));
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task StructureSample_ButtonReadsOnce_AndShowsTheAttributesWithoutTouchingTheGrid()
+    {
+        Describe();
+        TwoItems();
+        var (tab, view, window) = await Show();
+        Named<TabControl>(view, "SubTabs").SelectedIndex = 1;
+        await Pump();
+
+        var button = Named<Button>(view, "StructureSampleButton");
+        Assert.Equal("Sample 50 items", AutomationProperties.GetName(button));
+        Assert.Equal(DocumentStructureViewModel.SampleTooltip, ToolTip.GetTip(button));
+        var columns = tab.GridColumns.Select(c => c.Name).ToList();
+        int Reads() { lock (_client.Requests) return _client.Requests.Count; }
+        var before = Reads();
+
+        await tab.Structure.TakeSampleCommand.ExecuteAsync(null);
+        await Pump();
+
+        Assert.Equal(before + 1, Reads());
+        Assert.Equal(columns, tab.GridColumns.Select(c => c.Name));   // the sample never adds grid columns
+        Assert.Contains(tab.Structure.Sections, s => s.Title == "Attributes seen in the first 2 items read");
+        window.Close();
+    }
 }

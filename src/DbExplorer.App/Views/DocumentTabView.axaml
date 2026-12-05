@@ -300,7 +300,18 @@
               <Button x:Name="StructureReloadButton" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconRefresh}" Content="Reload"
                       Command="{Binding Structure.ReloadCommand}"
                       ToolTip.Tip="{views:ShortcutText 'Describe the table again and read page 1', table.reload}" />
+              <Border Classes="vsep" />
+              <!-- Explicit and capped at one Scan page: never taken by itself -->
+              <Button x:Name="StructureSampleButton" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconSchema}"
+                      Content="Sample 50 items" Command="{Binding Structure.TakeSampleCommand}"
+                      ToolTip.Tip="{Binding Structure.SampleTooltipNow}" AutomationProperties.Name="Sample 50 items" />
             </StackPanel>
+          </Border>
+          <Border DockPanel.Dock="Top" Classes="banner error" IsVisible="{Binding Structure.HasSampleError}">
+            <Grid ColumnDefinitions="Auto,*">
+              <PathIcon Classes="bi" Data="{StaticResource IconError}" Margin="0,0,8,0" VerticalAlignment="Center" />
+              <TextBlock x:Name="StructureSampleError" Grid.Column="1" Text="{Binding Structure.SampleError}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </Grid>
           </Border>
           <Border DockPanel.Dock="Top" Classes="banner error" IsVisible="{Binding Structure.HasError}">
             <Grid ColumnDefinitions="Auto,*">
