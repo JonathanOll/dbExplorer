@@ -64,6 +64,8 @@ internal static partial class DynamoDbErrors
                 return new ConnectionStageException(ConnectionStage.AwsRequest, $"The table was not found: {e.Message}", e);
             if (code == "ValidationException")
                 return new ConnectionStageException(ConnectionStage.AwsRequest, e.Message, e);
+            if (code == "ItemCollectionSizeLimitExceededException")
+                return new ConnectionStageException(ConnectionStage.AwsRequest, "This item collection is at its 10 GB limit.", e);
             if (ThrottleCodes.Contains(code))
                 return new ConnectionStageException(ConnectionStage.AwsRequest,
                     $"DynamoDB is throttling requests ({code}): wait a moment, then retry.", e);
@@ -82,10 +84,13 @@ internal static partial class DynamoDbErrors
         // The SDK may wrap a network failure in an AmazonServiceException without an error code: look down the chain.
         if (Chain(e).Any(IsNetwork))
             return new ConnectionStageException(ConnectionStage.AwsEndpoint,
-                $"Cannot reach DynamoDB at {Target(aws)}: {e.GetBaseException().Message.Trim()}", e);
+                $"Cannot reach DynamoDB at {Target(aws)}: {e.GetBaseException().Message.Trim()}"
+                + (IsWrite(operation) ? " The write may have been applied: reload the item to check." : ""), e);
 
         return new ConnectionStageException(ConnectionStage.AwsRequest, e.Message, e);
     }
+
+    private static bool IsWrite(string operation) => operation is "PutItem" or "UpdateItem" or "DeleteItem";
 
     private static ConnectionStageException? ClassifyPartiQl(Exception e, string code, string statement)
     {

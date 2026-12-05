@@ -85,10 +85,53 @@ internal sealed class DynamoDbClient : IDocumentClient
                 return ToPage(response.Items, response.LastEvaluatedKey, response.ScannedCount, response.ConsumedCapacity);
             }, "Query", ct);
 
-    // Real calls arrive with the client write task; until then the surface exists and nothing can reach it.
-    public Task<DocumentWriteResult> PutItemAsync(PutItemRequest request, CancellationToken ct) => throw new NotSupportedException();
-    public Task<DocumentWriteResult> UpdateItemAsync(UpdateItemRequest request, CancellationToken ct) => throw new NotSupportedException();
-    public Task<DocumentWriteResult> DeleteItemAsync(DeleteItemRequest request, CancellationToken ct) => throw new NotSupportedException();
+    public Task<DocumentWriteResult> PutItemAsync(PutItemRequest request, CancellationToken ct) =>
+        Run(async client =>
+        {
+            try
+            {
+                var response = await client.PutItemAsync(DynamoDbRequests.BuildPut(request), ct).ConfigureAwait(false);
+                return new DocumentWriteResult(WriteOutcome.Done, null, response.ConsumedCapacity?.CapacityUnits);
+            }
+            catch (ConditionalCheckFailedException e)
+            {
+                return ConditionFailed(e);
+            }
+        }, "PutItem", ct);
+
+    public Task<DocumentWriteResult> UpdateItemAsync(UpdateItemRequest request, CancellationToken ct) =>
+        Run(async client =>
+        {
+            try
+            {
+                var response = await client.UpdateItemAsync(DynamoDbRequests.BuildUpdate(request), ct).ConfigureAwait(false);
+                return new DocumentWriteResult(WriteOutcome.Done,
+                    response.Attributes is { Count: > 0 } ? AttributeValueConverter.ToItem(response.Attributes) : null,
+                    response.ConsumedCapacity?.CapacityUnits);
+            }
+            catch (ConditionalCheckFailedException e)
+            {
+                return ConditionFailed(e);
+            }
+        }, "UpdateItem", ct);
+
+    public Task<DocumentWriteResult> DeleteItemAsync(DeleteItemRequest request, CancellationToken ct) =>
+        Run(async client =>
+        {
+            try
+            {
+                var response = await client.DeleteItemAsync(DynamoDbRequests.BuildDelete(request), ct).ConfigureAwait(false);
+                return new DocumentWriteResult(WriteOutcome.Done, null, response.ConsumedCapacity?.CapacityUnits);
+            }
+            catch (ConditionalCheckFailedException e)
+            {
+                return ConditionFailed(e);
+            }
+        }, "DeleteItem", ct);
+
+    /// <summary>A failed condition is an outcome; the stored item rides along when the service returned it (ALL_OLD).</summary>
+    internal static DocumentWriteResult ConditionFailed(ConditionalCheckFailedException e) =>
+        new(WriteOutcome.ConditionFailed, e.Item is { Count: > 0 } ? AttributeValueConverter.ToItem(e.Item) : null, null);
 
     public Task<PartiQlPage> ExecutePartiQlAsync(PartiQlRequest request, CancellationToken ct) =>
         Run(async client =>

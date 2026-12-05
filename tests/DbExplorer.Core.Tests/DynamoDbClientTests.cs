@@ -1,4 +1,5 @@
 using Amazon.Runtime;
+using DbExplorer.Core.Documents;
 using DbExplorer.Core.Documents.DynamoDb;
 using DbExplorer.Core.Model;
 using DbExplorer.Core.Sessions;
@@ -154,5 +155,70 @@ public sealed class DynamoDbClientTests
             (new SigningFails(() => new TaskCanceledException("A task was canceled."), () => client!.Dispose()), "us-east-1"));
 
         await Assert.ThrowsAsync<ObjectDisposedException>(() => client.ListTablesAsync(CancellationToken.None));
+    }
+
+    private static DocumentItem Row(string pk) => new([new("pk", new DocString(pk))]);
+
+    private static DocumentKey KeyOf(string pk) => new([new("pk", new DocString(pk))]);
+
+    [Fact]
+    public async Task Writes_FailingInTransit_AreClassifiedWithTheMaybeAppliedHint()
+    {
+        using var env = new AwsEnvironmentScope();
+        using var client = new DynamoDbClient(Local(), null, 100, Unsignable);
+
+        var put = await Assert.ThrowsAsync<ConnectionStageException>(
+            () => client.PutItemAsync(new PutItemRequest("t", Row("a"), null), CancellationToken.None));
+        var update = await Assert.ThrowsAsync<ConnectionStageException>(() => client.UpdateItemAsync(
+            new UpdateItemRequest("t", KeyOf("a"), [new AttributeChange("x", new DocString("1"))], []), CancellationToken.None));
+        var delete = await Assert.ThrowsAsync<ConnectionStageException>(
+            () => client.DeleteItemAsync(new DeleteItemRequest("t", KeyOf("a")), CancellationToken.None));
+
+        foreach (var ex in new[] { put, update, delete })
+        {
+            Assert.Equal(ConnectionStage.AwsEndpoint, ex.Stage);
+            Assert.EndsWith("The write may have been applied: reload the item to check.", ex.Message);
+        }
+    }
+
+    [Fact]
+    public async Task Reads_FailingInTransit_HaveNoMaybeAppliedHint()
+    {
+        using var env = new AwsEnvironmentScope();
+        using var client = new DynamoDbClient(Local(), null, 100, Unsignable);
+
+        var ex = await Assert.ThrowsAsync<ConnectionStageException>(() => client.ListTablesAsync(CancellationToken.None));
+
+        Assert.DoesNotContain("may have been applied", ex.Message);
+    }
+
+    [Fact]
+    public async Task Write_CancelledByTheCaller_StaysACancellation()
+    {
+        using var env = new AwsEnvironmentScope();
+        using var client = new DynamoDbClient(Local(), null, 100, LocalKeys);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => client.PutItemAsync(new PutItemRequest("t", Row("a"), null), cts.Token));
+    }
+
+    [Fact]
+    public void ConditionFailed_CarriesTheStoredItem_WhenTheServiceSentIt()
+    {
+        var with = new Amazon.DynamoDBv2.Model.ConditionalCheckFailedException("no")
+        {
+            Item = new Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue> { ["pk"] = new() { S = "a" } },
+        };
+        var without = new Amazon.DynamoDBv2.Model.ConditionalCheckFailedException("no");
+
+        var a = DynamoDbClient.ConditionFailed(with);
+        var b = DynamoDbClient.ConditionFailed(without);
+
+        Assert.Equal(WriteOutcome.ConditionFailed, a.Outcome);
+        Assert.Equal(new DocString("a"), a.Item!.Attributes.Single().Value);
+        Assert.Equal(WriteOutcome.ConditionFailed, b.Outcome);
+        Assert.Null(b.Item);
     }
 }

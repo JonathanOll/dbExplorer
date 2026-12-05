@@ -397,4 +397,128 @@ public sealed class DynamoDbIntegrationTests : IAsyncLifetime
         var raw = await _raw!.GetItemAsync(table, new Dictionary<string, AttributeValue> { ["pk"] = S("a"), ["sk"] = new() { N = "1" } });
         Assert.Equal(raw.Item["huge"].N, ((DocNumber)Get(item, "huge")).Text);
     }
+
+    private static DocumentItem Doc(string pk, int sk, params (string Name, DocumentValue Value)[] more) =>
+        new([new("pk", new DocString(pk)), new("sk", new DocNumber(sk.ToString())),
+            .. more.Select(m => new KeyValuePair<string, DocumentValue>(m.Name, m.Value))]);
+
+    private static DocumentKey KeyOf(string pk, int sk) =>
+        new([new("pk", new DocString(pk)), new("sk", new DocNumber(sk.ToString()))]);
+
+    private static Documents.UpdateItemRequest Update(
+        string table, string pk, int sk, AttributeChange[] changes, params AttributeCheck[] expected) =>
+        new(table, KeyOf(pk, sk), changes, expected);
+
+    [SkippableFact]
+    public async Task Put_Create_ThenCreateAgain_IsConditionFailed()
+    {
+        Skip.If(string.IsNullOrEmpty(Endpoint), "DBX_DYNAMODB is not set");
+        var table = await CreateRichTableAsync();
+        using var client = new DynamoDbClient(Config(Endpoint!), null);
+
+        var first = await client.PutItemAsync(new Documents.PutItemRequest(table, Doc("a", 1), "pk"), CancellationToken.None);
+        var second = await client.PutItemAsync(new Documents.PutItemRequest(table, Doc("a", 1), "pk"), CancellationToken.None);
+
+        Assert.Equal(WriteOutcome.Done, first.Outcome);
+        Assert.Equal(WriteOutcome.ConditionFailed, second.Outcome);
+    }
+
+    [SkippableFact]
+    public async Task Update_ChangesOneAttribute_AndReturnsTheNewItem()
+    {
+        Skip.If(string.IsNullOrEmpty(Endpoint), "DBX_DYNAMODB is not set");
+        var table = await CreateRichTableAsync();
+        await PutAsync(table, Item("a", 1, ("x", S("old")), ("y", S("keep"))));
+        using var client = new DynamoDbClient(Config(Endpoint!), null);
+
+        var result = await client.UpdateItemAsync(
+            Update(table, "a", 1, [new AttributeChange("x", new DocString("new"))], new AttributeCheck("x", new DocString("old"))),
+            CancellationToken.None);
+
+        Assert.Equal(WriteOutcome.Done, result.Outcome);
+        Assert.Equal(new DocString("new"), Get(result.Item!, "x"));
+        Assert.Equal(new DocString("keep"), Get(result.Item!, "y"));
+    }
+
+    [SkippableFact]
+    public async Task Update_WithAStaleExpectedValue_IsConditionFailed_AndLeavesTheItem()
+    {
+        Skip.If(string.IsNullOrEmpty(Endpoint), "DBX_DYNAMODB is not set");
+        var table = await CreateRichTableAsync();
+        await PutAsync(table, Item("a", 1, ("x", S("current"))));
+        using var client = new DynamoDbClient(Config(Endpoint!), null);
+
+        var result = await client.UpdateItemAsync(
+            Update(table, "a", 1, [new AttributeChange("x", new DocString("new"))], new AttributeCheck("x", new DocString("stale"))),
+            CancellationToken.None);
+
+        Assert.Equal(WriteOutcome.ConditionFailed, result.Outcome);
+        // The returned stored item depends on the server; only the stored data is asserted.
+        var raw = await _raw!.GetItemAsync(table, new Dictionary<string, AttributeValue> { ["pk"] = S("a"), ["sk"] = new() { N = "1" } });
+        Assert.Equal("current", raw.Item["x"].S);
+    }
+
+    [SkippableFact]
+    public async Task Update_AfterDelete_IsConditionFailed()
+    {
+        Skip.If(string.IsNullOrEmpty(Endpoint), "DBX_DYNAMODB is not set");
+        var table = await CreateRichTableAsync();
+        using var client = new DynamoDbClient(Config(Endpoint!), null);
+
+        var result = await client.UpdateItemAsync(
+            Update(table, "gone", 1, [new AttributeChange("x", new DocString("1"))]), CancellationToken.None);
+
+        Assert.Equal(WriteOutcome.ConditionFailed, result.Outcome);
+        Assert.Null(result.Item);
+    }
+
+    [SkippableFact]
+    public async Task Delete_ThenDeleteAgain_IsConditionFailed()
+    {
+        Skip.If(string.IsNullOrEmpty(Endpoint), "DBX_DYNAMODB is not set");
+        var table = await CreateRichTableAsync();
+        await PutAsync(table, Item("a", 1));
+        using var client = new DynamoDbClient(Config(Endpoint!), null);
+
+        var first = await client.DeleteItemAsync(new Documents.DeleteItemRequest(table, KeyOf("a", 1)), CancellationToken.None);
+        var second = await client.DeleteItemAsync(new Documents.DeleteItemRequest(table, KeyOf("a", 1)), CancellationToken.None);
+
+        Assert.Equal(WriteOutcome.Done, first.Outcome);
+        Assert.Equal(WriteOutcome.ConditionFailed, second.Outcome);
+    }
+
+    [SkippableFact]
+    public async Task Put_KeepsBigNumbersBinariesAndSets_AndReservedWordNames()
+    {
+        Skip.If(string.IsNullOrEmpty(Endpoint), "DBX_DYNAMODB is not set");
+        var table = await CreateRichTableAsync();
+        using var client = new DynamoDbClient(Config(Endpoint!), null);
+        var big = "1234567890123456789012345678901234567.8";
+        var item = Doc("a", 1, ("big", new DocNumber(big)), ("bin", new DocBinary([1, 2, 3])),
+            ("tags", new DocStringSet(["x", "y"])), ("status", new DocString("open")), ("first name", new DocString("Bob")));
+
+        await client.PutItemAsync(new Documents.PutItemRequest(table, item, "pk"), CancellationToken.None);
+        var page = await client.ReadPageAsync(Scan(table), CancellationToken.None);
+
+        var read = Assert.Single(page.Items);
+        Assert.Equal(big, ((DocNumber)Get(read, "big")).Text);
+        Assert.Equal(new byte[] { 1, 2, 3 }, ((DocBinary)Get(read, "bin")).Bytes);
+        Assert.Equal(2, ((DocStringSet)Get(read, "tags")).Items.Count);
+        Assert.Equal(new DocString("open"), Get(read, "status"));
+        Assert.Equal(new DocString("Bob"), Get(read, "first name"));
+    }
+
+    [SkippableFact]
+    public async Task Put_AnItemOver400Kb_IsAValidationFailure()
+    {
+        Skip.If(string.IsNullOrEmpty(Endpoint), "DBX_DYNAMODB is not set");
+        var table = await CreateRichTableAsync();
+        using var client = new DynamoDbClient(Config(Endpoint!), null);
+        var item = Doc("a", 1, ("blob", new DocString(new string('x', 410_000))));
+
+        var ex = await Assert.ThrowsAsync<ConnectionStageException>(
+            () => client.PutItemAsync(new Documents.PutItemRequest(table, item, null), CancellationToken.None));
+
+        Assert.Equal(ConnectionStage.AwsRequest, ex.Stage);
+    }
 }

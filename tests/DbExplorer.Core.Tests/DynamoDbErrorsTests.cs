@@ -66,6 +66,18 @@ public class DynamoDbErrorsTests
         // Anything else that is not a network failure is a failed request, never a "database connection" failure.
         data.Add(new AmazonDynamoDBException("Internal error") { ErrorCode = "InternalServerError" }, Region, "Scan",
             ConnectionStage.AwsRequest, "DynamoDB request: Internal error");
+        foreach (var op in new[] { "PutItem", "UpdateItem", "DeleteItem" })
+        {
+            data.Add(new AmazonDynamoDBException("m") { ErrorCode = "AccessDeniedException" }, Region, op, ConnectionStage.AwsPermission,
+                $"AWS permission: These credentials lack the permission dynamodb:{op}.");
+            data.Add(new HttpRequestException("refused"), Region, op, ConnectionStage.AwsEndpoint,
+                "AWS region or endpoint: Cannot reach DynamoDB at eu-west-3: refused The write may have been applied: reload the item to check.");
+            data.Add(new AmazonDynamoDBException("Item size has exceeded the maximum allowed size") { ErrorCode = "ValidationException" },
+                Region, op, ConnectionStage.AwsRequest, "DynamoDB request: Item size has exceeded the maximum allowed size");
+            data.Add(new AmazonDynamoDBException("m") { ErrorCode = "ItemCollectionSizeLimitExceededException" }, Region, op,
+                ConnectionStage.AwsRequest, "DynamoDB request: This item collection is at its 10 GB limit.");
+        }
+
         data.Add(new InvalidDataException("boom"), Region, "Scan", ConnectionStage.AwsRequest, "DynamoDB request: boom");
         return data;
     }
