@@ -30,6 +30,8 @@ internal static class AwsCredentialSource
         switch (aws.Auth)
         {
             case AwsAuthKind.Local:
+                if (!string.IsNullOrWhiteSpace(aws.RoleArn))
+                    throw new ConnectionStageException(ConnectionStage.AwsCredentials, "A local emulator does not assume roles.");
                 if (!hasEndpoint)
                     throw new ConnectionStageException(ConnectionStage.AwsEndpoint,
                         "A local emulator needs an endpoint, e.g. http://127.0.0.1:8000.");
@@ -39,12 +41,25 @@ internal static class AwsCredentialSource
                 if (string.IsNullOrWhiteSpace(c.User) || string.IsNullOrEmpty(secret))
                     throw new ConnectionStageException(ConnectionStage.AwsCredentials,
                         "Access keys need an access key ID and a secret access key.");
-                return (new BasicAWSCredentials(c.User.Trim(), secret), RegionOrFail(region, hasEndpoint, null));
+                return WithRole(aws, new BasicAWSCredentials(c.User.Trim(), secret), RegionOrFail(region, hasEndpoint, null));
 
             default:
-                return FromProfile(aws, region, hasEndpoint, profiles ?? new CredentialProfileStoreChain());
+                var (fromProfile, profileRegion) = FromProfile(aws, region, hasEndpoint, profiles ?? new CredentialProfileStoreChain());
+                return WithRole(aws, fromProfile, profileRegion);
         }
     }
+
+    // An explicit Role ARN is assumed with the credentials above it; nothing is called until the first use.
+    private static (AWSCredentials, string) WithRole(AwsConfig aws, AWSCredentials credentials, string region)
+    {
+        if (string.IsNullOrWhiteSpace(aws.RoleArn)) return (credentials, region);
+        if (!AwsArn.TryParseRole(aws.RoleArn, out _))
+            throw new ConnectionStageException(ConnectionStage.AwsCredentials, AwsArn.InvalidMessage(aws.RoleArn));
+        return (AwsRoleCredentials.From(credentials, aws.RoleArn.Trim(), region, EndpointUrl(aws)), region);
+    }
+
+    private static string? EndpointUrl(AwsConfig aws) =>
+        string.IsNullOrWhiteSpace(aws.Endpoint) ? null : AwsEndpoint.Check(aws.Endpoint).Url;
 
     private static (AWSCredentials, string) FromProfile(
         AwsConfig aws, string region, bool hasEndpoint, CredentialProfileStoreChain profiles)
@@ -78,11 +93,23 @@ internal static class AwsCredentialSource
             throw new ConnectionStageException(ConnectionStage.AwsCredentials,
                 $"The AWS profile \"{name}\" has no credentials dbExplorer can use.");
 
-        // SDK 4.1 builds role credentials without AWSSDK.SecurityToken and only fails on their first use: say it now.
-        if (credentials is AssumeRoleAWSCredentials or AssumeRoleWithWebIdentityCredentials)
+        if (credentials is AssumeRoleWithWebIdentityCredentials)
             throw new ConnectionStageException(ConnectionStage.AwsCredentials,
-                $"The AWS profile \"{name}\" assumes a role (role_arn), which dbExplorer does not support yet.");
+                $"The AWS profile \"{name}\" uses a web identity role, which dbExplorer does not support.");
+        if (HasMfa(credentials))
+            throw new ConnectionStageException(ConnectionStage.AwsCredentials,
+                $"The AWS profile \"{name}\" needs an MFA code (mfa_serial), which dbExplorer does not support yet.");
+        // Rebuilt with an explicit STS region: the SDK's own role object may probe instance metadata for one.
+        if (credentials is AssumeRoleAWSCredentials role)
+            credentials = AwsRoleCredentials.Rewrap(role, resolvedRegion, EndpointUrl(aws));
         return (credentials, resolvedRegion);
+    }
+
+    private static bool HasMfa(AWSCredentials credentials)
+    {
+        for (var c = credentials; c is AssumeRoleAWSCredentials role; c = role.SourceCredentials)
+            if (!string.IsNullOrEmpty(role.Options?.MfaSerialNumber)) return true;
+        return false;
     }
 
     // A custom endpoint still signs with a region: the emulator default when none is given.

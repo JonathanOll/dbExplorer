@@ -12,8 +12,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- AWSSDK.SSO and SSOOIDC are loaded by reflection for SSO profiles. SecurityToken (role_arn) is not shipped yet. -->
+    <!-- AWSSDK.SSO and SSOOIDC are loaded by reflection for SSO profiles. SecurityToken (assume role) is loaded by the SDK the first time a role is assumed. -->
     <PackageReference Include="AWSSDK.DynamoDBv2" Version="4.1.0.4" />
+    <PackageReference Include="AWSSDK.SecurityToken" Version="4.1.1" />
     <PackageReference Include="AWSSDK.SSO" Version="4.1.0.4" />
     <PackageReference Include="AWSSDK.SSOOIDC" Version="4.1.0.4" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />

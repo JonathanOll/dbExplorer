@@ -12,8 +12,12 @@ internal static partial class DynamoDbErrors
     private static readonly HashSet<string> CredentialCodes = new(StringComparer.Ordinal)
     {
         "UnrecognizedClientException", "InvalidSignatureException", "ExpiredTokenException", "IncompleteSignature",
-        "MissingAuthenticationToken", "InvalidClientTokenId",
+        "MissingAuthenticationToken", "InvalidClientTokenId", "ExpiredToken", "RegionDisabledException",
     };
+
+    /// <summary>The role could not be assumed; the AWS text is the service's, never a key.</summary>
+    public static string RoleNotAssumed(string roleArn, string awsMessage) =>
+        $"The role \"{roleArn}\" could not be assumed: {awsMessage.Trim().TrimEnd('.')}. Check the role's trust policy and that these credentials may call sts:AssumeRole.";
 
     /// <summary>The expired sign-in hint; without a profile name it names none (a Profile source always has one).</summary>
     public static string SsoSignInExpired(string? profile) => string.IsNullOrWhiteSpace(profile)
@@ -27,8 +31,6 @@ internal static partial class DynamoDbErrors
     public static string? UnshippedAssembly(Exception e, string profile)
     {
         if (e is not InvalidOperationException) return null;
-        if (e.Message.Contains("AWSSDK.SecurityToken", StringComparison.Ordinal))
-            return $"The AWS profile \"{profile}\" assumes a role (role_arn), which dbExplorer does not support yet.";
         if (e.Message.Contains("AWSSDK.Signin", StringComparison.Ordinal))
             return $"The AWS profile \"{profile}\" uses console sign-in (aws login), which dbExplorer does not support yet.";
         return null;
@@ -57,6 +59,10 @@ internal static partial class DynamoDbErrors
             if (CredentialCodes.Contains(code))
                 return new ConnectionStageException(ConnectionStage.AwsCredentials,
                     $"AWS refused the credentials ({code}): check the access keys or sign in again.", e);
+            // STS says AccessDenied, DynamoDB AccessDeniedException.
+            if (code == "AccessDenied")
+                return new ConnectionStageException(ConnectionStage.AwsCredentials,
+                    RoleNotAssumed(string.IsNullOrWhiteSpace(aws.RoleArn) ? "the profile's role" : aws.RoleArn.Trim(), e.Message), e);
             if (code == "AccessDeniedException")
                 return new ConnectionStageException(ConnectionStage.AwsPermission,
                     $"These credentials lack the permission dynamodb:{operation}.", e);

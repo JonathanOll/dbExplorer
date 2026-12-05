@@ -263,12 +263,122 @@ public class DynamoDbCredentialTests
             ex.Message);
     }
 
+    private const string RoleArnText = "arn:aws:iam::123456789012:role/reader";
+    private const string Secret = "SECRET-never-in-a-message";
+
+    private static AwsRoleCredentials Role(AwsCredentialsResult r) => Assert.IsType<AwsRoleCredentials>(r.Credentials);
+
+    private readonly record struct AwsCredentialsResult(Amazon.Runtime.AWSCredentials Credentials, string Region);
+
+    private static AwsCredentialsResult Resolve(ConnectionConfig cfg, string? secret, AwsEnvironmentScope env)
+    {
+        var (c, r) = AwsCredentialSource.Resolve(cfg, secret, env.Profiles);
+        return new AwsCredentialsResult(c, r);
+    }
+
     [Fact]
-    public void Resolve_ProfileNeedingAnUnshippedAssembly_SaysWhich()
+    public void Resolve_AccessKeysWithRoleArn_BuildsRoleCredentialsWithoutCallingSts()
+    {
+        using var env = new AwsEnvironmentScope();
+        var cfg = Config(new AwsConfig("eu-west-3", AwsAuthKind.AccessKeys, RoleArn: " " + RoleArnText + " "), user: "AKIAX");
+
+        var role = Role(Resolve(cfg, Secret, env));
+
+        Assert.Equal(RoleArnText, role.RoleArn);
+        Assert.Equal("dbExplorer", AwsRoleCredentials.SessionName);
+        Assert.Equal("eu-west-3", role.StsConfig.RegionEndpoint.SystemName);
+        Assert.Null(role.StsConfig.ServiceURL);
+        Assert.True(role.StsConfig.IgnoreConfiguredEndpointUrls);
+        Assert.Equal(3600, role.DurationSeconds);
+        Assert.Equal("AKIAX", role.Source.GetCredentials().AccessKey);
+    }
+
+    [Fact]
+    public void Resolve_RoleWithEndpoint_SetsTheStsServiceUrl()
+    {
+        using var env = new AwsEnvironmentScope();
+        var cfg = Config(new AwsConfig("eu-west-3", AwsAuthKind.AccessKeys, Endpoint: "http://127.0.0.1:4566", RoleArn: RoleArnText), user: "AKIAX");
+
+        var role = Role(Resolve(cfg, Secret, env));
+
+        Assert.StartsWith("http://127.0.0.1:4566", role.StsConfig.ServiceURL);
+        Assert.Equal("eu-west-3", role.StsConfig.AuthenticationRegion);
+    }
+
+    [Fact]
+    public void Resolve_NoRoleArn_ReturnsTheKeysDirectly()
+    {
+        using var env = new AwsEnvironmentScope();
+        var cfg = Config(new AwsConfig("eu-west-3", AwsAuthKind.AccessKeys, RoleArn: "  "), user: "AKIAX");
+
+        Assert.IsType<Amazon.Runtime.BasicAWSCredentials>(Resolve(cfg, Secret, env).Credentials);
+    }
+
+    [Fact]
+    public void Resolve_LocalWithRoleArn_IsRefused()
+    {
+        using var env = new AwsEnvironmentScope();
+        var cfg = Config(new AwsConfig("", AwsAuthKind.Local, null, "http://127.0.0.1:8000", RoleArnText));
+
+        var ex = Assert.Throws<ConnectionStageException>(() => AwsCredentialSource.Resolve(cfg, null, env.Profiles));
+
+        Assert.Equal(ConnectionStage.AwsCredentials, ex.Stage);
+        Assert.Equal("AWS credentials: A local emulator does not assume roles.", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("reader")]
+    [InlineData("arn:aws:iam::12345678901:role/reader")]
+    [InlineData("arn:aws:sts::123456789012:role/reader")]
+    public void Resolve_InvalidRoleArn_IsRefusedWithoutLeakingTheSecret(string arn)
+    {
+        using var env = new AwsEnvironmentScope();
+        var cfg = Config(new AwsConfig("eu-west-3", AwsAuthKind.AccessKeys, RoleArn: arn), user: "AKIAX");
+
+        var ex = Assert.Throws<ConnectionStageException>(() => AwsCredentialSource.Resolve(cfg, Secret, env.Profiles));
+
+        Assert.Equal(ConnectionStage.AwsCredentials, ex.Stage);
+        Assert.Equal($"AWS credentials: The role ARN \"{arn}\" is not valid: expected arn:aws:iam::123456789012:role/name.", ex.Message);
+        Assert.DoesNotContain(Secret, ex.Message);
+    }
+
+    [Fact]
+    public void Resolve_ProfileWithRoleAndStaticSource_RebuildsTheRoleWithTheProfileRegion()
+    {
+        using var env = new AwsEnvironmentScope(
+            config: "[profile base]\nregion = eu-west-3\n\n[profile r]\nregion = eu-west-1\n"
+                    + $"role_arn = {RoleArnText}\nsource_profile = base\nexternal_id = ext-1\n",
+            credentials: "[base]\naws_access_key_id = AKIABASE\naws_secret_access_key = s\n");
+        var cfg = Config(new AwsConfig("", AwsAuthKind.Profile, "r"));
+
+        var result = Resolve(cfg, null, env);
+        var role = Role(result);
+
+        Assert.Equal("eu-west-1", result.Region);
+        Assert.Equal(RoleArnText, role.RoleArn);
+        Assert.Equal("eu-west-1", role.StsConfig.RegionEndpoint.SystemName);
+        Assert.Equal("AKIABASE", role.Source.GetCredentials().AccessKey);
+    }
+
+    [Fact]
+    public void Resolve_ProfileRoleWithoutRegion_FailsBeforeAnyCredentialWork()
+    {
+        using var env = new AwsEnvironmentScope(
+            config: $"[profile base]\nregion = eu-west-3\n\n[profile r]\nrole_arn = {RoleArnText}\nsource_profile = base\n",
+            credentials: "[base]\naws_access_key_id = AKIABASE\naws_secret_access_key = s\n");
+        var cfg = Config(new AwsConfig("", AwsAuthKind.Profile, "r"));
+
+        var ex = Assert.Throws<ConnectionStageException>(() => AwsCredentialSource.Resolve(cfg, null, env.Profiles));
+
+        Assert.Equal(ConnectionStage.AwsEndpoint, ex.Stage);
+    }
+
+    [Fact]
+    public void Resolve_ProfileWithMfa_SaysSo()
     {
         using var env = new AwsEnvironmentScope(
             config: "[profile base]\nregion = eu-west-3\n\n[profile r]\nregion = eu-west-3\n"
-                    + "role_arn = arn:aws:iam::123456789012:role/reader\nsource_profile = base\n",
+                    + $"role_arn = {RoleArnText}\nsource_profile = base\nmfa_serial = arn:aws:iam::123456789012:mfa/me\n",
             credentials: "[base]\naws_access_key_id = AKIABASE\naws_secret_access_key = s\n");
         var cfg = Config(new AwsConfig("", AwsAuthKind.Profile, "r"));
 
@@ -276,8 +386,37 @@ public class DynamoDbCredentialTests
 
         Assert.Equal(ConnectionStage.AwsCredentials, ex.Stage);
         Assert.Equal(
-            "AWS credentials: The AWS profile \"r\" assumes a role (role_arn), which dbExplorer does not support yet.",
+            "AWS credentials: The AWS profile \"r\" needs an MFA code (mfa_serial), which dbExplorer does not support yet.",
             ex.Message);
+    }
+
+    [Fact]
+    public void Resolve_ProfileWithWebIdentity_IsRefused()
+    {
+        var token = Path.Combine(AwsSandbox.Dir, "token");
+        File.WriteAllText(token, "t");
+        using var env = new AwsEnvironmentScope(
+            config: $"[profile web]\nregion = eu-west-3\nrole_arn = {RoleArnText}\nweb_identity_token_file = {token}\n");
+        var cfg = Config(new AwsConfig("", AwsAuthKind.Profile, "web"));
+
+        var ex = Assert.Throws<ConnectionStageException>(() => AwsCredentialSource.Resolve(cfg, null, env.Profiles));
+
+        Assert.Equal(
+            "AWS credentials: The AWS profile \"web\" uses a web identity role, which dbExplorer does not support.", ex.Message);
+    }
+
+    [Fact]
+    public void Resolve_RoleOverAProfile_AssumesWithTheProfileCredentials()
+    {
+        using var env = new AwsEnvironmentScope(
+            config: "[profile base]\nregion = eu-west-3\n",
+            credentials: "[base]\naws_access_key_id = AKIABASE\naws_secret_access_key = s\n");
+        var cfg = Config(new AwsConfig("", AwsAuthKind.Profile, "base", RoleArn: RoleArnText));
+
+        var role = Role(Resolve(cfg, null, env));
+
+        Assert.Equal("eu-west-3", role.StsConfig.RegionEndpoint.SystemName);
+        Assert.Equal("AKIABASE", role.Source.GetCredentials().AccessKey);
     }
 
     [Fact]

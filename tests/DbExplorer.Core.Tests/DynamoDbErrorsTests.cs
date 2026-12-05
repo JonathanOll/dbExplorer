@@ -43,9 +43,17 @@ public class DynamoDbErrorsTests
             "AWS region or endpoint: Cannot reach DynamoDB at eu-west-3: 15 s");
         data.Add(new AmazonClientException("No RegionEndpoint or ServiceURL configured"), Region, "ListTables", ConnectionStage.AwsEndpoint,
             "AWS region or endpoint: Cannot reach DynamoDB at eu-west-3: No RegionEndpoint or ServiceURL configured");
-        data.Add(new InvalidOperationException("Assembly AWSSDK.SecurityToken could not be found or loaded."),
-            new AwsConfig("", AwsAuthKind.Profile, "r"), "ListTables", ConnectionStage.AwsCredentials,
-            "AWS credentials: The AWS profile \"r\" assumes a role (role_arn), which dbExplorer does not support yet.");
+        var role = new AwsConfig("eu-west-3", AwsAuthKind.AccessKeys, RoleArn: "arn:aws:iam::123456789012:role/reader");
+        data.Add(new AmazonServiceException("User is not authorized to perform: sts:AssumeRole") { ErrorCode = "AccessDenied" }, role, "ListTables",
+            ConnectionStage.AwsCredentials,
+            "AWS credentials: The role \"arn:aws:iam::123456789012:role/reader\" could not be assumed: User is not authorized to perform: sts:AssumeRole."
+            + " Check the role's trust policy and that these credentials may call sts:AssumeRole.");
+        foreach (var code in new[] { "ExpiredToken", "RegionDisabledException", "InvalidClientTokenId" })
+        {
+            data.Add(new AmazonServiceException("m") { ErrorCode = code }, role, "ListTables", ConnectionStage.AwsCredentials,
+                $"AWS credentials: AWS refused the credentials ({code}): check the access keys or sign in again.");
+        }
+
         data.Add(new InvalidOperationException("Assembly AWSSDK.Signin could not be found or loaded."),
             new AwsConfig("", AwsAuthKind.Profile, "web"), "ListTables", ConnectionStage.AwsCredentials,
             "AWS credentials: The AWS profile \"web\" uses console sign-in (aws login), which dbExplorer does not support yet.");
