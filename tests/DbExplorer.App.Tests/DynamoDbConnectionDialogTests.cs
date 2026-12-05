@@ -406,4 +406,86 @@ public class DynamoDbConnectionDialogTests : IDisposable
         });
         Assert.Equal("Remove the saved password", relational.ClearSavedPasswordText);
     }
+
+    private const string RoleArnText = "arn:aws:iam::123456789012:role/reader";
+
+    [Fact]
+    public void RoleArn_IsVisibleForProfileAndKeys_NotForLocal()
+    {
+        var vm = NewDynamo();
+
+        vm.AwsAuth = AwsAuthKind.Profile;
+        Assert.True(vm.ShowAwsRole);
+        vm.AwsAuth = AwsAuthKind.AccessKeys;
+        Assert.True(vm.ShowAwsRole);
+        vm.AwsAuth = AwsAuthKind.Local;
+        Assert.False(vm.ShowAwsRole);
+        Assert.False(Dialog().ShowAwsRole);   // relational kind
+    }
+
+    [Fact]
+    public void RoleArn_InvalidText_BlocksSaveWithAnInlineMessage()
+    {
+        var vm = NewDynamo();
+        vm.AwsProfile = "dev-sso";
+        vm.AwsRoleArn = " reader ";
+
+        Assert.False(vm.TryConfirm());
+        Assert.Equal(
+            "The role ARN \"reader\" is not valid: expected arn:aws:iam::123456789012:role/name.", vm.AwsRoleArnError);
+        Assert.True(vm.ShowAwsAdvanced);
+
+        vm.AwsRoleArn = RoleArnText;
+        Assert.Null(vm.AwsRoleArnError);
+        Assert.True(vm.TryConfirm(), vm.Error);
+    }
+
+    [Fact]
+    public void RoleArn_RoundTripsTrimmed_AndEmptyIsNull()
+    {
+        var vm = NewDynamo();
+        vm.AwsProfile = "dev-sso";
+        vm.AwsRoleArn = "  " + RoleArnText + " ";
+        Assert.True(vm.TryConfirm(), vm.Error);
+        Assert.Equal(RoleArnText, vm.Result!.Aws!.RoleArn);
+
+        var again = Dialog(vm.Result);
+        Assert.Equal(RoleArnText, again.AwsRoleArn);
+        Assert.True(again.ShowAwsAdvanced);
+        again.AwsRoleArn = "  ";
+        Assert.True(again.TryConfirm(), again.Error);
+        Assert.Null(again.Result!.Aws!.RoleArn);
+    }
+
+    [Fact]
+    public void RoleArn_OfALocalConnection_IsNotSaved()
+    {
+        var vm = Dialog(Dynamo(new AwsConfig("", AwsAuthKind.AccessKeys, null, "http://127.0.0.1:4566", RoleArnText), user: "k",
+            protectedPassword: _fx.Protector.Protect("s")));
+        vm.AwsAuth = AwsAuthKind.Local;
+
+        Assert.True(vm.TryConfirm(), vm.Error);
+        Assert.Null(vm.Result!.Aws!.RoleArn);
+    }
+
+    [AvaloniaFact]
+    public void RoleArnField_HasLabelAutomationNameAndLeavesTheTabOrderWhenHidden()
+    {
+        var vm = NewDynamo();
+        vm.AwsAuth = AwsAuthKind.AccessKeys;
+        vm.ShowAwsAdvanced = true;
+        var dialog = new ConnectionDialog { DataContext = vm };
+        dialog.Show();
+        Dispatcher.UIThread.RunJobs();
+        var box = dialog.FindControl<TextBox>("AwsRoleArnBox")!;
+
+        Assert.Equal("Role ARN", Avalonia.Automation.AutomationProperties.GetName(box));
+        Assert.Equal("arn:aws:iam::123456789012:role/name", box.Watermark);
+        Assert.True(box.IsEffectivelyVisible);
+
+        vm.AwsAuth = AwsAuthKind.Local;
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(box.IsEffectivelyVisible);
+        dialog.Close();
+    }
 }

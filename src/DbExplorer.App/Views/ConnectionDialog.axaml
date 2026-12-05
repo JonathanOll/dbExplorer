@@ -253,7 +253,7 @@
           <!-- AWS endpoint: folded away unless an emulator or a VPC endpoint needs it -->
           <StackPanel Spacing="12" IsVisible="{Binding IsDocument}">
             <ToggleButton x:Name="AwsAdvancedToggle" Classes="fold" IsChecked="{Binding ShowAwsAdvanced}" HorizontalAlignment="Left"
-                          Margin="88,0,0,0" AutomationProperties.Name="Advanced" ToolTip.Tip="Show or hide the custom endpoint">
+                          Margin="88,0,0,0" AutomationProperties.Name="Advanced" ToolTip.Tip="Show or hide the custom endpoint and the role to assume">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <Panel VerticalAlignment="Center">
                   <PathIcon Data="{StaticResource IconChevronRight}" Width="10" Height="10" IsVisible="{Binding !ShowAwsAdvanced}" />
@@ -275,6 +275,19 @@
                 <TextBlock Classes="fieldwarn" Text="{Binding AwsEndpointWarning}"
                            IsVisible="{Binding AwsEndpointWarning, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 <TextBlock Classes="optdesc" Text="Empty: the AWS endpoint of the region." />
+              </StackPanel>
+            </Grid>
+            <Grid ColumnDefinitions="92,*" IsVisible="{Binding ShowAwsAdvanced}">
+              <Panel IsVisible="{Binding ShowAwsRole}">
+                <Label Classes="cap" Content="_Role ARN" Target="{Binding #AwsRoleArnBox}" />
+              </Panel>
+              <StackPanel Grid.Column="1" Spacing="4" IsVisible="{Binding ShowAwsRole}">
+                <TextBox x:Name="AwsRoleArnBox" Text="{Binding AwsRoleArn}" Watermark="arn:aws:iam::123456789012:role/name"
+                         AutomationProperties.Name="Role ARN"
+                         Classes.error="{Binding AwsRoleArnError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBlock Classes="fielderror" Text="{Binding AwsRoleArnError}"
+                           IsVisible="{Binding AwsRoleArnError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBlock Classes="optdesc" Text="Assumed with the credentials above. Leave empty to use them directly." />
               </StackPanel>
             </Grid>
           </StackPanel>

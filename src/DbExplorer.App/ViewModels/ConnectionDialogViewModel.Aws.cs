@@ -35,7 +35,7 @@ public partial class ConnectionDialogViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedAwsAuthOption), nameof(AwsAuthHint), nameof(ShowAwsProfile), nameof(ShowAwsKeys),
         nameof(ShowUser), nameof(ShowPassword), nameof(UserLabel), nameof(UserPlaceholder), nameof(PasswordLabel),
-        nameof(HasSavedPassword), nameof(PasswordHint))]
+        nameof(HasSavedPassword), nameof(PasswordHint), nameof(ShowAwsRole))]
     private AwsAuthKind _awsAuth = AwsAuthKind.Profile;
 
     /// <summary>Bridge between the drop-down and <see cref="AwsAuth"/>; the null a list swap selects is ignored.</summary>
@@ -86,13 +86,20 @@ public partial class ConnectionDialogViewModel
     public bool ShowAwsProfile => IsDocument && AwsAuth == AwsAuthKind.Profile;
     public bool ShowAwsKeys => IsDocument && AwsAuth == AwsAuthKind.AccessKeys;
 
-    /// <summary>The "Advanced" fold (endpoint) is open; it opens by itself for a local emulator or a saved endpoint.</summary>
+    /// <summary>The role to assume with the credentials above, as typed; empty: use them directly.</summary>
+    [ObservableProperty] private string _awsRoleArn = "";
+
+    /// <summary>The Role ARN field: any source that has real credentials to assume it with (not an emulator).</summary>
+    public bool ShowAwsRole => IsDocument && AwsAuth != AwsAuthKind.Local;
+
+    /// <summary>The "Advanced" fold (endpoint, role) is open; it opens by itself for a local emulator or a saved endpoint.</summary>
     [ObservableProperty] private bool _showAwsAdvanced;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGeneralError))] private string? _awsRegionError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGeneralError))] private string? _awsProfileError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGeneralError))] private string? _awsEndpointError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGeneralError))] private string? _awsSecretError;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGeneralError))] private string? _awsRoleArnError;
 
     private IReadOnlyList<AwsProfileInfo> AwsProfileList() => _awsProfileList ??= _awsProfiles();
 
@@ -104,7 +111,8 @@ public partial class ConnectionDialogViewModel
         AwsProfile = aws.Profile;
         AwsRegion = aws.Region;
         AwsEndpointText = aws.Endpoint ?? "";
-        ShowAwsAdvanced = aws.Auth == AwsAuthKind.Local || !string.IsNullOrEmpty(aws.Endpoint);
+        AwsRoleArn = aws.RoleArn ?? "";
+        ShowAwsAdvanced = aws.Auth == AwsAuthKind.Local || !string.IsNullOrEmpty(aws.Endpoint) || !string.IsNullOrWhiteSpace(aws.RoleArn);
     }
 
     private void FollowKindWithAws()
@@ -114,6 +122,7 @@ public partial class ConnectionDialogViewModel
         OnPropertyChanged(nameof(ClearSavedPasswordText));
         OnPropertyChanged(nameof(ShowAwsProfile));
         OnPropertyChanged(nameof(ShowAwsKeys));
+        OnPropertyChanged(nameof(ShowAwsRole));
         OnPropertyChanged(nameof(UserLabel));
         OnPropertyChanged(nameof(UserPlaceholder));
         OnPropertyChanged(nameof(PasswordLabel));
@@ -138,6 +147,13 @@ public partial class ConnectionDialogViewModel
     }
 
     partial void OnAwsEndpointTextChanged(string value) { ResetTest(); RefreshErrors(); }
+
+    partial void OnAwsRoleArnChanged(string value) { ResetTest(); RefreshErrors(); }
+
+    private string? AwsRoleArnProblem() =>
+        ShowAwsRole && !string.IsNullOrWhiteSpace(AwsRoleArn) && !AwsArn.TryParseRole(AwsRoleArn, out _)
+            ? AwsArn.InvalidMessage(AwsRoleArn)
+            : null;
 
     private string? AwsRegionProblem()
     {
@@ -165,7 +181,7 @@ public partial class ConnectionDialogViewModel
     }
 
     private string? DocumentProblem() =>
-        AwsRegionProblem() ?? AwsProfileProblem() ?? UserProblem() ?? AwsSecretProblem() ?? AwsEndpointProblem();
+        AwsRegionProblem() ?? AwsProfileProblem() ?? UserProblem() ?? AwsSecretProblem() ?? AwsEndpointProblem() ?? AwsRoleArnProblem();
 
     private ConnectionConfig BuildDocumentConfig(string? protectedPassword)
     {
@@ -192,7 +208,7 @@ public partial class ConnectionDialogViewModel
                 AwsAuth,
                 AwsAuth == AwsAuthKind.Profile ? AwsProfile : null,
                 Core.Documents.AwsEndpoint.Check(AwsEndpointText).Url,
-                _existing?.Aws?.RoleArn),
+                ShowAwsRole && !string.IsNullOrWhiteSpace(AwsRoleArn) ? AwsRoleArn.Trim() : null),
         };
     }
 }

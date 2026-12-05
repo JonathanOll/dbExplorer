@@ -152,7 +152,8 @@ public partial class ConnectionDialogViewModel : ObservableObject
         HostError is not null || PortError is not null || DatabaseError is not null || UserError is not null || AuthError is not null
         || SshHostError is not null || SshPortError is not null || SshUserError is not null || SshKeyError is not null
         || TlsCertificateError is not null
-        || AwsRegionError is not null || AwsProfileError is not null || AwsEndpointError is not null || AwsSecretError is not null;
+        || AwsRegionError is not null || AwsProfileError is not null || AwsEndpointError is not null || AwsSecretError is not null
+        || AwsRoleArnError is not null;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(TestTip))] private bool _isTesting;
     [ObservableProperty] private bool _testSucceeded;
@@ -277,6 +278,8 @@ public partial class ConnectionDialogViewModel : ObservableObject
         AwsProfileError = _showConnectionErrors ? AwsProfileProblem() : null;
         AwsSecretError = _showConnectionErrors ? AwsSecretProblem() : null;
         AwsEndpointError = _showConnectionErrors ? AwsEndpointProblem() : null;
+        AwsRoleArnError = _showConnectionErrors ? AwsRoleArnProblem() : null;
+        if (AwsRoleArnError is not null || AwsEndpointError is not null) ShowAwsAdvanced = true;   // the error must be visible
         if (Error is not null && NameError is null && !HasConnectionFieldError) Error = null;
     }
 
