@@ -109,6 +109,40 @@ public sealed class DocumentSessionDescribeTests : IDisposable
     }
 
     [Fact]
+    public async Task TryGetDescription_NeverStartsADescribe_AndReturnsTheCompletedOne()
+    {
+        var client = new FakeDocumentClient();
+        var session = NewSession(client);
+
+        Assert.False(session.TryGetDescription("orders", out _));
+        Assert.Empty(client.Described);
+
+        var described = await session.DescribeAsync("orders", CancellationToken.None);
+
+        Assert.True(session.TryGetDescription("orders", out var cached));
+        Assert.Same(described, cached);
+        Assert.False(session.TryGetDescription("Orders", out _));
+    }
+
+    [Fact]
+    public async Task TryGetDescription_FalseWhileInFlight_FalseAfterFailure_FalseAfterTableRefresh()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new FakeDocumentClient { DescribeGate = gate };
+        var session = NewSession(client);
+
+        var pending = session.DescribeAsync("orders", CancellationToken.None);
+        await WaitForDescribeCallsAsync(client, 1);
+        Assert.False(session.TryGetDescription("orders", out _));
+        gate.SetResult();
+        await pending.WaitAsync(Wait);
+        Assert.True(session.TryGetDescription("orders", out _));
+
+        session.ReplaceTables(["orders"]);
+        Assert.False(session.TryGetDescription("orders", out _));
+    }
+
+    [Fact]
     public async Task Describe_FailureIsNotCached()
     {
         var client = new FakeDocumentClient

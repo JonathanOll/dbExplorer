@@ -84,6 +84,25 @@ public sealed class DocumentSession : OpenSession
         return request.WaitAsync(ct);
     }
 
+    /// <summary>
+    /// The description of <paramref name="table"/> when a describe already completed successfully: never starts one, never
+    /// waits, never touches the network (the live scan warning and completion use it).
+    /// </summary>
+    public bool TryGetDescription(string table, out TableDescription description)
+    {
+        lock (_describeLock)
+        {
+            if (_described.TryGetValue(table, out var task) && task.IsCompletedSuccessfully)
+            {
+                description = task.Result;
+                return true;
+            }
+        }
+
+        description = null!;
+        return false;
+    }
+
     public override void Dispose()
     {
         if (!TryBeginDispose()) return;
