@@ -13,6 +13,7 @@ namespace DbExplorer.App.ViewModels;
 /// <param name="WriteGate">Read-only and production check every write asks first; null in tests that never write.</param>
 /// <param name="FindSession">The session when it is already open, else null: editing judges read-only on its live config and
 /// never connects. Null means no session is known, so editing is off.</param>
+/// <param name="EditDialogs">The item editor dialog; null means editing cannot open one (tests, shells without windows).</param>
 /// <param name="ItemEditing">Whether the engine allows writes at all; null reads <c>EngineCapabilities.HasItemEditing</c>. A seam for tests while the capability is dark.</param>
 public sealed record DocumentTabHooks(
     Func<ConnectionConfig, CancellationToken, Task<DocumentSession>> ResolveSessionAsync,
@@ -20,4 +21,5 @@ public sealed record DocumentTabHooks(
     StatusModel? Status = null,
     DocumentWriteGate? WriteGate = null,
     Func<Guid, DocumentSession?>? FindSession = null,
-    Func<DbKind, bool>? ItemEditing = null);
+    Func<DbKind, bool>? ItemEditing = null,
+    IEditDialogs? EditDialogs = null);

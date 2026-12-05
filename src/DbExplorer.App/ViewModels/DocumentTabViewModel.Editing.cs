@@ -98,13 +98,50 @@ public sealed partial class DocumentTabViewModel
 
     string? IDocumentGridHost.DeleteDisabledReasonFor(IReadOnlyList<int> rows) => DeleteDisabledReasonFor(rows);
 
-    // The editor dialog arrives with the shell wiring.
-    Task IDocumentGridHost.EditRowAsync(int row) => Task.CompletedTask;
+    Task IDocumentGridHost.EditRowAsync(int row) => EditItemAsync(row);
 
     Task IDocumentGridHost.DeleteRowsAsync(IReadOnlyList<int> rows) => rows.Count == 1 ? DeleteItemAsync(rows[0]) : Task.CompletedTask;
 
     [RelayCommand(AllowConcurrentExecutions = false)]
+    private Task EditItem() => EditItemAsync(SelectedRowIndex);
+
+    [RelayCommand(AllowConcurrentExecutions = false)]
+    private Task NewItem() => OpenEditorAsync(DocumentEditMode.Create, -1);
+
+    [RelayCommand(AllowConcurrentExecutions = false)]
+    private Task DuplicateItem() => OpenEditorAsync(DocumentEditMode.Duplicate, SelectedRowIndex);
+
+    [RelayCommand(AllowConcurrentExecutions = false)]
     private Task DeleteItem() => DeleteItemAsync(SelectedRowIndex);
+
+    /// <summary>Opens the editor on this grid row. When editing is off the reason goes to the status line and nothing opens.</summary>
+    public Task EditItemAsync(int row) => OpenEditorAsync(DocumentEditMode.Edit, row);
+
+    private async Task OpenEditorAsync(DocumentEditMode mode, int row)
+    {
+        var reason = mode == DocumentEditMode.Create ? NewDisabledReason : EditDisabledReasonFor(row);
+        if (reason is null && (_hooks.EditDialogs is null || Description is null)) reason = ReadFirstText;
+        if (reason is not null)
+        {
+            StatusText = reason;
+            return;
+        }
+        var description = Description!;
+        var source = mode == DocumentEditMode.Create ? null : Items[row];
+        var editor = new DocumentItemEditorViewModel(
+            mode, description, source,
+            mode == DocumentEditMode.Create ? DocumentItemEditorViewModel.BlankText(description) : null,
+            plan => SaveEditAsync(plan, row),
+            () => _hooks.Dialogs.ConfirmAsync(new ConfirmRequest("Discard changes", "Discard your changes?", "Discard")));
+        try
+        {
+            await _hooks.EditDialogs!.EditDocumentItemAsync(editor);
+        }
+        finally
+        {
+            editor.Dispose();
+        }
+    }
 
     /// <summary>Saves an edit or a create planned by <see cref="DocumentEditPlanner"/>. Never throws.</summary>
     /// <param name="row">The grid row being edited; ignored for a create.</param>

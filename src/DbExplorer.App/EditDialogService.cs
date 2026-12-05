@@ -27,4 +27,7 @@ public sealed class EditDialogService(Window owner) : IEditDialogs
 
     public async Task<bool> ShowSaveScriptAsync(SaveScriptViewModel viewModel) =>
         await new SaveScriptDialog(viewModel).ShowDialog<bool>(owner);
+
+    public async Task<DocumentItemEditResult> EditDocumentItemAsync(DocumentItemEditorViewModel viewModel) =>
+        await new DocumentItemEditorDialog(viewModel).ShowDialog<DocumentItemEditResult>(owner);
 }

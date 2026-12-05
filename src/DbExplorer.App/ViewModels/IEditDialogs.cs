@@ -26,4 +26,11 @@ public interface IEditDialogs
     /// model then says which). Implementations without the dialog keep the default: the save falls back to the file picker.
     /// </summary>
     Task<bool> ShowSaveScriptAsync(SaveScriptViewModel viewModel) => Task.FromResult(false);
+
+    /// <summary>
+    /// Shows the item editor of a document table. It returns once the dialog is closed; the write itself already happened through
+    /// the view model's save delegate. Implementations without the dialog keep the default: nothing was saved.
+    /// </summary>
+    Task<DocumentItemEditResult> EditDocumentItemAsync(DocumentItemEditorViewModel viewModel) =>
+        Task.FromResult(new DocumentItemEditResult(false));
 }

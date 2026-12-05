@@ -1,0 +1,105 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DbExplorer.App.ViewModels"
+        xmlns:views="using:DbExplorer.App.Views"
+        xmlns:ae="using:AvaloniaEdit"
+        x:Class="DbExplorer.App.Views.DocumentItemEditorDialog"
+        x:DataType="vm:DocumentItemEditorViewModel"
+        Title="{Binding Title}"
+        Width="780" Height="680" MinWidth="560" MinHeight="460"
+        WindowStartupLocation="CenterOwner">
+
+  <Window.Styles>
+    <!-- AvaloniaEdit's theme is part of the views that host an editor, not of the application: it loads with the first one. -->
+    <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+  </Window.Styles>
+
+  <Window.KeyBindings>
+    <KeyBinding Gesture="Ctrl+Enter" Command="{Binding SaveCommand}" />
+  </Window.KeyBindings>
+
+  <DockPanel>
+    <views:DialogFooter DockPanel.Dock="Bottom">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Content="Cancel" IsCancel="True" Command="{Binding CancelCommand}" MinWidth="88" HorizontalContentAlignment="Center"
+                  ToolTip.Tip="Close without saving (Esc)" AutomationProperties.Name="Cancel" />
+          <Button x:Name="SaveButton" Content="{Binding SaveText}" Classes="accent" Command="{Binding SaveCommand}" MinWidth="88"
+                  HorizontalContentAlignment="Center" ToolTip.Tip="{Binding SaveTip}" ToolTip.ShowOnDisabled="True"
+                  AutomationProperties.Name="Save the item" />
+        </StackPanel>
+      </Grid>
+    </views:DialogFooter>
+
+    <views:DialogHeader DockPanel.Dock="Top" Icon="{StaticResource IconItem}" Title="{Binding Title}" Subtitle="{Binding TableName}" />
+
+    <Grid Background="{DynamicResource DbxContentBg}" RowDefinitions="Auto,Auto,*,Auto,Auto">
+      <!-- conflict / missing / failure / unknown outcome of a save -->
+      <Border Classes="banner warn" Padding="16,8">
+        <Border.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="HasBanner" />
+            <Binding Path="!BannerIsError" />
+          </MultiBinding>
+        </Border.IsVisible>
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <PathIcon Classes="bi" Data="{StaticResource IconWarning}" VerticalAlignment="Top" Margin="0,2,8,0" />
+          <TextBlock Grid.Column="1" Text="{Binding Banner}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <Button Grid.Column="2" Content="Load the current item" Command="{Binding LoadCurrentCommand}" IsVisible="{Binding CanLoadCurrent}"
+                  Margin="12,0,0,0" ToolTip.Tip="Replace the text by the item as it is stored now; your text stays in the undo history"
+                  AutomationProperties.Name="Load the current item" />
+        </Grid>
+      </Border>
+      <Border Classes="banner error" Padding="16,8">
+        <Border.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="HasBanner" />
+            <Binding Path="BannerIsError" />
+          </MultiBinding>
+        </Border.IsVisible>
+        <Grid ColumnDefinitions="Auto,*">
+          <PathIcon Classes="bi" Data="{StaticResource IconError}" VerticalAlignment="Top" Margin="0,2,8,0" />
+          <TextBlock Grid.Column="1" Text="{Binding Banner}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </Grid>
+      </Border>
+
+      <!-- the key is not editable here: it is shown, not offered -->
+      <Border Grid.Row="1" Padding="16,8" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DbxBorderSubtle}">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <PathIcon Classes="dim" Data="{StaticResource IconKey}" Width="14" Height="14" VerticalAlignment="Center" />
+          <TextBlock x:Name="KeyStrip" Text="{Binding KeyText}" FontFamily="{DynamicResource DbxEditorFont}" FontSize="{DynamicResource DbxMonoFontSize}"
+                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.Name="Item key" />
+        </StackPanel>
+      </Border>
+
+      <ae:TextEditor x:Name="Editor" Grid.Row="2" ShowLineNumbers="True" WordWrap="False"
+                     FontFamily="{DynamicResource DbxEditorFont}" FontSize="{DynamicResource DbxEditorFontSize}"
+                     Background="{DynamicResource DbxContentBg}" Foreground="{DynamicResource DbxText}"
+                     Padding="6,8,12,8" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                     AutomationProperties.Name="Item as DynamoDB JSON" />
+
+      <!-- parse and plan errors; a click puts the caret on the place -->
+      <Border Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DbxBorderSubtle}" IsVisible="{Binding HasErrors}">
+        <ListBox x:Name="ErrorList" ItemsSource="{Binding Errors}" MaxHeight="120" Background="Transparent" BorderThickness="0"
+                 AutomationProperties.Name="Errors in the item" SelectionChanged="OnErrorSelected">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:DocumentEditorError">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <PathIcon Data="{StaticResource IconError}" Foreground="{DynamicResource DbxError}" Width="14" Height="14" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Display}" Foreground="{DynamicResource DbxErrorText}" TextWrapping="Wrap" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
+
+      <Border Grid.Row="4" Padding="16,8" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DbxBorderSubtle}">
+        <StackPanel Spacing="2">
+          <TextBlock Text="{Binding ChangeSummary}" TextWrapping="Wrap" />
+          <TextBlock Classes="dim small" Text="{Binding SizeText}" />
+          <TextBlock Classes="fieldwarn" Text="{Binding OverLimitWarning}" IsVisible="{Binding OverLimitWarning, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</Window>
