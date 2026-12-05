@@ -75,6 +75,9 @@ internal sealed class SampleDocumentDriver : IDocumentDriver, IDocumentClient
     public Task<IReadOnlyList<string>> ListTablesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<string>>([]);
     public List<object> WriteRequests { get; } = [];
 
+    /// <summary>What a write answers (the editing scenes script a conflict); null: done, one WCU, no item.</summary>
+    public Func<object, DocumentWriteResult>? WriteResult { get; set; }
+
     public Task<DocumentWriteResult> PutItemAsync(PutItemRequest request, CancellationToken ct) => Record(request);
     public Task<DocumentWriteResult> UpdateItemAsync(UpdateItemRequest request, CancellationToken ct) => Record(request);
     public Task<DocumentWriteResult> DeleteItemAsync(DeleteItemRequest request, CancellationToken ct) => Record(request);
@@ -82,7 +85,7 @@ internal sealed class SampleDocumentDriver : IDocumentDriver, IDocumentClient
     private Task<DocumentWriteResult> Record(object request)
     {
         lock (WriteRequests) WriteRequests.Add(request);
-        throw new NotSupportedException("Scripted by the editing tasks.");
+        return Task.FromResult(WriteResult?.Invoke(request) ?? new DocumentWriteResult(WriteOutcome.Done, null, 1));
     }
 
     public Task TestAsync(CancellationToken ct) => Task.CompletedTask;
@@ -92,7 +95,8 @@ internal sealed class SampleDocumentDriver : IDocumentDriver, IDocumentClient
         "customers" => new TableDescription(table,
             [new KeyAttribute("region", "S", KeyRole.Partition), new KeyAttribute("customer_id", "S", KeyRole.Sort)],
             [new IndexDescription("by-email", IndexKind.Global, [new KeyAttribute("email", "S", KeyRole.Partition)], "ALL", null, null)],
-            "PAY_PER_REQUEST", null, null, 48_210, 21_400_000, "expires_at", "NEW_AND_OLD_IMAGES", "ACTIVE"),
+            "PAY_PER_REQUEST", null, null, 48_210, 21_400_000, "expires_at", "NEW_AND_OLD_IMAGES", "ACTIVE", TtlStatus.Enabled, false, true,
+            "arn:aws:dynamodb:eu-west-3:123456789012:table/customers/stream/2026-11-20T08:15:42.117", "2026-11-20T08:15:42.117"),
         // big enough for the Scan guard (100 MB by default)
         "events" => new TableDescription(table, [new KeyAttribute("event_id", "S", KeyRole.Partition)], [], "PROVISIONED",
             50, 10, 31_000_000, 4_509_715_660, null, null, "ACTIVE"),
@@ -115,6 +119,7 @@ internal sealed class SampleDocumentDriver : IDocumentDriver, IDocumentClient
         // what the PartiQL scenes need: a page with a map and a NULL, a page with more behind it, and a server-side rejection
         if (request.Statement.Contains("status = 'late' AND", StringComparison.Ordinal))
             throw new InvalidOperationException("PartiQL: Statement wasn't well formed, can't be processed: line 2:42 no viable alternative at input 'AND' (near the end of the statement).");
+        if (request.Statement.TrimStart().StartsWith("UPDATE", StringComparison.OrdinalIgnoreCase)) return Task.FromResult(new PartiQlPage([], null, 1));
         if (!request.Statement.Contains("\"orders\"", StringComparison.Ordinal)) return Task.FromResult(new PartiQlPage([], null, null));
         return Task.FromResult(new PartiQlPage(Orders(), request.Statement.Contains("-- more", StringComparison.Ordinal) ? "next-page" : null, 0.5));
     }

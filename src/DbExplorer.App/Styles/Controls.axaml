@@ -480,6 +480,8 @@
   </Style>
   <Style Selector="MenuItem.danger /template/ ContentPresenter#PART_HeaderPresenter"><Setter Property="Foreground" Value="{DynamicResource DbxError}" /></Style>
   <Style Selector="MenuItem.danger /template/ ContentControl#PART_IconPresenter"><Setter Property="Foreground" Value="{DynamicResource DbxError}" /></Style>
+  <!-- the red of a danger entry would hide that it is disabled: dim it like the other entries -->
+  <Style Selector="MenuItem.danger:disabled /template/ ContentPresenter#PART_HeaderPresenter"><Setter Property="Opacity" Value="0.45" /></Style>
   <Style Selector="Separator"><Setter Property="Background" Value="{DynamicResource DbxBorderSubtle}" /></Style>
   <Style Selector="ToolTip"><Setter Property="CornerRadius" Value="{DynamicResource DbxRadius}" /></Style>
   <!-- key caps inside a tooltip: ToolTip.Tip content = StackPanel (Horizontal, Spacing 8) with a TextBlock and a Border.kbd -->
