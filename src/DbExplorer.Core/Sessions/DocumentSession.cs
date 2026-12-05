@@ -17,6 +17,7 @@ public sealed class DocumentSession : OpenSession
     private readonly object _describeLock = new();
     // Ordinal: DynamoDB table names are case-sensitive, and the cached description's name is the target of every read.
     private readonly Dictionary<string, Task<TableDescription>> _described = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, AttributeSample> _samples = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _lifetime = new();
 
     public DocumentSession(ConnectionConfig config, IDocumentDriver driver, IDocumentClient client, IReadOnlyList<string> tables)
@@ -46,7 +47,22 @@ public sealed class DocumentSession : OpenSession
     internal void ReplaceTables(IReadOnlyList<string> tables)
     {
         _tables = Sorted(tables);
-        lock (_describeLock) _described.Clear();
+        lock (_describeLock)
+        {
+            _described.Clear();
+            _samples.Clear();
+        }
+    }
+
+    /// <summary>The attribute sample the user asked for, when there is one; never reads anything.</summary>
+    public bool TryGetSample(string table, out AttributeSample sample)
+    {
+        lock (_describeLock) return _samples.TryGetValue(table, out sample!);
+    }
+
+    public void SetSample(string table, AttributeSample sample)
+    {
+        lock (_describeLock) _samples[table] = sample;
     }
 
     /// <summary>
@@ -61,6 +77,7 @@ public sealed class DocumentSession : OpenSession
         Task<TableDescription> request;
         lock (_describeLock)
         {
+            if (forceRefresh) _samples.Remove(table);
             if (forceRefresh || !_described.TryGetValue(table, out request!) || request.IsFaulted || request.IsCanceled)
             {
                 var token = _lifetime.Token;
