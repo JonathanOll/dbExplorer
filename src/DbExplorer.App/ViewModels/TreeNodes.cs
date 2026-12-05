@@ -124,7 +124,7 @@ public sealed partial class ConnectionNodeViewModel(ConnectionConfig config) : T
 {
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Title), nameof(IsReadOnly), nameof(ConnectionEnvironment), nameof(Tooltip))]
-    [NotifyPropertyChangedFor(nameof(Capabilities), nameof(NoScriptsTip), nameof(NoDiagramTip), nameof(NoGroupsTip), nameof(NoTablePickerTip))]
+    [NotifyPropertyChangedFor(nameof(Capabilities), nameof(NoScriptsTip), nameof(NoNewScriptTip), nameof(NewScriptLabel), nameof(NoDiagramTip), nameof(NoGroupsTip), nameof(NoTablePickerTip))]
     private ConnectionConfig _config = config;
 
     [ObservableProperty]
@@ -142,6 +142,15 @@ public sealed partial class ConnectionNodeViewModel(ConnectionConfig config) : T
 
     /// <summary>Why "New SQL script" is disabled; null (no tooltip) when it is enabled.</summary>
     public string? NoScriptsTip => Capabilities.HasSqlScripts ? null : NotAvailableTip(Config.Kind);
+
+    /// <summary>Why "New script" is disabled (neither SQL nor PartiQL scripts); null when it is enabled. Upgrade keeps <see cref="NoScriptsTip"/>.</summary>
+    public string? NoNewScriptTip => Capabilities.HasSqlScripts || Capabilities.HasPartiQl ? null : NotAvailableTip(Config.Kind);
+
+    /// <summary>The "New script" entry of this connection: a PartiQL-only engine says so.</summary>
+    public string NewScriptLabel => ScriptLabelFor(Capabilities);
+
+    /// <summary>"New SQL script", or "New PartiQL script" for an engine with PartiQL and no SQL.</summary>
+    public static string ScriptLabelFor(EngineCapabilities caps) => caps.HasPartiQl && !caps.HasSqlScripts ? "New PartiQL script" : "New SQL script";
 
     /// <summary>Why "Go to table…" is disabled; null (no tooltip) when it is enabled.</summary>
     public string? NoTablePickerTip => Capabilities.HasTableTabs ? null : NotAvailableTip(Config.Kind);

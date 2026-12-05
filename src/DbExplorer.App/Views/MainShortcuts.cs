@@ -36,7 +36,7 @@ public static class MainShortcuts
         }
 
         var id = bindings.Resolve(ShortcutScope.Global, key, modifiers);
-        if (id is null && main.ActiveTab is not ScriptTabViewModel) id = bindings.Resolve(ShortcutScope.TableTab, key, modifiers);
+        if (id is null && main.ActiveTab is not (ScriptTabViewModel or PartiQlTabViewModel)) id = bindings.Resolve(ShortcutScope.TableTab, key, modifiers);
         if (id is null) return false;
 
         var overlay = main.QuickOpen is not null || main.SearchOverlay is not null || main.CommandPalette is not null;

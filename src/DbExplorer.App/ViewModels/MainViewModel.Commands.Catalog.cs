@@ -252,12 +252,12 @@ public partial class MainViewModel
 
     private IEnumerable<AppCommand> FileCommands()
     {
-        var noTarget = CurrentConnection is null ? "Select a connection in the navigator first" : NoScriptsTip;
+        var noTarget = CurrentConnection is null ? "Select a connection in the navigator first" : NoNewScriptTip;
         var noLibrary = _library is null || _recent is null ? "No script library here" : null;
 
-        yield return Entry("file.new-script", "File", "New SQL script", "IconScript", Do(() => NewScript()), noTarget, "query editor");
+        yield return Entry("file.new-script", "File", NewScriptLabel, "IconScript", Do(() => NewScript()), noTarget, "query editor");
         yield return Pick("file.new-script-on", "File", "New SQL script on…", "IconScript",
-            () => Connections("file.new-script-on", "File", node => Do(() => Tree.NewScriptOn(node)), disabled: node => node.NoScriptsTip),
+            () => Connections("file.new-script-on", "File", node => Do(() => Tree.NewScriptOn(node)), disabled: node => node.NoNewScriptTip),
             HasConnections ? null : "Add a connection first", "query editor connection");
         yield return Entry("file.open-script", "File", "Open script file…", "IconFileOpen", () => OpenScriptFileAsync(), noTarget);
         yield return Pick("file.recent-script", "File", "Open recent script…", "IconFileOpen",

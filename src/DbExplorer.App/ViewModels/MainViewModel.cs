@@ -134,9 +134,28 @@ public partial class MainViewModel : ObservableObject
     /// document tab: a relational engine without statistics keeps its own, more precise, script-tab wording.
     /// </summary>
     private string? ActiveTabPlanTip(Func<EngineCapabilities, bool> has) =>
-        ActiveTab is DocumentTabViewModel { Connection: var c } && !has(EngineCapabilities.For(c.Kind))
-            ? ConnectionNodeViewModel.NoPlanTipFor(c.Kind)
+        ActiveTab is DocumentTabViewModel or PartiQlTabViewModel && !has(CapabilitiesOf(ActiveTab.Connection.Kind))
+            ? ConnectionNodeViewModel.NoPlanTipFor(ActiveTab.Connection.Kind)
             : null;
+
+    /// <summary>The capabilities of an engine; a seam so tests can switch PartiQL on before the engine ships it.</summary>
+    internal Func<DbKind, EngineCapabilities> CapabilitiesOf { get; set; } = EngineCapabilities.For;
+
+    /// <summary>
+    /// Why New script and Open script file are off for the connection they would use (neither SQL nor PartiQL scripts); null
+    /// when it can script or there is none. Upgrade database keeps <see cref="NoScriptsTip"/>: it needs SQL.
+    /// </summary>
+    public string? NoNewScriptTip => ScriptTarget() is { } c && !CanScript(CapabilitiesOf(c.Kind))
+        ? ConnectionNodeViewModel.NotAvailableTip(c.Kind)
+        : null;
+
+    private static bool CanScript(EngineCapabilities caps) => caps.HasSqlScripts || caps.HasPartiQl;
+
+    /// <summary>The File menu label of the script command: "New PartiQL script" when the connection it would use has PartiQL only.</summary>
+    public string NewScriptLabel => ScriptTarget() is { } c ? ConnectionNodeViewModel.ScriptLabelFor(CapabilitiesOf(c.Kind)) : "New SQL script";
+
+    /// <summary>False while the connection New script would use cannot script at all.</summary>
+    public bool CanNewScript => NoNewScriptTip is null;
 
     /// <summary>
     /// Why New SQL script, Open script file and Upgrade database are off for the connection they would use (one without SQL
@@ -150,10 +169,10 @@ public partial class MainViewModel : ObservableObject
     public bool CanUseScripts => NoScriptsTip is null;
 
     /// <summary>The welcome "New SQL script" card: needs a target, and a target with scripts.</summary>
-    public bool CanNewScriptCard => HasTarget && CanUseScripts;
+    public bool CanNewScriptCard => HasTarget && CanNewScript;
 
     /// <summary>Tooltip of the welcome "New SQL script" card: why it is off, else which connection it uses.</summary>
-    public string NewScriptCardTip => NoScriptsTip ?? WelcomeHint;
+    public string NewScriptCardTip => NoNewScriptTip ?? WelcomeHint;
 
     private void NotifyMenuTips()
     {
@@ -171,6 +190,9 @@ public partial class MainViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(NoScriptsTip));
         OnPropertyChanged(nameof(CanUseScripts));
+        OnPropertyChanged(nameof(NoNewScriptTip));
+        OnPropertyChanged(nameof(CanNewScript));
+        OnPropertyChanged(nameof(NewScriptLabel));
         OnPropertyChanged(nameof(CanNewScriptCard));
         OnPropertyChanged(nameof(NewScriptCardTip));
     }
@@ -301,6 +323,7 @@ public partial class MainViewModel : ObservableObject
     {
         // Leaving a script tab is a good moment to persist it (the debounce may not have fired yet).
         (oldValue as ScriptTabViewModel)?.FlushPersist();
+        (oldValue as PartiQlTabViewModel)?.FlushPersist();
         _treePickedLast = false;
         // The status bar names the connection of the active tab, which changes when the tab is switched to another group member.
         if (oldValue is not null) oldValue.PropertyChanged -= OnActiveTabPropertyChanged;
@@ -340,7 +363,13 @@ public partial class MainViewModel : ObservableObject
     /// touched last: the tree selection or the active tab. Returns null, after a status message, when there is no such
     /// connection. Nothing is connected until it runs.
     /// </summary>
-    public ScriptTabViewModel? NewScript(ConnectionConfig? on = null)
+    public ScriptTabViewModel? NewScript(ConnectionConfig? on = null) => OpenNewScript(on) as ScriptTabViewModel;
+
+    /// <summary>
+    /// <see cref="NewScript"/> for any engine: a SQL script tab, or a PartiQL tab on a connection that has PartiQL and no SQL
+    /// scripts. Null after a status message when nothing can be opened.
+    /// </summary>
+    public TabViewModel? OpenNewScript(ConnectionConfig? on = null)
     {
         if ((on is null ? ScriptTarget() : Tree.Config.Connections.FirstOrDefault(c => c.Id == on.Id) ?? on) is not { } connection)
         {
@@ -348,9 +377,9 @@ public partial class MainViewModel : ObservableObject
             return null;
         }
 
-        if (RefusesScripts(connection)) return null;
+        if (RefusesNewScript(connection)) return null;
 
-        var tab = CreateScriptTab(connection, null);
+        var tab = CreateScriptLikeTab(connection, null);
         Tabs.Add(tab);
         ActiveTab = tab;
         return tab;
@@ -367,8 +396,32 @@ public partial class MainViewModel : ObservableObject
         return true;
     }
 
+    /// <summary>
+    /// <see cref="RefusesScripts"/> for New script, which a PartiQL-only connection accepts (Open script file and Upgrade
+    /// still refuse it: no files, no SQL).
+    /// </summary>
+    private bool RefusesNewScript(ConnectionConfig connection)
+    {
+        if (CanScript(CapabilitiesOf(connection.Kind))) return false;
+        Status.Info(ConnectionNodeViewModel.NotAvailableTip(connection.Kind));
+        return true;
+    }
+
+    private bool OpensPartiQl(ConnectionConfig connection)
+    {
+        var caps = CapabilitiesOf(connection.Kind);
+        return caps.HasPartiQl && !caps.HasSqlScripts;
+    }
+
+    /// <summary>A new or restored script tab of the class the connection's engine uses.</summary>
+    private TabViewModel CreateScriptLikeTab(ConnectionConfig connection, SavedScript? restored) =>
+        OpensPartiQl(connection) ? CreatePartiQlTab(connection, restored) : CreateScriptTab(connection, restored);
+
+    private PartiQlTabViewModel CreatePartiQlTab(ConnectionConfig connection, SavedScript? restored) =>
+        new(connection, PartiQlHooks(), ++_scriptCounter, restored);
+
     [RelayCommand]
-    private void NewScriptTab() => NewScript();
+    private void NewScriptTab() => OpenNewScript();
 
     /// <summary>Ctrl+O: picks a script file and opens it in a new script tab (or in the empty script tab in front).</summary>
     [RelayCommand]
@@ -422,7 +475,7 @@ public partial class MainViewModel : ObservableObject
             {
                 var config = Tree.Config.Connections.FirstOrDefault(c => c.Id == saved.ConnectionId);
                 if (config is null) continue;
-                var tab = CreateScriptTab(config, saved);
+                var tab = CreateScriptLikeTab(config, saved);
                 Tabs.Add(tab);
                 restored++;
             }
@@ -434,7 +487,7 @@ public partial class MainViewModel : ObservableObject
 
         if (restored > 0)
         {
-            ActiveTab ??= Tabs.OfType<ScriptTabViewModel>().FirstOrDefault();
+            ActiveTab ??= Tabs.FirstOrDefault(t => t is ScriptTabViewModel or PartiQlTabViewModel);
             Status.Info($"Restored {restored} unsaved script(s).");
         }
         return restored;
@@ -444,6 +497,7 @@ public partial class MainViewModel : ObservableObject
     public void PersistScripts()
     {
         foreach (var tab in Tabs.OfType<ScriptTabViewModel>()) tab.FlushPersist();
+        foreach (var tab in Tabs.OfType<PartiQlTabViewModel>()) tab.FlushPersist();
     }
 
     // ---- tabs survive closing the app (session.json) ----
@@ -654,12 +708,12 @@ public partial class MainViewModel : ObservableObject
         return tab;
     }
 
-    private ScriptTabViewModel? CreateRestoredScript(
+    private TabViewModel? CreateRestoredScript(
         ConnectionConfig config, SavedTab entry, Dictionary<Guid, SavedScript> unsaved, List<string> problems)
     {
         var id = entry.ScriptId ?? Guid.NewGuid();
         if (unsaved.TryGetValue(id, out var dirty))
-            return CreateScriptTab(config, new SavedScript(id, config.Id, dirty.Text, entry.FilePath ?? dirty.FilePath));
+            return CreateScriptLikeTab(config, new SavedScript(id, config.Id, dirty.Text, entry.FilePath ?? dirty.FilePath));
         if (entry.ScriptId is not null && _scriptStore is { } store && store.Exists(id))
         {
             // A copy exists but could not be read: opening a clean tab with this id would delete it at the first autosave flush.
@@ -682,7 +736,7 @@ public partial class MainViewModel : ObservableObject
                 problems.Add($"Could not read {p}: {e.Message} The script tab was opened empty and is not linked to the file.");
             }
         }
-        return CreateScriptTab(config, new SavedScript(id, config.Id, null, path));
+        return CreateScriptLikeTab(config, new SavedScript(id, config.Id, null, path));
     }
 
     private SavedTabs SnapshotSession()
@@ -698,6 +752,7 @@ public partial class MainViewModel : ObservableObject
                     string.IsNullOrWhiteSpace(t.RawWhere) ? null : t.RawWhere,
                     t.Sort?.Column, t.Sort?.Descending ?? false),
                 ScriptTabViewModel { IsDiscarded: false, IsUnmodifiedDefinition: false } s => new SavedTab(SavedTabKind.Script, s.Connection.Id, ScriptId: s.Id, FilePath: s.FilePath),
+                PartiQlTabViewModel p => new SavedTab(SavedTabKind.Script, p.Connection.Id, ScriptId: p.Id),
                 DocumentTabViewModel d => d.ToSavedState(),
                 _ => null,   // a placeholder, or a script the user discarded on exit
             };
@@ -1079,6 +1134,7 @@ public partial class MainViewModel : ObservableObject
             (tab as CompareTabViewModel)?.Close();
             (tab as TableTabViewModel)?.Close();
             (tab as DocumentTabViewModel)?.Close();
+            (tab as PartiQlTabViewModel)?.Close();
             Tabs.RemoveAt(index);
             if (ReferenceEquals(ActiveTab, tab) || ActiveTab is null)
                 ActiveTab = Tabs.Count == 0 ? null : Tabs[Math.Min(index, Tabs.Count - 1)];
@@ -1168,6 +1224,7 @@ public partial class MainViewModel : ObservableObject
                 string.IsNullOrWhiteSpace(t.RawWhere) ? null : t.RawWhere),
             ScriptTabViewModel s when !string.IsNullOrWhiteSpace(s.Text) || s.FilePath is not null =>
                 new ClosedScript(s.Connection.Id, s.Text, s.FilePath),
+            PartiQlTabViewModel p when !string.IsNullOrWhiteSpace(p.Text) => new ClosedScript(p.Connection.Id, p.Text, null),
             DocumentTabViewModel d => new ClosedDocument(d.Connection.Id, d.Table, d.CurrentSpec()),
             _ => null,   // an empty script or a placeholder: nothing worth bringing back
         };
@@ -1256,7 +1313,7 @@ public partial class MainViewModel : ObservableObject
                         break;
                     case ClosedScript closed:
                         _closedTabs.Remove(entry);
-                        var tab = CreateScriptTab(config, new SavedScript(Guid.NewGuid(), config.Id, closed.Text, closed.FilePath));
+                        var tab = CreateScriptLikeTab(config, new SavedScript(Guid.NewGuid(), config.Id, closed.Text, closed.FilePath));
                         Tabs.Add(tab);
                         ActiveTab = tab;
                         break;

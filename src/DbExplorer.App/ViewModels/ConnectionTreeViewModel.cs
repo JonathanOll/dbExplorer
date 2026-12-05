@@ -907,7 +907,7 @@ public partial class ConnectionTreeViewModel : ObservableObject
     public void NewScriptOn(ConnectionNodeViewModel? node)
     {
         if (node is null) return;
-        if (node.NoScriptsTip is { } refused)
+        if (node.NoNewScriptTip is { } refused)
         {
             _status.Info(refused);
             return;

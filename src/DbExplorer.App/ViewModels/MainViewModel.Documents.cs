@@ -30,6 +30,8 @@ public sealed partial class MainViewModel
 
     private DocumentTabHooks DocumentHooks() => new(ResolveDocumentSessionAsync, Tree.Dialogs, Status);
 
+    private PartiQlTabHooks PartiQlHooks() => new(ResolveDocumentSessionAsync, Tree.FindDocumentSession, Tree.Dialogs, Status, _scriptStore);
+
     /// <summary>
     /// The live document session of a connection, connecting it through the tree first (its node follows). Throws with the
     /// connect failure, so the tab shows why.
