@@ -48,10 +48,13 @@ public static partial class SqlCompletion
         {
             if (tokens[i].Kind != SqlTokenKind.Word) continue;
             if (!ObjectWords.Contains(Raw(tokens[i])) && !(merge && (IsKeyword(i, "MERGE") || IsKeyword(i, "USING")))) continue;
+            if (NamesNoTable(tokens, s, i)) continue;
             var allowAlias = !IsKeyword(i, "TABLE");
             var list = IsKeyword(i, "FROM");
 
             var j = i + 1;
+            // PostgreSQL "FROM ONLY t", "UPDATE ONLY t", "TRUNCATE ONLY t": ONLY is a modifier, not the table.
+            if (IsKeyword(j, "ONLY") && (IsChar(j + 1, '(') || Ident(j + 1) is not null && !IsChar(j + 1, ',') && !IsReservedWord(j + 1))) j++;
             while (j < to)
             {
                 if (IsChar(j, '(') && (list || IsKeyword(i, "JOIN") || IsKeyword(i, "USING")))
@@ -91,6 +94,29 @@ public static partial class SqlCompletion
             }
         }
         return uses;
+    }
+
+    // FROM / UPDATE / INTO that is not followed by a table: "x IS DISTINCT FROM y", "EXTRACT(f FROM x)", "SUBSTRING(s FROM 1)",
+    // "TRIM(BOTH ' ' FROM s)", "FOR UPDATE", "ON DUPLICATE KEY UPDATE a = ...", "INTO OUTFILE 'f'".
+    private static bool NamesNoTable(List<SqlToken> tokens, string s, int i)
+    {
+        bool Word(int k, string w) => k >= 0 && k < tokens.Count && tokens[k].Kind == SqlTokenKind.Word
+            && string.Equals(s.Substring(tokens[k].Start, tokens[k].End - tokens[k].Start), w, StringComparison.OrdinalIgnoreCase);
+        if (Word(i, "UPDATE")) return Word(i - 1, "FOR") || Word(i - 1, "KEY");
+        if (Word(i, "INTO")) return Word(i + 1, "OUTFILE") || Word(i + 1, "DUMPFILE");
+        if (!Word(i, "FROM")) return false;
+        if (Word(i - 1, "DISTINCT")) return true;
+        // The '(' that encloses this FROM, if it belongs to one of the functions with a FROM argument.
+        var depth = 0;
+        for (var k = i - 1; k >= 0; k--)
+        {
+            if (tokens[k].Kind != SqlTokenKind.Other) continue;
+            var c = s[tokens[k].Start];
+            if (c == ')') depth++;
+            else if (c == '(' && depth-- == 0)
+                return Word(k - 1, "EXTRACT") || Word(k - 1, "SUBSTRING") || Word(k - 1, "SUBSTR") || Word(k - 1, "TRIM") || Word(k - 1, "OVERLAY");
+        }
+        return false;
     }
 
     /// <summary>Index of the ')' closing the '(' at <paramref name="open"/>; -1 when it is not closed.</summary>

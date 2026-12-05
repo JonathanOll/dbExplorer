@@ -85,6 +85,15 @@ public static class ReadOnlyGuard
         "CALL", "RENAME", "VACUUM", "REINDEX", "ATTACH", "DETACH",
     };
 
+    // Verbs of statements that cannot continue a plain read outside T-SQL (which needs no ';' between statements): there they
+    // are names, and non-reserved ones in PostgreSQL / MySQL / SQLite (a column called "call", "backup", "kill", "attach").
+    // Still refused as the first word of any statement, and after EXPLAIN / SHOW.
+    private static readonly HashSet<string> NamesInPlainReads = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "RENAME", "GRANT", "REVOKE", "DENY", "EXEC", "EXECUTE", "CALL", "DBCC", "SHUTDOWN", "KILL", "BACKUP", "RESTORE",
+        "VACUUM", "REINDEX", "ATTACH", "DETACH",
+    };
+
     // SQLite pragmas that only read, whatever their arguments.
     private static readonly HashSet<string> ReadPragmas = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -171,11 +180,13 @@ public static class ReadOnlyGuard
 
         switch (first)
         {
+            case "TABLE" when kind == DbKind.Postgres:   // TABLE t is SELECT * FROM t
             case "SELECT":
             case "WITH":
+            case "VALUES":
+                return HasWriteVerb(sql, tokens, i + 1, to, kind, plainRead: kind != DbKind.SqlServer);
             case "EXPLAIN":
             case "SHOW":
-            case "VALUES":
                 return HasWriteVerb(sql, tokens, i + 1, to, kind);
             case "PRAGMA":
                 return IsWritePragma(sql, tokens, i + 1, to);
@@ -235,7 +246,7 @@ public static class ReadOnlyGuard
 
     private static string Word(string sql, SqlToken t) => sql.Substring(t.Start, t.End - t.Start);
 
-    private static bool HasWriteVerb(string sql, List<SqlToken> tokens, int from, int to, DbKind kind)
+    private static bool HasWriteVerb(string sql, List<SqlToken> tokens, int from, int to, DbKind kind, bool plainRead = false)
     {
         for (var i = from; i < to; i++)
         {
@@ -243,6 +254,11 @@ public static class ReadOnlyGuard
             if (kind == DbKind.Postgres && IsEscapedCall(sql, tokens, i, to)) return true;
             if (tokens[i].Kind != SqlTokenKind.Word) continue;
             var word = Word(sql, tokens[i]);
+            if (plainRead && NamesInPlainReads.Contains(word)) continue;
+            // MySQL's TRUNCATE(x, d) and INSERT(str, pos, len, new) are functions: the statements need a table name first.
+            if (kind == DbKind.MySql && i + 1 < to && IsChar(sql, tokens[i + 1], '(')
+                && (word.Equals("TRUNCATE", StringComparison.OrdinalIgnoreCase) || word.Equals("INSERT", StringComparison.OrdinalIgnoreCase)))
+                continue;
             // @update, @@delete, #commit: a variable or temp table that is named like a verb.
             if (kind is DbKind.SqlServer or DbKind.MySql && i > 0 && tokens[i - 1].Kind == SqlTokenKind.Other
                 && tokens[i - 1].End == tokens[i].Start && sql[tokens[i - 1].Start] is '@' or '#') continue;

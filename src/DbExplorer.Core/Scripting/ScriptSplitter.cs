@@ -226,7 +226,8 @@ public static class ScriptSplitter
         var options = SqlLexOptions.For(kind) with { Delimiters = kind == DbKind.MySql };
         var tokens = SqlLexer.Tokenize(script, options);
         var result = new List<ScriptStatement>();
-        var shape = structure ? new StatementShape(script, tokens, kind) : null;
+        // Outside T-SQL the structure only matters for a BEGIN ... END body of a trigger or routine, which no mode may cut.
+        var shape = structure || kind != DbKind.SqlServer ? new StatementShape(script, tokens, kind) : null;
         // Under a custom delimiter (a stored program) a blank line is part of the body.
         var customDelimiter = false;
 

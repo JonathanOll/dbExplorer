@@ -17,6 +17,7 @@ internal sealed class StatementShape(string script, IReadOnlyList<SqlToken> toke
     private bool _withPending;    // a CTE list whose main statement has not started
     private bool _batchFirst = true;
     private bool _started;
+    private bool _compound;       // not T-SQL: a CREATE of a trigger / routine whose BEGIN ... END body holds ';'
 
     // Words that continue a statement and can never begin one.
     private static readonly HashSet<string> Continuations = new(StringComparer.OrdinalIgnoreCase)
@@ -30,7 +31,7 @@ internal sealed class StatementShape(string script, IReadOnlyList<SqlToken> toke
     private static readonly HashSet<string> Dangling = new(StringComparer.OrdinalIgnoreCase)
     {
         "UNION", "INTERSECT", "EXCEPT", "AND", "OR", "NOT", "ELSE", "THEN", "JOIN", "WHERE", "SELECT", "FROM", "SET", "BY",
-        "CASE", "WHEN", "LIKE", "BETWEEN",
+        "CASE", "WHEN", "LIKE", "BETWEEN", "AS", "INTO",
     };
 
     private static readonly HashSet<string> MainVerbs = new(StringComparer.OrdinalIgnoreCase)
@@ -51,6 +52,7 @@ internal sealed class StatementShape(string script, IReadOnlyList<SqlToken> toke
         _depth = 0;
         _withPending = false;
         _started = false;
+        _compound = false;
     }
 
     /// <summary>Token <paramref name="i"/> belongs to the current statement.</summary>
@@ -62,6 +64,7 @@ internal sealed class StatementShape(string script, IReadOnlyList<SqlToken> toke
             _started = true;
             _withPending = Is(i, "WITH");
             if (_tsql && _batchFirst && StartsRoutine(i)) _routine = true;
+            _compound = !_tsql && StartsCompound(i);
             _batchFirst = false;
         }
 
@@ -80,6 +83,9 @@ internal sealed class StatementShape(string script, IReadOnlyList<SqlToken> toke
             if (!(i > 0 && Is(i - 1, "END"))) _depth++;
         }
         else if (_tsql && Is(i, "BEGIN") && !IsStatementBegin(i)) _depth++;
+        else if (_compound && Is(i, "BEGIN") && (kind != DbKind.Postgres || Is(i + 1, "ATOMIC"))) _depth++;
+        // END IF / LOOP / WHILE / REPEAT close a statement of the body, which never opened a level here.
+        else if (_compound && Is(i, "END") && (Is(i + 1, "IF") || Is(i + 1, "LOOP") || Is(i + 1, "WHILE") || Is(i + 1, "REPEAT"))) { }
         else if (Is(i, "END") && _depth > 0 && !Is(i + 1, "CONVERSATION")) _depth--;
     }
 
@@ -95,7 +101,9 @@ internal sealed class StatementShape(string script, IReadOnlyList<SqlToken> toke
     /// <summary>The ';' at token <paramref name="semicolon"/> does not end the open statement (T-SQL only).</summary>
     public bool HoldsSemicolon(int semicolon)
     {
-        if (!_tsql || !_started) return false;
+        if (!_started) return false;
+        // Under a custom DELIMITER the cut is the delimiter itself, never held: a body that does not balance cannot swallow it.
+        if (!_tsql) return _compound && _depth > 0 && tokens[semicolon].End - tokens[semicolon].Start == 1 && script[tokens[semicolon].Start] == ';';
         if (_depth > 0 || _routine) return true;
         // "IF a SELECT 1; ELSE SELECT 2": the ELSE still belongs to the IF.
         return Is(semicolon + 1, "ELSE");
@@ -159,6 +167,20 @@ internal sealed class StatementShape(string script, IReadOnlyList<SqlToken> toke
         else if (Is(at, "ALTER")) at++;
         else return false;
         return Is(at, "PROC") || Is(at, "PROCEDURE") || Is(at, "FUNCTION") || Is(at, "TRIGGER");
+    }
+
+    // CREATE [OR REPLACE] [TEMP] [DEFINER = u] TRIGGER / PROCEDURE / FUNCTION / EVENT: its body may be BEGIN ... END (SQLite
+    // trigger, MySQL / MariaDB program, PostgreSQL SQL-standard body). Other CREATEs name their object within a few words.
+    private bool StartsCompound(int i)
+    {
+        if (!Is(i, "CREATE")) return false;
+        for (var k = i + 1; k < tokens.Count && k <= i + 16 && tokens[k].Kind != SqlTokenKind.Semicolon; k++)
+        {
+            if (Is(k, "PROCEDURE") || Is(k, "FUNCTION") || Is(k, "TRIGGER") || Is(k, "EVENT")) return true;
+            if (Is(k, "TABLE") || Is(k, "VIEW") || Is(k, "INDEX") || Is(k, "DATABASE") || Is(k, "SCHEMA") || Is(k, "SEQUENCE")
+                || Is(k, "TYPE") || Is(k, "USER") || Is(k, "ROLE") || Is(k, "SERVER")) return false;
+        }
+        return false;
     }
 
     /// <summary>A part of a name (<c>@begin</c>, <c>#end</c>, <c>t.end</c>), not a keyword.</summary>
