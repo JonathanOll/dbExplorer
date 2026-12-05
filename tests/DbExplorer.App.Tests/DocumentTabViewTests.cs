@@ -64,10 +64,17 @@ public sealed class DocumentTabViewTests : IDisposable
         Item(("pk", new DocString("b")), ("sk", new DocNumber("2")), ("tags", new DocList([new DocString("x")]))),
     ], next is null ? null : new DocumentCursor([new KeyValuePair<string, DocumentValue>("pk", new DocString(next))]), 2, 0.5);
 
-    private async Task<(DocumentTabViewModel Tab, DocumentTabView View, Window Window)> Show(DocumentQuerySpec? spec = null, bool read = true)
+    private readonly ScriptedEditorDialogs _editors = new();
+
+    private async Task<(DocumentTabViewModel Tab, DocumentTabView View, Window Window)> Show(
+        DocumentQuerySpec? spec = null, bool read = true, bool editing = false, bool readOnly = false)
     {
-        var tab = new DocumentTabViewModel(_conn, "orders",
-            new DocumentTabHooks((c, ct) => _fx.Sessions.GetOrOpenDocumentAsync(c, ct), _fx.Dialogs, _fx.Status), spec);
+        var conn = readOnly ? _conn with { ReadOnly = true } : _conn;
+        var hooks = editing
+            ? new DocumentTabHooks((c, ct) => _fx.Sessions.GetOrOpenDocumentAsync(c, ct), _fx.Dialogs, _fx.Status,
+                new DocumentWriteGate(new ProductionGuard(new FakeProductionDialogs())), id => _fx.Sessions.FindDocument(id), _ => true, _editors)
+            : new DocumentTabHooks((c, ct) => _fx.Sessions.GetOrOpenDocumentAsync(c, ct), _fx.Dialogs, _fx.Status);
+        var tab = new DocumentTabViewModel(conn, "orders", hooks, spec);
         var view = new DocumentTabView { DataContext = tab };
         var window = new Window { Content = view, Width = 1200, Height = 700 };
         window.Show();
@@ -273,14 +280,113 @@ public sealed class DocumentTabViewTests : IDisposable
         var edit = items.Single(i => Equals(i.Header, "Edit…"));
         Assert.True(edit.IsVisible);
         Assert.False(edit.IsEnabled);
-        Assert.Equal("Editing DynamoDB items is not available yet.", ToolTip.GetTip(edit));
+        Assert.Equal(DocumentTabViewModel.ReadFirstText, ToolTip.GetTip(edit));   // no session known: nothing to write to
         Assert.DoesNotContain(items, i => Equals(i.Header, "Edit cell") && i.IsVisible);
+        Assert.DoesNotContain(items, i => Equals(i.Header, "Delete row") && i.IsVisible);
+        Assert.DoesNotContain(items, i => Equals(i.Header, "Add row") && i.IsVisible);
 
         copyAs.Single(i => Equals(i.Header, "JSON")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
         await Pump();
         var copied = await window.Clipboard!.TryGetTextAsync();
         Assert.Equal(DocumentValueFormat.ItemToJson(Item(("pk", new DocString("a")), ("sk", new DocNumber("1")), ("name", new DocString("Ada"))), indented: true), copied);
         menu.Close();
+        window.Close();
+    }
+
+    private async Task<(ContextMenu Menu, List<MenuItem> Items, ResultGrid Grid, Window Window, DocumentTabViewModel Tab)> OpenCellMenu(
+        bool editing, bool readOnly = false)
+    {
+        Describe();
+        TwoItems();
+        var (tab, view, window) = await Show(editing: editing, readOnly: readOnly);
+        var grid = Named<ResultGrid>(view, "ItemsGrid");
+        var cell = grid.GetVisualDescendants().OfType<GridCell>().First(c => c.Text == "Ada");
+        var at = cell.TranslatePoint(new Point(cell.Bounds.Width / 2, cell.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(at, MouseButton.Right);
+        window.MouseUp(at, MouseButton.Right);
+        await Pump();
+        var menu = grid.Grid.ContextMenu!;
+        Assert.True(menu.IsOpen);
+        return (menu, menu.Items.OfType<MenuItem>().ToList(), grid, window, tab);
+    }
+
+    [AvaloniaFact]
+    public async Task CellMenu_ItemEntries_EnabledWhenAllowed_AndEditOpensTheEditorOnce()
+    {
+        var (menu, items, _, window, _) = await OpenCellMenu(editing: true);
+
+        var edit = items.Single(i => Equals(i.Header, "Edit…"));
+        var create = items.Single(i => Equals(i.Header, "New item"));
+        var delete = items.Single(i => Equals(i.Header, "Delete item"));
+        Assert.All(new[] { edit, create, delete }, i => { Assert.True(i.IsVisible); Assert.True(i.IsEnabled); });
+        Assert.Contains("danger", delete.Classes);
+
+        edit.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+        await Pump();
+        Assert.Single(_editors.Opened);
+        menu.Close();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task CellMenu_ItemEntries_OnAReadOnlyConnection_AreVisibleAndSayWhy()
+    {
+        var (menu, items, _, window, _) = await OpenCellMenu(editing: true, readOnly: true);
+
+        foreach (var header in new[] { "Edit…", "New item", "Delete item" })
+        {
+            var item = items.Single(i => Equals(i.Header, header));
+            Assert.True(item.IsVisible);
+            Assert.False(item.IsEnabled);
+            Assert.Equal(DocumentWriteGate.ReadOnlyText, ToolTip.GetTip(item));
+        }
+        Assert.Empty(_editors.Opened);
+        menu.Close();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task ToolbarItemButtons_HaveNameAndTooltip_AndSayWhyWhenOff()
+    {
+        Describe();
+        TwoItems();
+        var (tab, view, window) = await Show(editing: true);
+
+        var create = Named<Button>(view, "NewItemButton");
+        var edit = Named<Button>(view, "EditItemButton");
+        var delete = Named<Button>(view, "DeleteItemButton");
+        Assert.Equal(["New item", "Edit item", "Delete item"], new[] { create, edit, delete }.Select(b => AutomationProperties.GetName(b)));
+        Assert.True(create.IsEnabled);
+        Assert.Equal("New item", ToolTip.GetTip(create));
+        Assert.False(edit.IsEnabled);
+        Assert.Equal(DocumentTabViewModel.SelectOneText, ToolTip.GetTip(edit));
+        Assert.False(delete.IsEnabled);
+        Assert.Equal(DocumentTabViewModel.SelectOneText, ToolTip.GetTip(delete));
+
+        tab.SelectedRowIndex = 0;
+        await Pump(4);
+        Assert.True(edit.IsEnabled);
+        Assert.Equal("Edit item", ToolTip.GetTip(edit));
+        Assert.True(delete.IsEnabled);
+        Assert.Equal("Delete item", ToolTip.GetTip(delete));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task ToolbarItemButtons_OnAReadOnlyConnection_AreAllDimmedWithTheReason()
+    {
+        Describe();
+        TwoItems();
+        var (tab, view, window) = await Show(editing: true, readOnly: true);
+        tab.SelectedRowIndex = 0;
+        await Pump(4);
+
+        foreach (var name in new[] { "NewItemButton", "EditItemButton", "DeleteItemButton" })
+        {
+            var b = Named<Button>(view, name);
+            Assert.False(b.IsEnabled);
+            Assert.Equal(DocumentWriteGate.ReadOnlyText, ToolTip.GetTip(b));
+        }
         window.Close();
     }
 

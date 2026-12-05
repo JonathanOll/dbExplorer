@@ -20,7 +20,7 @@ public sealed class DisabledFeatureTests : IDisposable
     private const string NoSqlExport = "Not available for DynamoDB. Export as JSON or CSV.";
     private const string NotAvailable = "Not available for DynamoDB.";
     private const string NoDataSearch = "Would require a full Scan of every table.";
-    private const string NoEdit = "Editing DynamoDB items is not available yet.";
+    private const string OneByOne = "DynamoDB items are saved one at a time from the item editor.";
 
     private readonly FakeDocumentDriver _driver = new();
     private readonly TreeFixture _fx;
@@ -77,10 +77,9 @@ public sealed class DisabledFeatureTests : IDisposable
     [InlineData("palette-add-to-group", NotAvailable)]
     [InlineData("palette-upgrade", NotAvailable)]
     [InlineData("search-connection", NoDataSearch)]
-    [InlineData("grid-edit", NoEdit)]
-    [InlineData("palette-add-row", NoEdit)]
-    [InlineData("palette-review-save", NoEdit)]
-    [InlineData("palette-revert", NoEdit)]
+    [InlineData("palette-add-row", OneByOne)]
+    [InlineData("palette-review-save", OneByOne)]
+    [InlineData("palette-revert", OneByOne)]
     public void Feature_OnADocumentConnection_SaysWhy(string surface, string expected)
     {
         Assert.Equal(expected, Reason(surface));
@@ -118,6 +117,26 @@ public sealed class DisabledFeatureTests : IDisposable
     }
 
     [Fact]
+    public void GridEdit_OnARestoredTab_SaysReadFirst()
+    {
+        Assert.Equal(DocumentTabViewModel.ReadFirstText, Reason("grid-edit"));
+    }
+
+    [Fact]
+    public void TheOldNotAvailableYetText_IsGoneFromTheProduct()
+    {
+        var root = AppContext.BaseDirectory;
+        while (root is not null && !Directory.Exists(Path.Combine(root, "src"))) root = Path.GetDirectoryName(root);
+        Assert.NotNull(root);
+        var hits = Directory.EnumerateFiles(Path.Combine(root!, "src"), "*.*", SearchOption.AllDirectories)
+            .Where(f => f.EndsWith(".cs") || f.EndsWith(".axaml"))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .Where(f => File.ReadAllText(f).Contains("items is not available yet"))
+            .ToList();
+        Assert.Empty(hits);
+    }
+
+    [Fact]
     public void Texts_ComeFromOneSource()
     {
         Assert.Equal(NoPlan, ConnectionNodeViewModel.NoPlanTipFor(DbKind.DynamoDb));
@@ -125,7 +144,7 @@ public sealed class DisabledFeatureTests : IDisposable
         Assert.Equal(NoSqlExport, ConnectionNodeViewModel.NoSqlExportTipFor(DbKind.DynamoDb));
         Assert.Equal(NotAvailable, ConnectionNodeViewModel.NotAvailableTip(DbKind.DynamoDb));
         Assert.Equal(NoDataSearch, ConnectionNodeViewModel.NoDataSearchTip);
-        Assert.Equal(NoEdit, ConnectionNodeViewModel.NoEditTipFor(DbKind.DynamoDb));
+        Assert.Equal(OneByOne, ConnectionNodeViewModel.ItemEditorTipFor(DbKind.DynamoDb));
     }
 
     [Fact]

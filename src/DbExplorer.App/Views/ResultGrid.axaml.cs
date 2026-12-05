@@ -1170,8 +1170,34 @@ public partial class ResultGrid : UserControl
         };
         var addItem = new MenuItem { Header = "Add row", InputGesture = new KeyGesture(Key.Insert) };
         addItem.Click += (_, _) => AddRowAndEdit();
-        // Rows of documents cannot be edited yet: the entry is there, dimmed, and says why.
+        // Items of a document table: the entries are always there, dimmed with the reason when they cannot run.
         var documentEditItem = new MenuItem { Header = "Edit…" };
+        var documentNewItem = new MenuItem { Header = "New item" };
+        var documentDeleteItem = new MenuItem { Header = "Delete item", Classes = { "danger" } };
+        documentEditItem.Click += async (_, _) =>
+        {
+            try
+            {
+                if (DocumentHost is { } host && _contextCell is { } c && RowIndexOf(c) is >= 0 and var row) await host.EditRowAsync(row);
+            }
+            catch (Exception) { /* the tab reports its own failures on its status line */ }
+        };
+        documentNewItem.Click += async (_, _) =>
+        {
+            try
+            {
+                if (DocumentHost is { } host) await host.NewItemAsync();
+            }
+            catch (Exception) { /* as above */ }
+        };
+        documentDeleteItem.Click += async (_, _) =>
+        {
+            try
+            {
+                if (DocumentHost is { } host && DocumentMenuRows() is { Count: > 0 } rows) await host.DeleteRowsAsync(rows);
+            }
+            catch (Exception) { /* as above */ }
+        };
         var editSeparator = new Separator();
 
         var (copyItems, copyOpening) = BuildCopyMenu();
@@ -1180,7 +1206,7 @@ public partial class ResultGrid : UserControl
         foreach (var item in new List<Control>([.. copyItems, .. compareItems])
                  {
                      new Separator(), viewItem, filterSeparator, filterItem, excludeItem, followItem,
-                     editSeparator, editItem, nullItem, deleteItem, restoreItem, addItem, documentEditItem,
+                     editSeparator, editItem, nullItem, deleteItem, restoreItem, addItem, documentEditItem, documentNewItem, documentDeleteItem,
                  })
             menu.Items.Add(item);
 
@@ -1218,9 +1244,21 @@ public partial class ResultGrid : UserControl
             {
                 editSeparator.IsVisible = true;
                 Explain(documentEditItem, documents.EditDisabledReasonFor(_contextCell is { } cc ? RowIndexOf(cc) : -1));
+                Explain(documentNewItem, documents.NewDisabledReason);
+                Explain(documentDeleteItem, documents.DeleteDisabledReasonFor(DocumentMenuRows()));
             }
+            documentNewItem.IsVisible = documents is not null;
+            documentDeleteItem.IsVisible = documents is not null;
         };
         return menu;
+    }
+
+    /// <summary>The grid rows a document menu entry acts on: the selected rows when the clicked one is among them, else the clicked one.</summary>
+    private List<int> DocumentMenuRows()
+    {
+        var clicked = _contextCell is { } c ? RowIndexOf(c) : -1;
+        var selected = SelectedRows.Select(r => (ItemsSource as IList)?.IndexOf(r) ?? -1).Where(i => i >= 0).ToList();
+        return selected.Count > 0 && selected.Contains(clicked) ? selected : clicked >= 0 ? [clicked] : [];
     }
 
     private const string DeletedRowReason = "The row is marked for deletion: restore it first";

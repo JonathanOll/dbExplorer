@@ -41,7 +41,7 @@ public sealed record EngineCapabilities(
     private static readonly EngineCapabilities DynamoDb = new(
         EngineFamily.Document, HasSqlScripts: false, HasPartiQl: true, HasPlans: false, HasStatistics: false, HasDiagrams: false, HasGroups: false,
         HasSqlExport: false, HasSchemaCompare: false, HasUpgrade: false, HasDataSearch: false,
-        HasTableTabs: true, HasItemEditing: false, ExactCount: false,
+        HasTableTabs: true, HasItemEditing: true, ExactCount: false,
         OffsetPaging: false, HasNetworkEndpoint: false, DefaultPort: null, ReadOnlyByDefault: true);
 
     public static EngineCapabilities For(DbKind kind) => kind switch

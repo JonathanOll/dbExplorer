@@ -124,7 +124,11 @@ public sealed partial class DocumentTabViewModel : IDocumentGridHost
         RowsReplaced();
     }
 
-    partial void OnNotLoadedChanged(bool value) => OnPropertyChanged(nameof(ShowFirstRead));
+    partial void OnNotLoadedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowFirstRead));
+        RaiseEditingState();
+    }
 
     // ---- the grid's cell menu ----
 

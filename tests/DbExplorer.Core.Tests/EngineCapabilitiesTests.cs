@@ -15,7 +15,7 @@ public class EngineCapabilitiesTests
         });
 
     [Fact]
-    public void HasItemEditing_IsDarkAndOnlyForDocumentEngines() =>
+    public void HasItemEditing_IsOnlyForDocumentEngines() =>
         Assert.All(Enum.GetValues<DbKind>(), k =>
         {
             var caps = EngineCapabilities.For(k);
@@ -24,8 +24,12 @@ public class EngineCapabilitiesTests
         });
 
     [Fact]
-    public void DynamoDb_ItemEditing_IsStillDark() =>
-        Assert.False(EngineCapabilities.For(DbKind.DynamoDb).HasItemEditing);
+    public void DynamoDb_ItemEditing_IsOn_ButConnectionsStayReadOnlyByDefault()
+    {
+        var caps = EngineCapabilities.For(DbKind.DynamoDb);
+        Assert.True(caps.HasItemEditing);
+        Assert.True(caps.ReadOnlyByDefault);
+    }
 
     [Theory]
     [InlineData(DbKind.Postgres, false, false, true, 5432)]

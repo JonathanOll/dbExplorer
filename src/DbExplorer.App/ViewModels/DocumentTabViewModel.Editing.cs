@@ -47,6 +47,7 @@ public sealed partial class DocumentTabViewModel
     public const string IndexReadText = "Items read through an index may be incomplete: open the table itself to edit.";
     public const string SelectOneText = "Select one item.";
     public const string DeleteOneText = "Delete one item at a time.";
+    public const string EditingOffText = "Editing items is not available for this connection.";
     public const string DescribingText = "Describing the table…";
     public const string SavedText = "Saved the item.";
     public const string CreatedText = "Created the item.";
@@ -70,7 +71,7 @@ public sealed partial class DocumentTabViewModel
     /// <summary>The reasons shared by every write, first match wins; null when the tab can write.</summary>
     private string? WriteDisabledReason()
     {
-        if (!EditingAvailable) return ConnectionNodeViewModel.NoEditTipFor(Connection.Kind);
+        if (!EditingAvailable) return EditingOffText;
         var session = LiveSession;
         if (session is not null ? session.Config.ReadOnly : Connection.ReadOnly) return DocumentWriteGate.ReadOnlyText;
         if (session is null || _applied is null || NotLoaded) return ReadFirstText;
@@ -93,6 +94,31 @@ public sealed partial class DocumentTabViewModel
 
     /// <summary>Why New is off (Duplicate also needs a row: see <see cref="EditDisabledReasonFor"/>).</summary>
     public string? NewDisabledReason => WriteDisabledReason() ?? (Description is null ? DescribingText : null);
+
+    /// <summary>Why Edit is off for the selected row (null: it can run); the toolbar and the palette read it.</summary>
+    public string? EditItemTipReason => EditDisabledReasonFor(SelectedRowIndex);
+
+    /// <summary>Why Delete is off for the selected row (null: it can run).</summary>
+    public string? DeleteItemTipReason => DeleteDisabledReasonFor([SelectedRowIndex]);
+
+    public bool CanEditItem => EditItemTipReason is null;
+    public bool CanNewItem => NewDisabledReason is null;
+    public bool CanDeleteItem => DeleteItemTipReason is null;
+    public string EditItemTip => EditItemTipReason ?? "Edit item";
+    public string NewItemTip => NewDisabledReason ?? "New item";
+    public string DeleteItemTip => DeleteItemTipReason ?? "Delete item";
+
+    /// <summary>Repaints the toolbar buttons when what decides their state changed (selection, description, loading).</summary>
+    private void RaiseEditingState()
+    {
+        foreach (var name in (ReadOnlySpan<string>)[nameof(EditItemTipReason), nameof(DeleteItemTipReason), nameof(CanEditItem),
+                     nameof(CanNewItem), nameof(CanDeleteItem), nameof(EditItemTip), nameof(NewItemTip), nameof(DeleteItemTip)])
+            OnPropertyChanged(name);
+    }
+
+    string? IDocumentGridHost.NewDisabledReason => NewDisabledReason;
+
+    Task IDocumentGridHost.NewItemAsync() => OpenEditorAsync(DocumentEditMode.Create, -1);
 
     string? IDocumentGridHost.EditDisabledReasonFor(int row) => EditDisabledReasonFor(row);
 

@@ -74,8 +74,11 @@ public sealed partial class DocumentTabViewModel
         _writeCts?.Cancel();
     }
 
+    partial void OnItemsChanged(IReadOnlyList<DocumentItem> value) => RaiseEditingState();
+
     partial void OnDescriptionChanged(TableDescription? value)
     {
+        RaiseEditingState();
         OnPropertyChanged(nameof(IndexChoices));
         OnPropertyChanged(nameof(IndexChoice));
         OnKeySchemaChanged();

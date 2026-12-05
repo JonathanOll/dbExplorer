@@ -58,6 +58,13 @@
               <Border Classes="vsep" />
               <ToggleButton x:Name="ItemViewerToggle" Theme="{StaticResource DbxToolButton}" Classes="tooltoggle" Tag="{StaticResource IconItem}"
                             IsChecked="{Binding ShowItemViewer}" ToolTip.Tip="Show the selected item" AutomationProperties.Name="Show the selected item" />
+              <Border Classes="vsep" />
+              <Button x:Name="NewItemButton" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconAdd}" Command="{Binding NewItemCommand}"
+                      IsEnabled="{Binding CanNewItem}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding NewItemTip}" AutomationProperties.Name="New item" />
+              <Button x:Name="EditItemButton" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconEdit}" Command="{Binding EditItemCommand}"
+                      IsEnabled="{Binding CanEditItem}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding EditItemTip}" AutomationProperties.Name="Edit item" />
+              <Button x:Name="DeleteItemButton" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconDelete}" Command="{Binding DeleteItemCommand}"
+                      IsEnabled="{Binding CanDeleteItem}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding DeleteItemTip}" AutomationProperties.Name="Delete item" />
             </StackPanel>
           </Border>
 

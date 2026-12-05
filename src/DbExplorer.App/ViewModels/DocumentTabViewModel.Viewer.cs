@@ -28,7 +28,11 @@ public sealed partial class DocumentTabViewModel
     /// <summary>What the viewer says instead of an item; null when it shows one.</summary>
     public string? ItemViewerHint => SelectedItem is null ? NoItemSelectedText : null;
 
-    partial void OnSelectedRowIndexChanged(int value) => UpdateSelectedItem();
+    partial void OnSelectedRowIndexChanged(int value)
+    {
+        UpdateSelectedItem();
+        RaiseEditingState();
+    }
 
     partial void OnSelectedItemChanged(DocumentItemViewModel? value)
     {

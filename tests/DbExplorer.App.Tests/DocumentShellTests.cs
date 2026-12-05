@@ -179,7 +179,7 @@ public sealed class DocumentShellTests : IDisposable
     }
 
     [Fact]
-    public void ProductionNotice_Writable_NamesTheEndpoint_AndNoConfirmation()
+    public void ProductionNotice_Writable_NamesTheEndpoint_AndSaysWritesAsk()
     {
         var config = _doc with
         {
@@ -190,7 +190,7 @@ public sealed class DocumentShellTests : IDisposable
 
         var tab = new DocumentTabViewModel(config, "orders", new DocumentTabHooks((_, _) => throw new InvalidOperationException(), _fx.Dialogs));
 
-        Assert.Equal("Production · Orders (AWS) · http://127.0.0.1:8000", tab.ProductionNotice);
+        Assert.Equal("Production · Orders (AWS) · http://127.0.0.1:8000. Writes ask for confirmation.", tab.ProductionNotice);
     }
 
     [Fact]

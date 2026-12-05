@@ -15,6 +15,12 @@ public interface IDocumentGridHost
     /// <summary>Why deleting these grid rows is off; null when it can run.</summary>
     string? DeleteDisabledReasonFor(IReadOnlyList<int> rows);
 
+    /// <summary>Why creating an item is off; null when it can run.</summary>
+    string? NewDisabledReason { get; }
+
+    /// <summary>Opens the item editor on a blank item.</summary>
+    Task NewItemAsync();
+
     /// <summary>Opens the item editor on this row (wired by the shell).</summary>
     Task EditRowAsync(int row);
 

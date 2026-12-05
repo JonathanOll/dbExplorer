@@ -74,8 +74,8 @@ public sealed class DocumentEditingTests : IDisposable
         _editing = false;
         var tab = Tab();
 
-        Assert.Equal(ConnectionNodeViewModel.NoEditTipFor(DbKind.DynamoDb), tab.EditDisabledReasonFor(0));
-        Assert.Equal(ConnectionNodeViewModel.NoEditTipFor(DbKind.DynamoDb), tab.DeleteDisabledReasonFor([0]));
+        Assert.Equal(DocumentTabViewModel.EditingOffText, tab.EditDisabledReasonFor(0));
+        Assert.Equal(DocumentTabViewModel.EditingOffText, tab.DeleteDisabledReasonFor([0]));
     }
 
     [Fact]

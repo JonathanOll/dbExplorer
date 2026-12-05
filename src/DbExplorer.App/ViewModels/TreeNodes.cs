@@ -176,8 +176,8 @@ public sealed partial class ConnectionNodeViewModel(ConnectionConfig config) : T
     /// <summary>SQL INSERT / UPDATE export and copy on an engine without SQL: "Not available for DynamoDB. Export as JSON or CSV."</summary>
     public static string NoSqlExportTipFor(DbKind kind) => $"{NotAvailableTip(kind)} Export as JSON or CSV.";
 
-    /// <summary>Editing the items of a document table: "Editing DynamoDB items is not available yet."</summary>
-    public static string NoEditTipFor(DbKind kind) => $"Editing {kind.ShortName()} items is not available yet.";
+    /// <summary>Why the staged-edit entries (add row, save, revert) are off on a document table: its items are saved one at a time.</summary>
+    public static string ItemEditorTipFor(DbKind kind) => $"{kind.ShortName()} items are saved one at a time from the item editor.";
 
     /// <summary>The data search on an engine whose only way to look at every value is a billed full Scan.</summary>
     public const string NoDataSearchTip = "Would require a full Scan of every table.";

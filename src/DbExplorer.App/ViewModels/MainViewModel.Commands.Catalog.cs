@@ -124,8 +124,8 @@ public partial class MainViewModel
         var d = ActiveTab as DocumentTabViewModel;
         // A document table reloads like a table; the rest (columns, WHERE, count, edits) belongs to relational tables.
         var none = t is not null ? null : ActiveTab is DocumentTabViewModel ? NotForDocumentTables : "Open a table first";
-        // Adding, saving and reverting rows are the editing of a table: a document tab says editing is not there yet.
-        var noEdit = ActiveTab is DocumentTabViewModel { Connection: var dc } ? ConnectionNodeViewModel.NoEditTipFor(dc.Kind) : null;
+        // Adding, saving and reverting rows are the staged edits of a relational table: a document tab saves item by item.
+        var noEdit = ActiveTab is DocumentTabViewModel { Connection: var dc } ? ConnectionNodeViewModel.ItemEditorTipFor(dc.Kind) : null;
         var pending = noEdit ?? none ?? (t!.HasPendingEdits ? null : "No pending changes");
 
         yield return Entry("table.reload", "Table", "Reload the data", "IconRefresh", () => RefreshActiveTableAsync(),
@@ -144,6 +144,14 @@ public partial class MainViewModel
             d is not null ? (d.CanPrevious ? null : d.PreviousPageTip) : none ?? (t!.PageIndex > 0 ? null : "This is the first page"));
         yield return Entry("table.add-row", "Table", "Add a row", "IconAdd", Do(() => t!.AddRow()),
             noEdit ?? none ?? (t!.CanInsert ? null : t.AddRowTip), keywords: "insert new");
+        // Item editing of a document table: no key, the editor and the confirmations are the write path.
+        var notDocument = d is null ? "Open a DynamoDB table first" : null;
+        yield return Entry("table.new-item", "Table", "New item", "IconAdd", () => d!.NewItemCommand.ExecuteAsync(null),
+            notDocument ?? d!.NewDisabledReason, keywords: "create add document");
+        yield return Entry("table.edit-item", "Table", "Edit item", "IconEdit", () => d!.EditItemCommand.ExecuteAsync(null),
+            notDocument ?? d!.EditItemTipReason, keywords: "change update document");
+        yield return Entry("table.delete-item", "Table", "Delete item", "IconDelete", () => d!.DeleteItemCommand.ExecuteAsync(null),
+            notDocument ?? d!.DeleteItemTipReason, keywords: "remove document");
         yield return Entry("table.review-save", "Table", "Review and save changes…", "IconSave", () => t!.ReviewAndSaveAsync(),
             pending, "apply commit edits");
         yield return Entry("table.revert", "Table", "Revert pending changes", "IconUndo", Do(() => t!.Revert()), pending, keywords: "discard undo");
