@@ -137,19 +137,23 @@ public static class ScriptParameters
         var declared = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         bool inDeclare = false, expectVariable = false, inExec = false;
         var depth = 0;
+        var cases = 0;   // open CASE ... END: that END closes an expression, not a statement
         for (var k = 0; k < tokens.Count; k++)
         {
             var t = tokens[k];
             if (t.Kind == SqlTokenKind.Semicolon)
             {
                 inDeclare = inExec = expectVariable = false;
-                depth = 0;
+                depth = cases = 0;
                 continue;
             }
             if (t.Kind == SqlTokenKind.Word)
             {
                 var w = Word(sql, t);
-                if (depth == 0 && StatementWords.Contains(w))
+                if (SqlLexer.IsNamePart(sql, tokens, k)) continue;   // @end, #case
+                if (w.Equals("CASE", StringComparison.OrdinalIgnoreCase)) cases++;
+                else if (cases > 0 && w.Equals("END", StringComparison.OrdinalIgnoreCase)) { cases--; continue; }
+                if (depth == 0 && cases == 0 && StatementWords.Contains(w))
                 {
                     inDeclare = w.Equals("DECLARE", StringComparison.OrdinalIgnoreCase);
                     expectVariable = inDeclare;

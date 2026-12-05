@@ -76,7 +76,13 @@ public static class ReadOnlyGuard
 
     private static readonly HashSet<string> SqlServerVerbs = new(StringComparer.OrdinalIgnoreCase)
     {
-        "RECONFIGURE", "WRITETEXT", "UPDATETEXT", "SETUSER",
+        "RECONFIGURE", "WRITETEXT", "UPDATETEXT", "SETUSER", "COMMIT", "ROLLBACK", "SAVE", "IMPLICIT_TRANSACTIONS",
+    };
+
+    // In WriteVerbs for the other engines; T-SQL has no such statement, so they are plain names there (a column called "call").
+    private static readonly HashSet<string> NotTSqlVerbs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CALL", "RENAME", "VACUUM", "REINDEX", "ATTACH", "DETACH",
     };
 
     // SQLite pragmas that only read, whatever their arguments.
@@ -160,6 +166,9 @@ public static class ReadOnlyGuard
             }
         }
 
+        if (kind == DbKind.SqlServer && IsSqlServerControl(sql, tokens, i, to, first))
+            return HasWriteVerb(sql, tokens, i + 1, to, kind);
+
         switch (first)
         {
             case "SELECT":
@@ -174,6 +183,32 @@ public static class ReadOnlyGuard
                 return true;
         }
     }
+
+    // T-SQL control flow and variable statements: reads in themselves, so what they hold decides (IF a SELECT 1 ELSE DELETE ...
+    // is still found by HasWriteVerb). A plain SET option, USE, BEGIN TRAN, COMMIT... stay writes: they change the session.
+    private static bool IsSqlServerControl(string sql, List<SqlToken> tokens, int i, int to, string first)
+    {
+        switch (first)
+        {
+            case "DECLARE": case "IF": case "ELSE": case "WHILE": case "END": case "PRINT": case "RETURN":
+            case "OPEN": case "CLOSE": case "DEALLOCATE": case "FETCH":
+                return true;
+            case "BEGIN":
+                return !(i + 1 < to && tokens[i + 1].Kind == SqlTokenKind.Word && IsTransactionWord(Word(sql, tokens[i + 1])));
+            case "SET":
+                // SET @v = ..., SET NOCOUNT ON: not SET XACT_ABORT / IMPLICIT_TRANSACTIONS / IDENTITY_INSERT...
+                if (i + 1 >= to) return false;
+                return IsChar(sql, tokens[i + 1], '@')
+                    || tokens[i + 1].Kind == SqlTokenKind.Word && Word(sql, tokens[i + 1]).Equals("NOCOUNT", StringComparison.OrdinalIgnoreCase);
+            default:
+                return false;
+        }
+    }
+
+    private static bool IsTransactionWord(string word) =>
+        word.Equals("TRAN", StringComparison.OrdinalIgnoreCase) || word.Equals("TRANSACTION", StringComparison.OrdinalIgnoreCase)
+        || word.Equals("DISTRIBUTED", StringComparison.OrdinalIgnoreCase) || word.Equals("DIALOG", StringComparison.OrdinalIgnoreCase)
+        || word.Equals("CONVERSATION", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>PRAGMA [schema.]name [= value | (value)]: only whitelisted read forms are allowed.</summary>
     private static bool IsWritePragma(string sql, List<SqlToken> tokens, int from, int to)
@@ -208,11 +243,17 @@ public static class ReadOnlyGuard
             if (kind == DbKind.Postgres && IsEscapedCall(sql, tokens, i, to)) return true;
             if (tokens[i].Kind != SqlTokenKind.Word) continue;
             var word = Word(sql, tokens[i]);
+            // @update, @@delete, #commit: a variable or temp table that is named like a verb.
+            if (kind is DbKind.SqlServer or DbKind.MySql && i > 0 && tokens[i - 1].Kind == SqlTokenKind.Other
+                && tokens[i - 1].End == tokens[i].Start && sql[tokens[i - 1].Start] is '@' or '#') continue;
             // INTO OUTFILE writes a file on the server; "INTO" may be glued to a number ("1e1into"), these never are.
             if (kind == DbKind.MySql && (word.Equals("OUTFILE", StringComparison.OrdinalIgnoreCase)
                 || word.Equals("DUMPFILE", StringComparison.OrdinalIgnoreCase))) return true;
             if (kind == DbKind.SqlServer && IsSqlServerVerb(sql, tokens, i, to, word)) return true;
-            if (!WriteVerbs.Contains(word)) continue;
+            if (!WriteVerbs.Contains(word) || kind == DbKind.SqlServer && NotTSqlVerbs.Contains(word)) continue;
+            // FETCH c INTO @a reads a row into variables; every other INTO creates or fills a table.
+            if (kind == DbKind.SqlServer && word.Equals("INTO", StringComparison.OrdinalIgnoreCase)
+                && i + 1 < to && IsChar(sql, tokens[i + 1], '@') && i > from) continue;
 
             // "SELECT ... FOR UPDATE" / "FOR NO KEY UPDATE" only lock rows; they are not writes.
             if (word.Equals("UPDATE", StringComparison.OrdinalIgnoreCase) && i > from
@@ -230,6 +271,8 @@ public static class ReadOnlyGuard
     // transaction protecting a read-only connection (SQL Server 17 wants a ";" before DISABLE TRIGGER; kept strict).
     private static bool IsSqlServerVerb(string sql, List<SqlToken> tokens, int i, int to, string word) =>
         SqlServerVerbs.Contains(word)
+        || word.Equals("BEGIN", StringComparison.OrdinalIgnoreCase) && i + 1 < to && tokens[i + 1].Kind == SqlTokenKind.Word
+            && IsTransactionWord(Word(sql, tokens[i + 1]))
         || (word.Equals("DISABLE", StringComparison.OrdinalIgnoreCase) || word.Equals("ENABLE", StringComparison.OrdinalIgnoreCase))
         && i + 1 < to && tokens[i + 1].Kind == SqlTokenKind.Word && Word(sql, tokens[i + 1]).Equals("TRIGGER", StringComparison.OrdinalIgnoreCase);
 

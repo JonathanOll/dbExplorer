@@ -85,7 +85,8 @@ internal static class SqlLexer
         while (i < s.Length)
         {
             var c = s[i];
-            if (o.PostgresWords ? IsPostgresBlank(c) : char.IsWhiteSpace(c)) { i++; continue; }
+            // A byte-order mark that survived decoding (U+FEFF) is blank for the server too, never a token.
+            if (o.PostgresWords ? IsPostgresBlank(c) : char.IsWhiteSpace(c) || c == '\uFEFF') { i++; continue; }
 
             if (o.Delimiters)
             {
@@ -159,6 +160,12 @@ internal static class SqlLexer
         }
         return tokens;
     }
+
+    /// <summary>
+    /// A word that is part of a name (<c>@end</c>, <c>#begin</c>, <c>$action</c>, <c>t.end</c>), not the keyword it spells.
+    /// </summary>
+    internal static bool IsNamePart(string s, IReadOnlyList<SqlToken> tokens, int i) =>
+        i > 0 && tokens[i - 1] is { Kind: SqlTokenKind.Other } p && p.End == tokens[i].Start && s[p.Start] is '@' or '#' or '.' or '$';
 
     internal static char Peek(string s, int i) => i < s.Length ? s[i] : '\0';
 

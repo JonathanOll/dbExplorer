@@ -51,7 +51,7 @@ public class ScriptBatchSplitTests
     [Theory]
     [InlineData("DECLARE @x int = 1;\nDELETE FROM t")]
     [InlineData("SELECT 1;\nDECLARE @x int = 1\nDELETE FROM t")]
-    [InlineData("DECLARE @x int = 1\nSELECT @x")]
+    [InlineData("DECLARE @x int = 1\nUPDATE t SET a = @x")]
     public async Task WholeBatch_CannotSlipPastTheGuards(string script)
     {
         var batch = Assert.Single(ScriptSplitter.SplitForRun(script, DbKind.SqlServer));

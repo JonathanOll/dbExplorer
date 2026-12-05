@@ -1,0 +1,135 @@
+using DbExplorer.Core.Model;
+using DbExplorer.Core.Scripting;
+
+namespace DbExplorer.Core.Tests;
+
+/// <summary>Valid read-only T-SQL is never refused and never rewritten wrongly; a write hidden in control flow is still caught.</summary>
+public class TSqlGuardAndRewriteTests
+{
+    private const DbKind Ms = DbKind.SqlServer;
+
+    // ---- ReadOnlyGuard: reads ----
+
+    [Theory]
+    [InlineData(";WITH a AS (SELECT 1 x) SELECT * FROM a")]
+    [InlineData(";WITH a AS (SELECT 1 x), b AS (SELECT 2 y) SELECT * FROM a CROSS JOIN b")]
+    [InlineData("WITH r AS (SELECT 1 n UNION ALL SELECT n + 1 FROM r WHERE n < 5) SELECT * FROM r OPTION (MAXRECURSION 10)")]
+    [InlineData("DECLARE @d date = '2020-01-01'; SELECT * FROM t WHERE x > @d")]
+    [InlineData("DECLARE @d date = '2020-01-01'\nSELECT * FROM t WHERE x > @d")]
+    [InlineData("DECLARE @t TABLE (a int); SELECT * FROM @t")]
+    [InlineData("SET NOCOUNT ON; SELECT 1")]
+    [InlineData("DECLARE @n int; SET @n = (SELECT COUNT(*) FROM t); SELECT @n")]
+    [InlineData("IF EXISTS (SELECT 1 FROM t) SELECT 1 ELSE SELECT 2")]
+    [InlineData("IF @x = 1 SELECT 1; ELSE SELECT 2;")]
+    [InlineData("IF @x = 1 BEGIN SELECT 1; END ELSE BEGIN SELECT 2; END")]
+    [InlineData("WHILE @i < 3 BEGIN SELECT @i; SET @i += 1; END")]
+    [InlineData("BEGIN TRY SELECT 1/0; END TRY BEGIN CATCH SELECT ERROR_MESSAGE(); END CATCH")]
+    [InlineData("PRINT 'x'")]
+    [InlineData("SELECT TOP (10) PERCENT WITH TIES * FROM t ORDER BY a")]
+    [InlineData("SELECT a, SUM(b) OVER (PARTITION BY c ORDER BY d ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t")]
+    [InlineData("SELECT * FROM t CROSS APPLY (SELECT TOP 1 * FROM u WHERE u.id = t.id ORDER BY u.d DESC) x OUTER APPLY f(t.id) y")]
+    [InlineData("SELECT * FROM (SELECT a, b FROM t) s PIVOT (SUM(b) FOR a IN ([x], [y])) p")]
+    [InlineData("SELECT a FROM t FOR XML PATH('r'), ROOT('x')")]
+    [InlineData("SELECT a FROM t FOR JSON PATH, WITHOUT_ARRAY_WRAPPER")]
+    [InlineData("SELECT STRING_AGG(n, ',') WITHIN GROUP (ORDER BY n) FROM t")]
+    [InlineData("SELECT @@VERSION, @@ROWCOUNT, @@IDENTITY, $PARTITION.pf(1), N'x'")]
+    [InlineData("SELECT * FROM srv.db.dbo.tbl a JOIN db..other b ON a.id = b.id")]
+    [InlineData("SELECT * FROM t WITH (NOLOCK, INDEX(ix)) OPTION (RECOMPILE)")]
+    [InlineData("SELECT 'DELETE FROM t', [update], \"insert\", [a]]; drop] FROM t")]
+    [InlineData("SELECT * FROM t ORDER BY a OFFSET 5 ROWS FETCH NEXT 10 ROWS ONLY")]
+    [InlineData("SELECT call, rename, vacuum, reindex, attach, detach FROM t")]
+    [InlineData("DECLARE @update bit = 1, @delete bit = 0, @commit int; SELECT @update, @delete, @commit")]
+    [InlineData("DECLARE c CURSOR FOR SELECT a FROM t; OPEN c; FETCH NEXT FROM c INTO @a; CLOSE c; DEALLOCATE c")]
+    [InlineData("SELECT {fn NOW()}, {d '2020-01-01'}")]
+    [InlineData("SELECT 1 -- DELETE FROM t")]
+    [InlineData("SELECT 1 /* DELETE /* nested */ FROM t */")]
+    [InlineData("SELECT * FROM t WHERE a = 1;")]
+    public void SqlServer_ValidReads_AreNotWrites(string sql) => Assert.False(ReadOnlyGuard.IsWrite(sql, Ms), sql);
+
+    // ---- ReadOnlyGuard: writes ----
+
+    [Theory]
+    [InlineData("MERGE t USING s ON t.a = s.a WHEN MATCHED THEN UPDATE SET b = 1;")]
+    [InlineData("MERGE t USING s ON t.a = s.a WHEN NOT MATCHED BY SOURCE THEN DELETE OUTPUT $action;")]
+    [InlineData("IF 1 = 1 DELETE FROM t")]
+    [InlineData("IF 1 = 1 SELECT 1 ELSE UPDATE t SET a = 1")]
+    [InlineData("IF 1 = 1 BEGIN SELECT 1; INSERT INTO t VALUES (1); END")]
+    [InlineData("IF 1 = 1 SELECT 1; ELSE DELETE FROM t;")]
+    [InlineData("WHILE 1 = 1 BEGIN DELETE TOP (10) FROM t END")]
+    [InlineData("DECLARE @x int = 1; INSERT INTO t VALUES (@x)")]
+    [InlineData("DECLARE @x int = 1 UPDATE t SET a = @x")]
+    [InlineData("DECLARE @sql nvarchar(max) = N'DELETE t'; EXEC (@sql)")]
+    [InlineData("DECLARE @sql nvarchar(max) = N'DELETE t'; EXEC sp_executesql @sql")]
+    [InlineData("IF 1 = 1 EXEC p")]
+    [InlineData("BEGIN TRAN")]
+    [InlineData("BEGIN TRANSACTION; SELECT 1")]
+    [InlineData("COMMIT")]
+    [InlineData("IF 1 = 1 BEGIN COMMIT END")]
+    [InlineData("BEGIN TRY SELECT 1 END TRY BEGIN CATCH ROLLBACK END CATCH")]
+    [InlineData("BEGIN TRY SELECT 1 END TRY BEGIN CATCH BEGIN TRAN END CATCH")]
+    [InlineData("SET IMPLICIT_TRANSACTIONS OFF; SELECT 1")]
+    [InlineData("SET XACT_ABORT ON; SELECT 1")]
+    [InlineData("SET NOCOUNT ON; DELETE FROM t")]
+    [InlineData("SELECT * INTO #t FROM t")]
+    [InlineData("WITH c AS (SELECT 1 a) DELETE FROM c")]
+    [InlineData("WITH c AS (SELECT 1 a) UPDATE c SET a = 2")]
+    [InlineData("INSERT t OUTPUT inserted.a INTO @log VALUES (1)")]
+    [InlineData("SELECT 1; SELECT * FROM OPENQUERY(srv, 'select 1')")]
+    [InlineData("CREATE PROC p AS SELECT 1")]
+    [InlineData("TRUNCATE TABLE t")]
+    [InlineData("USE other")]
+    [InlineData("SELECT 1 DELETE FROM t")]
+    [InlineData("SELECT 1\nGO\nDELETE FROM t")]
+    [InlineData("")]
+    [InlineData("-- nothing")]
+    public void SqlServer_Writes_AreWrites(string sql) => Assert.True(ReadOnlyGuard.IsWrite(sql, Ms), sql);
+
+    // ---- RowLimitRewrite ----
+
+    [Theory]
+    [InlineData("SELECT @p AS p, a FROM t", "SELECT TOP (11) @p AS p, a FROM t")]
+    [InlineData("SELECT a, CASE WHEN @f = 1 THEN 1 ELSE 0 END FROM t", "SELECT TOP (11) a, CASE WHEN @f = 1 THEN 1 ELSE 0 END FROM t")]
+    [InlineData("SELECT * FROM t WHERE a = @a ORDER BY b OPTION (RECOMPILE)", "SELECT TOP (11) * FROM t WHERE a = @a ORDER BY b OPTION (RECOMPILE)")]
+    [InlineData("SELECT * FROM (SELECT a, b FROM t) s PIVOT (SUM(b) FOR a IN ([x], [y])) p", "SELECT TOP (11) * FROM (SELECT a, b FROM t) s PIVOT (SUM(b) FOR a IN ([x], [y])) p")]
+    [InlineData("SELECT * FROM t CROSS APPLY (SELECT TOP 1 * FROM u WHERE u.id = t.id) x", "SELECT TOP (11) * FROM t CROSS APPLY (SELECT TOP 1 * FROM u WHERE u.id = t.id) x")]
+    [InlineData("SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t",
+        "SELECT TOP (11) a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t")]
+    [InlineData("SELECT STRING_AGG(n, ',') WITHIN GROUP (ORDER BY n) FROM t", "SELECT TOP (11) STRING_AGG(n, ',') WITHIN GROUP (ORDER BY n) FROM t")]
+    [InlineData("SELECT * FROM srv.db.dbo.t a JOIN db..u b ON a.id = b.id", "SELECT TOP (11) * FROM srv.db.dbo.t a JOIN db..u b ON a.id = b.id")]
+    [InlineData("WITH a AS (SELECT 1 x), b AS (SELECT 2 y) SELECT * FROM a, b -- c", "WITH a AS (SELECT 1 x), b AS (SELECT 2 y) SELECT TOP (11) * FROM a, b -- c")]
+    [InlineData("/* lead */ SELECT /* mid */ a FROM t", "/* lead */ SELECT TOP (11) /* mid */ a FROM t")]
+    [InlineData("SELECT a FROM t WITH (NOLOCK)", "SELECT TOP (11) a FROM t WITH (NOLOCK)")]
+    [InlineData("SELECT a FROM t ORDER BY a;;", "SELECT TOP (11) a FROM t ORDER BY a;;")]
+    public void RowLimit_PlainReads_GetTop(string sql, string expected) =>
+        Assert.Equal(expected, RowLimitRewrite.Apply(sql, Ms, 11)?.Text);
+
+    [Theory]
+    [InlineData("SELECT TOP (10) PERCENT a FROM t")]
+    [InlineData("SELECT TOP 5 WITH TIES a FROM t ORDER BY a")]
+    [InlineData("SELECT TOP (@n) a FROM t")]
+    [InlineData("SELECT @x = a FROM t")]
+    [InlineData("SELECT @x += a FROM t")]
+    [InlineData("SELECT a, @x = b FROM t")]
+    [InlineData("SELECT a INTO #t FROM t")]
+    [InlineData("SELECT a FROM t FOR XML PATH('')")]
+    [InlineData("SELECT a FROM t FOR JSON AUTO")]
+    [InlineData("SELECT a FROM t ORDER BY a OFFSET 5 ROWS FETCH NEXT 10 ROWS ONLY")]
+    [InlineData("SELECT a FROM t UNION SELECT a FROM u")]
+    [InlineData("SELECT a FROM t EXCEPT SELECT a FROM u")]
+    [InlineData("SELECT a FROM t; SELECT b FROM u")]
+    [InlineData("SELECT 1")]
+    [InlineData("SELECT @@ROWCOUNT")]
+    [InlineData("WITH c AS (SELECT 1 a) DELETE FROM c")]
+    [InlineData("WITH c AS (SELECT 1 a) UPDATE c SET a = 2")]
+    [InlineData("WITH c AS (SELECT 1 a) INSERT INTO t SELECT * FROM c")]
+    [InlineData("WITH c AS (SELECT 1 a) MERGE t USING c ON 1 = 1 WHEN MATCHED THEN DELETE;")]
+    [InlineData("MERGE t USING s ON t.a = s.a WHEN MATCHED THEN DELETE;")]
+    [InlineData("IF 1 = 1 SELECT a FROM t ELSE SELECT b FROM u")]
+    [InlineData("DECLARE @x int = 1; SELECT a FROM t WHERE b = @x")]
+    [InlineData("BEGIN TRY SELECT a FROM t END TRY BEGIN CATCH SELECT 1 END CATCH")]
+    [InlineData("EXEC p")]
+    [InlineData("SELECT a FROM t OPTION (RECOMPILE); SELECT 2")]
+    [InlineData("(SELECT a FROM t)")]
+    [InlineData("SELECT a FROM t WHERE x = 1 SELECT 2")]
+    public void RowLimit_NotAPlainRead_IsLeftAlone(string sql) => Assert.Null(RowLimitRewrite.Apply(sql, Ms, 11));
+}

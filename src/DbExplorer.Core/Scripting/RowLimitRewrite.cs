@@ -81,7 +81,10 @@ internal static class RowLimitRewrite
                     if (--depth < 0) return null;
                     continue;
                 // SQL Server "SELECT @x = col", MySQL "SELECT @x := col": a limit changes what the variable ends up holding.
-                case SqlTokenKind.Other when depth == 0 && inSelectList && text is "@" && kind is DbKind.SqlServer or DbKind.MySql:
+                case SqlTokenKind.Other when depth == 0 && inSelectList && text is "@" && kind == DbKind.MySql:
+                    return null;
+                // A parameter in the select list ("SELECT @p AS p, a FROM t", "CASE WHEN @f = 1") is only an assignment as an item's start.
+                case SqlTokenKind.Other when depth == 0 && inSelectList && text is "@" && kind == DbKind.SqlServer && AssignsVariable(sql, tokens, i, last):
                     return null;
                 case SqlTokenKind.Other when depth == 0 && kind == DbKind.MySql && text is ":" && i < last && Text(sql, tokens[i + 1]) is "=":
                     return null;
@@ -111,6 +114,22 @@ internal static class RowLimitRewrite
         }
         // After the last real token: a trailing semicolon, "-- comment" or blank must not swallow it.
         return Insert(sql, tokens[last].End, $" LIMIT {limit}");
+    }
+
+    // "@x = expr", "@x += expr" at the start of a select item: the variable ends up holding the last row's value.
+    private static bool AssignsVariable(string sql, List<SqlToken> tokens, int at, int last)
+    {
+        if (at + 2 > last || tokens[at + 1].Kind != SqlTokenKind.Word || tokens[at + 1].Start != tokens[at].End) return false;
+        var before = tokens[at - 1];
+        var itemStart = before.Kind == SqlTokenKind.Other ? sql[before.Start] == ',' : before.Kind == SqlTokenKind.Word
+            && Text(sql, before) is var w && (Is(w, "SELECT") || Is(w, "DISTINCT") || Is(w, "ALL"));
+        if (!itemStart) return false;
+        var op = tokens[at + 2];
+        if (op.Kind != SqlTokenKind.Other) return false;
+        var c = sql[op.Start];
+        if (c == '=') return true;
+        // += -= *= /= %= &= |= ^=
+        return c is '+' or '-' or '*' or '/' or '%' or '&' or '|' or '^' && at + 3 <= last && sql[tokens[at + 3].Start] == '=' && tokens[at + 3].Start == op.End;
     }
 
     private static Rewritten Insert(string sql, int at, string text) => new(sql.Insert(at, text), at, text.Length);

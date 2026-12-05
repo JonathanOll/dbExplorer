@@ -40,16 +40,21 @@ public static partial class SqlCompletion
         bool IsChar(int i, char c) => i < to && tokens[i].Kind == SqlTokenKind.Other && s[tokens[i].Start] == c;
         bool IsReservedWord(int i) => tokens[i].Kind == SqlTokenKind.Word && SqlCompletionVocabulary.Reserved.Contains(Raw(tokens[i]));
 
+        // MERGE names its source after USING (elsewhere USING lists columns: JOIN b USING (id)) and its target right after MERGE.
+        var merge = false;
+        for (var k = from; k < to && !merge; k++) merge = IsKeyword(k, "MERGE");
+
         for (var i = from; i < to; i++)
         {
-            if (tokens[i].Kind != SqlTokenKind.Word || !ObjectWords.Contains(Raw(tokens[i]))) continue;
+            if (tokens[i].Kind != SqlTokenKind.Word) continue;
+            if (!ObjectWords.Contains(Raw(tokens[i])) && !(merge && (IsKeyword(i, "MERGE") || IsKeyword(i, "USING")))) continue;
             var allowAlias = !IsKeyword(i, "TABLE");
             var list = IsKeyword(i, "FROM");
 
             var j = i + 1;
             while (j < to)
             {
-                if (IsChar(j, '(') && (list || IsKeyword(i, "JOIN")))
+                if (IsChar(j, '(') && (list || IsKeyword(i, "JOIN") || IsKeyword(i, "USING")))
                 {
                     // A derived table: known by its alias only (its columns come from DerivedSources).
                     var close = Matching(tokens, s, j);
@@ -65,7 +70,13 @@ public static partial class SqlCompletion
                 {
                     var pos = tokens[j].Start;
                     var parts = new List<string> { first };
-                    while (IsChar(j + 1, '.') && Ident(j + 2) is { } next) { parts.Add(next); j += 2; }
+                    while (IsChar(j + 1, '.'))
+                    {
+                        // T-SQL "db..t": the schema is left out, not "db".
+                        if (IsChar(j + 2, '.') && Ident(j + 3) is { } skipped) { parts.Clear(); parts.Add(skipped); j += 3; }
+                        else if (Ident(j + 2) is { } next) { parts.Add(next); j += 2; }
+                        else break;
+                    }
                     string? alias = null;
                     if (allowAlias)
                     {
@@ -157,7 +168,7 @@ public static partial class SqlCompletion
                 }
             }
             else if (IsChar(i, '(') && IsKeyword(i + 1, "SELECT")
-                     && (IsKeyword(i - 1, "FROM") || IsKeyword(i - 1, "JOIN") || IsKeyword(i - 1, "APPLY") || IsKeyword(i - 1, "LATERAL") || IsChar(i - 1, ',')))
+                     && (IsKeyword(i - 1, "FROM") || IsKeyword(i - 1, "JOIN") || IsKeyword(i - 1, "USING") || IsKeyword(i - 1, "APPLY") || IsKeyword(i - 1, "LATERAL") || IsChar(i - 1, ',')))
             {
                 var close = Matching(tokens, s, i);
                 if (close < 0) continue;

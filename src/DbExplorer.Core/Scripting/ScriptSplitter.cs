@@ -25,15 +25,18 @@ public static class ScriptSplitter
     /// </summary>
     public static IReadOnlyList<ScriptStatement> SplitForRun(string script, DbKind kind)
     {
-        var statements = Split(script, kind);
-        if (kind != DbKind.SqlServer) return statements;
+        var raw = Split(script, kind);
+        if (kind != DbKind.SqlServer) return raw;
 
+        // Whole constructs ("IF a SELECT 1; ELSE SELECT 2", a CREATE PROCEDURE body) stay one statement: the ';' inside is not a cut.
+        var shaped = SplitCore(script, kind, blankLines: false, structure: true);
         var result = new List<ScriptStatement>();
         foreach (var batch in SplitCore(script, kind, blankLines: false, semicolons: false))
         {
-            var inside = statements.Where(s => s.Start >= batch.Start && s.End <= batch.End).ToList();
-            if (inside.Count > 1 && (DeclaresVariable(batch.Text) || HasBeginBlock(batch.Text))) result.Add(batch with { IsBatch = true });
-            else result.AddRange(inside);
+            var pieces = raw.Count(s => s.Start >= batch.Start && s.End <= batch.End);
+            if (pieces > 1 && (DeclaresVariable(batch.Text) || HasBeginBlock(batch.Text))) { result.Add(batch with { IsBatch = true }); continue; }
+            foreach (var s in shaped.Where(s => s.Start >= batch.Start && s.End <= batch.End))
+                result.Add(raw.Count(r => r.Start >= s.Start && r.End <= s.End) > 1 ? s with { IsBatch = true } : s);
         }
         return result;
     }
@@ -45,7 +48,8 @@ public static class ScriptSplitter
         var tokens = SqlLexer.Tokenize(text, SqlLexOptions.For(DbKind.SqlServer));
         for (var i = 0; i < tokens.Count; i++)
         {
-            if (!IsWord(text, tokens[i], "BEGIN")) continue;
+            // @begin, #begin and t.begin are names, not a block.
+            if (!IsWord(text, tokens[i], "BEGIN") || i > 0 && tokens[i - 1].End == tokens[i].Start && text[tokens[i - 1].Start] is '@' or '#' or '.') continue;
             var next = i + 1 < tokens.Count ? tokens[i + 1] : (SqlToken?)null;
             if (next is { } n && (IsWord(text, n, "TRAN") || IsWord(text, n, "TRANSACTION") || IsWord(text, n, "DISTRIBUTED")
                 || IsWord(text, n, "DIALOG") || IsWord(text, n, "CONVERSATION"))) continue;
@@ -62,6 +66,13 @@ public static class ScriptSplitter
             if (IsWord(text, tokens[i], "DECLARE") && text[tokens[i + 1].Start] == '@') return true;
         return false;
     }
+
+    /// <summary>
+    /// As <see cref="Split"/>, except that for SQL Server a ';' inside one construct (a BEGIN ... END block, the ';' before an
+    /// ELSE, the body of a CREATE PROCEDURE / FUNCTION / TRIGGER) does not cut it. For the folding, whose ranges must nest.
+    /// </summary>
+    public static IReadOnlyList<ScriptStatement> SplitKeepingConstructs(string script, DbKind kind) =>
+        SplitCore(script, kind, blankLines: false, structure: true);
 
     /// <summary>
     /// Splits a SQL Server script into the batches the server would receive: only a lone GO line separates them, a ';' stays
@@ -143,7 +154,7 @@ public static class ScriptSplitter
     /// without a selection; F5 and a selection run as written, split by <see cref="Split"/>.
     /// </summary>
     public static IReadOnlyList<ScriptStatement> SplitAtBlankLines(string script, DbKind kind) =>
-        SplitCore(script, kind, blankLines: true);
+        SplitCore(script, kind, blankLines: true, structure: true);
 
     /// <summary>
     /// The statement Ctrl+Enter runs for a caret at <paramref name="offset"/> (no selection): the one containing it, else the
@@ -209,11 +220,13 @@ public static class ScriptSplitter
 
     /// <param name="semicolons">False: a ';' is an ordinary token of its statement, only GO (and blank lines) separate.</param>
     /// <param name="strictGo">True: a GO-like line that is not a separator throws instead of staying in its statement.</param>
-    private static IReadOnlyList<ScriptStatement> SplitCore(string script, DbKind kind, bool blankLines, bool semicolons = true, bool strictGo = false)
+    /// <param name="structure">True: a ';' or blank line inside one construct does not cut it (see <see cref="StatementShape"/>).</param>
+    private static IReadOnlyList<ScriptStatement> SplitCore(string script, DbKind kind, bool blankLines, bool semicolons = true, bool strictGo = false, bool structure = false)
     {
         var options = SqlLexOptions.For(kind) with { Delimiters = kind == DbKind.MySql };
         var tokens = SqlLexer.Tokenize(script, options);
         var result = new List<ScriptStatement>();
+        var shape = structure ? new StatementShape(script, tokens, kind) : null;
         // Under a custom delimiter (a stored program) a blank line is part of the body.
         var customDelimiter = false;
 
@@ -239,26 +252,32 @@ public static class ScriptSplitter
             if (t.Kind == SqlTokenKind.Directive)
             {
                 Flush();
+                shape?.EndBatch();
                 segmentStart = t.End;
                 customDelimiter = script[t.Start..t.End].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is not [_, ";", ..];
                 continue;
             }
 
             if (blankLines && !customDelimiter
-                && LastBlankLine(script, i == 0 ? 0 : tokens[i - 1].End, t.Start, startsBlank: i == 0 || tokens[i - 1].Kind == SqlTokenKind.Directive, options) is var gap and >= 0)
+                && LastBlankLine(script, i == 0 ? 0 : tokens[i - 1].End, t.Start, startsBlank: i == 0 || tokens[i - 1].Kind == SqlTokenKind.Directive, options) is var gap and >= 0
+                && !(firstToken >= 0 && shape?.HoldsBlankLine(i) == true))
             {
                 Flush();
+                shape?.EndStatement();
                 segmentStart = gap;
             }
 
             if (t.Kind == SqlTokenKind.Semicolon && semicolons)
             {
+                if (firstToken >= 0 && shape?.HoldsSemicolon(i) == true) continue;
                 Flush();
+                shape?.EndStatement();
                 segmentStart = t.End;
             }
             else if (kind == DbKind.SqlServer && ClassifyGo(script, tokens, i) is var go && go.Kind is GoKind.Separator or GoKind.Repeat)
             {
                 Flush();
+                shape?.EndBatch();
                 segmentStart = go.End;
                 i = SkipGoLine(tokens, i, go.End);   // skip the rest of the GO line
             }
@@ -268,6 +287,7 @@ public static class ScriptSplitter
                     throw new InvalidOperationException(
                         $"Line {LineOf(script, t.Start)} starts with GO but is not a GO separator; refuse the script instead of splitting it.");
                 if (firstToken < 0) firstToken = i;
+                shape?.Add(i);
                 lastEnd = t.End;
             }
         }
@@ -344,13 +364,9 @@ public static class ScriptSplitter
         if (!FirstOnItsLine(s, index == 0 ? 0 : tokens[index - 1].End, t.Start, startsLine: index == 0))
             return new GoLine(GoKind.None, t.End);
 
-        var j = SkipInlineSpace(s, t.End);
-        var digitsFrom = j;
-        while (j < s.Length && char.IsAsciiDigit(s[j])) j++;
+        var j = t.End;
         var repeat = false;
-        if (j > digitsFrom)
-            repeat = !int.TryParse(s.AsSpan(digitsFrom, j - digitsFrom), out var count) || count != 1;
-
+        var counted = false;
         while (true)
         {
             j = SkipInlineSpace(s, j);
@@ -363,6 +379,15 @@ public static class ScriptSplitter
             if (s[j] == '/' && j + 1 < s.Length && s[j + 1] == '*')
             {
                 j = SqlLexer.SkipBlockComment(s, j, nested: true);
+                continue;
+            }
+            // One repeat count, which a comment may precede: "GO /* again */ 3".
+            if (!counted && char.IsAsciiDigit(s[j]))
+            {
+                var digitsFrom = j;
+                while (j < s.Length && char.IsAsciiDigit(s[j])) j++;
+                repeat = !int.TryParse(s.AsSpan(digitsFrom, j - digitsFrom), out var count) || count != 1;
+                counted = true;
                 continue;
             }
             return new GoLine(GoKind.Unsupported, t.End);
@@ -397,7 +422,7 @@ public static class ScriptSplitter
 
     private static int SkipWhitespace(string s, int i)
     {
-        while (i < s.Length && char.IsWhiteSpace(s[i])) i++;
+        while (i < s.Length && (char.IsWhiteSpace(s[i]) || s[i] == '\uFEFF')) i++;
         return i;
     }
 }

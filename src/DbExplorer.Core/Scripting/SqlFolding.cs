@@ -54,9 +54,12 @@ public static class SqlFolding
         var raw = new List<(int Start, int Tail, SqlFoldKind Kind)>();
         Collect(text, 0, text.Length, kind, raw, depth: 0);
 
+        // A statement that opens with its own block ("BEGIN ... END") folds as that block, which leaves its END visible.
+        var opens = new HashSet<int>(raw.Where(r => r.Kind != SqlFoldKind.Statement).Select(r => r.Start));
         var folds = new List<SqlFold>(raw.Count);
         foreach (var (start, tail, foldKind) in raw)
         {
+            if (foldKind == SqlFoldKind.Statement && opens.Contains(start)) continue;
             var foldStart = lines.LineEnd(start);
             if (tail <= foldStart || !HasText(text, foldStart, tail)) continue;
             folds.Add(new SqlFold(foldStart, tail, foldKind));
@@ -82,13 +85,24 @@ public static class SqlFolding
     private static void Statements(string text, int shift, List<SqlToken> tokens, DbKind kind, List<(int, int, SqlFoldKind)> raw)
     {
         if (tokens.Count == 0) return;
-        foreach (var statement in ScriptSplitter.Split(text, kind))
+        // Whole constructs (IF ... BEGIN ...; END ELSE ...), not the pieces between their ';': the folds must nest.
+        foreach (var statement in ScriptSplitter.SplitKeepingConstructs(text, kind))
         {
             // The comments in front of a statement belong to it, but they fold on their own: the statement starts at its code.
             var first = FirstTokenAtOrAfter(tokens, statement.Start);
             if (first < 0 || tokens[first].Start >= statement.End) continue;
-            raw.Add((shift + tokens[first].Start, shift + statement.End, SqlFoldKind.Statement));
+            raw.Add((shift + tokens[first].Start, shift + ClosingEndStart(text, tokens, statement.End), SqlFoldKind.Statement));
         }
+    }
+
+    // A T-SQL construct ends with its END (END TRY / END CATCH): that line stays visible when folded, as for a block.
+    private static int ClosingEndStart(string text, List<SqlToken> tokens, int end)
+    {
+        var last = FirstTokenAtOrAfter(tokens, end) is var after and >= 0 ? after - 1 : tokens.Count - 1;
+        if (last > 0 && tokens[last].Kind == SqlTokenKind.Word && (Is(Word(text, tokens[last]), "TRY") || Is(Word(text, tokens[last]), "CATCH"))
+            && tokens[last - 1].Kind == SqlTokenKind.Word && Is(Word(text, tokens[last - 1]), "END")) last--;
+        return last >= 0 && tokens[last].Kind == SqlTokenKind.Word && Is(Word(text, tokens[last]), "END") && !SqlLexer.IsNamePart(text, tokens, last)
+            ? tokens[last].Start : end;
     }
 
     private static int FirstTokenAtOrAfter(List<SqlToken> tokens, int offset)
@@ -126,6 +140,7 @@ public static class SqlFolding
             if (token.Kind != SqlTokenKind.Word) continue;
 
             var word = Word(text, token);
+            if (SqlLexer.IsNamePart(text, tokens, i)) continue;   // @end, @case: variables
             if (Is(word, "CASE")) stack.Add((Open.Case, token.Start));
             else if (Is(word, "BEGIN"))
             {
@@ -146,6 +161,7 @@ public static class SqlFolding
             else if (Is(word, "END"))
             {
                 var next = i + 1 < tokens.Count && tokens[i + 1].Kind == SqlTokenKind.Word ? Word(text, tokens[i + 1]) : default;
+                if (Is(next, "CONVERSATION")) continue;   // T-SQL END CONVERSATION is a statement
                 Open? closes = !plsql || next.IsEmpty ? null
                     : Is(next, "IF") ? Open.If : Is(next, "LOOP") ? Open.Loop : Is(next, "CASE") ? Open.Case
                     : Is(next, "WHILE") ? Open.While : Is(next, "REPEAT") ? Open.Repeat : null;

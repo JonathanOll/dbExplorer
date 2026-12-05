@@ -201,11 +201,12 @@ public class ScriptSplitterBlankLineTests
     }
 
     [Fact]
-    public void SelectFollowedByWhere_IsNotJoined()
+    public void SelectFollowedByWhere_IsOneStatement()
     {
+        // A WHERE (or any clause) can never start a statement: the blank line before it is inside the SELECT.
         var script = "select * from t\n\nwhere id = 5";
 
-        Assert.Equal("select * from t", ScriptSplitter.StatementAtCaret(script, DbKind.SqlServer, 3)!.Text);
+        Assert.Equal(script, ScriptSplitter.StatementAtCaret(script, DbKind.SqlServer, 3)!.Text);
     }
 
     [Fact]

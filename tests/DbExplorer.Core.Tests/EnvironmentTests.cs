@@ -74,7 +74,9 @@ public class EnvironmentTests : IDisposable
     [InlineData(DbKind.Postgres, "UPDATE t SET a = 1", true)]
     [InlineData(DbKind.Postgres, "EXPLAIN ANALYZE DELETE FROM t", true)]
     [InlineData(DbKind.SqlServer, "SELECT 1 DISABLE TRIGGER x ON t", true)]
-    [InlineData(DbKind.SqlServer, "DECLARE @a int", true)]
+    [InlineData(DbKind.SqlServer, "DECLARE @a int", false)]
+    [InlineData(DbKind.SqlServer, "DECLARE @a int; DELETE FROM t", true)]
+    [InlineData(DbKind.SqlServer, "BEGIN TRAN", true)]
     [InlineData(DbKind.SqlServer, "something_unknown", true)]
     [InlineData(DbKind.Sqlite, "PRAGMA table_info(t)", false)]
     public void MayWrite_IsConservative(DbKind kind, string sql, bool expected) =>
