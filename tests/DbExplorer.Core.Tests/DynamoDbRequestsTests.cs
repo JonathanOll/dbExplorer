@@ -187,4 +187,126 @@ public class DynamoDbRequestsTests
         Assert.Equal(ReturnConsumedCapacity.TOTAL, DynamoDbRequests.BuildQuery(Query()).ReturnConsumedCapacity);
         Assert.Equal(ReturnConsumedCapacity.TOTAL, DynamoDbRequests.BuildScan(Scan()).ReturnConsumedCapacity);
     }
+
+    // ---- write builders ----
+
+    private static DocumentKey Key(params (string Name, DocumentValue Value)[] parts) =>
+        new([.. parts.Select(p => new KeyValuePair<string, DocumentValue>(p.Name, p.Value))]);
+
+    private static DocumentItem Item(params (string Name, DocumentValue Value)[] parts) =>
+        new([.. parts.Select(p => new KeyValuePair<string, DocumentValue>(p.Name, p.Value))]);
+
+    private static readonly DocumentKey PkSk = Key(("pk", new DocString("a")), ("sk", new DocNumber("3")));
+
+    private static string ExprText(Amazon.DynamoDBv2.Model.UpdateItemRequest r) =>
+        r.UpdateExpression + " | " + r.ConditionExpression;
+
+    [Fact]
+    public void Put_WithoutMustNotExist_HasNoConditionAndNoNames()
+    {
+        var built = DynamoDbRequests.BuildPut(new PutItemRequest("t", Item(("pk", new DocString("a"))), null));
+
+        Assert.Equal("t", built.TableName);
+        Assert.Null(built.ConditionExpression);
+        Assert.Null(built.ExpressionAttributeNames);
+        Assert.Null(built.ExpressionAttributeValues);
+        Assert.Equal("a", built.Item["pk"].S);
+        Assert.Equal(ReturnConsumedCapacity.TOTAL, built.ReturnConsumedCapacity);
+        Assert.Equal(ReturnValuesOnConditionCheckFailure.ALL_OLD, built.ReturnValuesOnConditionCheckFailure);
+    }
+
+    [Fact]
+    public void Put_MustNotExist_UsesAPlaceholderForTheName()
+    {
+        var built = DynamoDbRequests.BuildPut(new PutItemRequest("t", Item(("status", new DocString("a"))), "status"));
+
+        Assert.Equal("attribute_not_exists(#n0)", built.ConditionExpression);
+        Assert.Equal("status", built.ExpressionAttributeNames["#n0"]);
+        Assert.Null(built.ExpressionAttributeValues);
+    }
+
+    [Fact]
+    public void Put_RoundTripsBinaryAndBigNumbers()
+    {
+        var big = new string('9', 38);
+        var built = DynamoDbRequests.BuildPut(new PutItemRequest("t",
+            Item(("b", new DocBinary([1, 2, 3])), ("n", new DocNumber(big))), null));
+
+        Assert.Equal([1, 2, 3], built.Item["b"].B.ToArray());
+        Assert.Equal(big, built.Item["n"].N);
+    }
+
+    [Fact]
+    public void Update_SetAndRemoveTogether_NoUserTextInExpressions()
+    {
+        var built = DynamoDbRequests.BuildUpdate(new UpdateItemRequest("t", PkSk,
+            [new("status", new DocString("x")), new("a.b c#:d", null)],
+            [new("status", new DocString("old")), new("a.b c#:d", new DocString("gone")), new("fresh", null)]));
+
+        Assert.StartsWith("SET #n1 = :v0 REMOVE #n2", built.UpdateExpression);
+        Assert.Equal("attribute_exists(#n0) AND #n1 = :v1 AND #n2 = :v2 AND attribute_not_exists(#n3)", built.ConditionExpression);
+        var text = ExprText(built);
+        foreach (var user in new[] { "status", "a.b", "fresh", "old", "gone" }) Assert.DoesNotContain(user, text);
+        Assert.Equal("pk", built.ExpressionAttributeNames["#n0"]);
+        Assert.Equal("a.b c#:d", built.ExpressionAttributeNames["#n2"]);
+        Assert.Equal("fresh", built.ExpressionAttributeNames["#n3"]);
+        Assert.Equal(3, built.ExpressionAttributeValues.Count);
+        Assert.Equal("a", built.Key["pk"].S);
+        Assert.Equal("3", built.Key["sk"].N);
+        Assert.Equal(ReturnValue.ALL_NEW, built.ReturnValues);
+        Assert.Equal(ReturnValuesOnConditionCheckFailure.ALL_OLD, built.ReturnValuesOnConditionCheckFailure);
+        Assert.Equal(ReturnConsumedCapacity.TOTAL, built.ReturnConsumedCapacity);
+    }
+
+    [Fact]
+    public void Update_OnlyRemove_OmitsSetAndValues()
+    {
+        var built = DynamoDbRequests.BuildUpdate(new UpdateItemRequest("t", Key(("pk", new DocString("a"))),
+            [new("x", null)], [new("x", null)]));
+
+        Assert.Equal("REMOVE #n1", built.UpdateExpression);
+        Assert.Equal("attribute_exists(#n0) AND attribute_not_exists(#n1)", built.ConditionExpression);
+        Assert.Null(built.ExpressionAttributeValues);
+    }
+
+    [Fact]
+    public void Update_OnlySet_WithoutExpected_UsesOnlyThePartitionCondition()
+    {
+        var built = DynamoDbRequests.BuildUpdate(new UpdateItemRequest("t", Key(("pk", new DocString("a"))),
+            [new("x", new DocBinary([9]))], []));
+
+        Assert.Equal("SET #n1 = :v0", built.UpdateExpression);
+        Assert.Equal("attribute_exists(#n0)", built.ConditionExpression);
+        Assert.Single(built.ExpressionAttributeValues);
+    }
+
+    [Fact]
+    public void Update_RefusesAnEmptyChangeList()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            DynamoDbRequests.BuildUpdate(new UpdateItemRequest("t", PkSk, [], [])));
+    }
+
+    [Theory]
+    [InlineData("pk")]
+    [InlineData("sk")]
+    public void Update_RefusesAKeyChange(string name)
+    {
+        Assert.Throws<ArgumentException>(() =>
+            DynamoDbRequests.BuildUpdate(new UpdateItemRequest("t", PkSk, [new(name, new DocString("z"))], [])));
+    }
+
+    [Fact]
+    public void Delete_ConditionsOnThePartitionKey()
+    {
+        var built = DynamoDbRequests.BuildDelete(new DeleteItemRequest("t", PkSk));
+
+        Assert.Equal("attribute_exists(#n0)", built.ConditionExpression);
+        Assert.Equal("pk", built.ExpressionAttributeNames["#n0"]);
+        Assert.Null(built.ExpressionAttributeValues);
+        Assert.Equal("a", built.Key["pk"].S);
+        Assert.Equal("3", built.Key["sk"].N);
+        Assert.Equal(ReturnValuesOnConditionCheckFailure.ALL_OLD, built.ReturnValuesOnConditionCheckFailure);
+        Assert.Equal(ReturnConsumedCapacity.TOTAL, built.ReturnConsumedCapacity);
+    }
 }

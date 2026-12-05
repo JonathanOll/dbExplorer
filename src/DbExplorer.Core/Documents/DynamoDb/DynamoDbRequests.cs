@@ -1,5 +1,6 @@
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using Sdk = Amazon.DynamoDBv2.Model;
 
 namespace DbExplorer.Core.Documents.DynamoDb;
 
@@ -56,6 +57,86 @@ internal static class DynamoDbRequests
             ExpressionAttributeValues = p.Values,
         };
     }
+
+    public static Sdk.PutItemRequest BuildPut(PutItemRequest r)
+    {
+        var p = new Placeholders();
+        var condition = r.MustNotExistKey is { } key ? $"attribute_not_exists({p.Name(key)})" : null;
+        return new Sdk.PutItemRequest
+        {
+            TableName = r.Table,
+            Item = AttributeValueConverter.FromValue(new DocMap(r.Item.Attributes)).M,
+            ConditionExpression = condition,
+            ExpressionAttributeNames = p.Names,
+            ReturnConsumedCapacity = ReturnConsumedCapacity.TOTAL,
+            ReturnValuesOnConditionCheckFailure = ReturnValuesOnConditionCheckFailure.ALL_OLD,
+        };
+    }
+
+    /// <summary>
+    /// One <c>SET</c> / <c>REMOVE</c> expression guarded by <c>attribute_exists(partition key)</c> and the expected
+    /// values. A value placeholder exists only when used: the service rejects unused names and values.
+    /// </summary>
+    public static Sdk.UpdateItemRequest BuildUpdate(UpdateItemRequest r)
+    {
+        if (r.Changes.Count == 0) throw new ArgumentException("An update needs at least one change.", nameof(r));
+        var keyNames = r.Key.Attributes.Select(a => a.Key).ToHashSet(StringComparer.Ordinal);
+        foreach (var change in r.Changes)
+            if (keyNames.Contains(change.Name))
+                throw new ArgumentException($"The key attribute \"{change.Name}\" cannot be changed.", nameof(r));
+
+        var p = new Placeholders();
+        var partition = p.Name(r.Key.Attributes[0].Key);
+        var sets = new List<string>();
+        var removes = new List<string>();
+        foreach (var change in r.Changes)
+        {
+            var name = p.Name(change.Name);
+            if (change.NewValue is null) removes.Add(name);
+            else sets.Add($"{name} = {p.Value(change.NewValue)}");
+        }
+
+        var clauses = new List<string>();
+        if (sets.Count > 0) clauses.Add("SET " + string.Join(", ", sets));
+        if (removes.Count > 0) clauses.Add("REMOVE " + string.Join(", ", removes));
+
+        var conditions = new List<string> { $"attribute_exists({partition})" };
+        foreach (var check in r.Expected)
+        {
+            var name = p.Name(check.Name);
+            conditions.Add(check.Expected is null ? $"attribute_not_exists({name})" : $"{name} = {p.Value(check.Expected)}");
+        }
+
+        return new Sdk.UpdateItemRequest
+        {
+            TableName = r.Table,
+            Key = KeyOf(r.Key),
+            UpdateExpression = string.Join(" ", clauses),
+            ConditionExpression = string.Join(" AND ", conditions),
+            ExpressionAttributeNames = p.Names,
+            ExpressionAttributeValues = p.Values,
+            ReturnValues = ReturnValue.ALL_NEW,
+            ReturnValuesOnConditionCheckFailure = ReturnValuesOnConditionCheckFailure.ALL_OLD,
+            ReturnConsumedCapacity = ReturnConsumedCapacity.TOTAL,
+        };
+    }
+
+    public static Sdk.DeleteItemRequest BuildDelete(DeleteItemRequest r)
+    {
+        var p = new Placeholders();
+        return new Sdk.DeleteItemRequest
+        {
+            TableName = r.Table,
+            Key = KeyOf(r.Key),
+            ConditionExpression = $"attribute_exists({p.Name(r.Key.Attributes[0].Key)})",
+            ExpressionAttributeNames = p.Names,
+            ReturnValuesOnConditionCheckFailure = ReturnValuesOnConditionCheckFailure.ALL_OLD,
+            ReturnConsumedCapacity = ReturnConsumedCapacity.TOTAL,
+        };
+    }
+
+    private static Dictionary<string, AttributeValue> KeyOf(DocumentKey key) =>
+        AttributeValueConverter.FromValue(new DocMap(key.Attributes)).M;
 
     private static string KeyConditionExpression(KeyCondition key, Placeholders p)
     {
