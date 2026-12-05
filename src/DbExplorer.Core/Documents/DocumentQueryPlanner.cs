@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 namespace DbExplorer.Core.Documents;
 
 /// <summary>A filter as the filter bar edits it. <paramref name="Type"/> is <c>S</c>, <c>N</c> or <c>BOOL</c>.</summary>
@@ -32,11 +30,6 @@ public sealed record DocumentReadPlan(
 /// </summary>
 public static class DocumentQueryPlanner
 {
-    // [0-9] and \z, not \d and $: \d matches other scripts' digits and $ matches before a trailing newline, and
-    // DocumentValueFormat.ToJson throws on a DocNumber text that is not a plain number.
-    private static readonly Regex NumberPattern = new(
-        @"^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?\z", RegexOptions.CultureInvariant);
-
     public static DocumentReadPlan Plan(TableDescription table, DocumentQuerySpec spec, int limit = 100)
     {
         IReadOnlyList<KeyAttribute> schema = table.Keys;
@@ -140,7 +133,7 @@ public static class DocumentQueryPlanner
         switch (key.Type)
         {
             case "N":
-                if (NumberPattern.IsMatch(text)) return new DocNumber(text);
+                if (DocumentNumbers.IsValid(text)) return new DocNumber(text);
                 errors.Add(new DocumentQueryError(field, $"\"{text}\" is not a number ({key.Name} is a number key)."));
                 return null;
             case "B":
@@ -190,7 +183,7 @@ public static class DocumentQueryPlanner
         switch (filter.Type)
         {
             case "N":
-                if (NumberPattern.IsMatch(text)) return new AttributeFilter(filter.Name, filter.Op, new DocNumber(text));
+                if (DocumentNumbers.IsValid(text)) return new AttributeFilter(filter.Name, filter.Op, new DocNumber(text));
                 errors.Add(new DocumentQueryError(field, $"\"{text}\" is not a number ({filter.Name} is a number)."));
                 return null;
             case "BOOL":
