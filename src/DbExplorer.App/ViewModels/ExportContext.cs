@@ -39,6 +39,15 @@ public sealed class ExportContext
     /// <summary>Opens the source of every row, with no row limit; null when that is not possible.</summary>
     public Func<CancellationToken, Task<RowSource>>? OpenAllRows { get; init; }
 
+    /// <summary>Like <see cref="OpenAllRows"/> when the source depends on the file format (documents: items or flat rows).</summary>
+    public Func<ExportKind, CancellationToken, Task<RowSource>>? OpenAllRowsFor { get; init; }
+
+    /// <summary>Asked after the file is chosen and before any read of all rows; false means the user declined (nothing is read).</summary>
+    public Func<CancellationToken, Task<bool>>? ConfirmAll { get; init; }
+
+    /// <summary>What the last read of all rows cost (consumed capacity), appended to the done message; null when unknown.</summary>
+    public Func<string?>? AllRowsReport { get; init; }
+
     /// <summary>Why <see cref="OpenAllRows"/> is null.</summary>
     public string? AllRowsUnavailable { get; init; }
 

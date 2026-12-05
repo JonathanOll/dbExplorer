@@ -26,4 +26,30 @@ public static class DocumentExport
         DocNull => "NULL",
         _ => DocumentValueFormat.ToJson(value, indented: false),
     };
+
+    /// <summary>
+    /// Every page of a read as a stream: one page request at a time, each page written then dropped, so memory holds one page
+    /// whatever the table size. A CSV-like format keeps the <paramref name="names"/> it was given (a later attribute is not
+    /// a column); JSON writes the items themselves. <paramref name="onPage"/> sees each page (consumed capacity, progress).
+    /// </summary>
+    public static RowSource AllPages(
+        IDocumentClient client, DocumentPageRequest first, IReadOnlyList<string> names, bool items, Action<DocumentPage>? onPage = null) =>
+        async (sink, ct) =>
+        {
+            sink.Begin(items ? [new ExportColumn("item", "document", typeof(string))] : Columns(names));
+            var request = first with { Cursor = null };
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                var page = await client.ReadPageAsync(request, ct).ConfigureAwait(false);
+                onPage?.Invoke(page);
+                foreach (var item in page.Items)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    sink.Write(items ? [item] : CsvRow(item, names));
+                }
+                if (page.Next is not { } next) return;
+                request = request with { Cursor = next };
+            }
+        };
 }

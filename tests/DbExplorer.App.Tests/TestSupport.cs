@@ -154,9 +154,13 @@ internal sealed class FakeDocumentClient : IDocumentClient
         return Task.FromResult(PartiQlPages.Count > 0 ? PartiQlPages.Dequeue() : new PartiQlPage([], null, null));
     }
 
+    /// <summary>Runs inside each page request, before it answers (a test cancels from here).</summary>
+    public Action? OnRead { get; set; }
+
     public async Task<DocumentPage> ReadPageAsync(DocumentPageRequest request, CancellationToken ct)
     {
         lock (Requests) Requests.Add(request);
+        OnRead?.Invoke();
         ReadEntered.TrySetResult();
         await ReadGate.Task.ConfigureAwait(false);
         if (ReadFailure is { } failure) throw failure;

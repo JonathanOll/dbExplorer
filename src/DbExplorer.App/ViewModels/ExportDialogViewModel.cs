@@ -104,7 +104,7 @@ public sealed partial class ExportDialogViewModel : ObservableObject
     public bool IsAllScope { get => Scope == ExportScope.All; set { if (value) Scope = ExportScope.All; } }
 
     public bool CanSelection => _context.Selection is not null;
-    public bool CanAll => _context.OpenAllRows is not null;
+    public bool CanAll => _context.OpenAllRows is not null || _context.OpenAllRowsFor is not null;
 
     public string SelectionLabel => _context.Selection is { } s
         ? $"Selection ({GridCopy.Rows(s.Rows.Count)} × {(s.Columns.Count == 1 ? "1 column" : $"{s.Columns.Count} columns")})"
@@ -165,9 +165,11 @@ public sealed partial class ExportDialogViewModel : ObservableObject
                 Format = Format.Value, Encoding = Encoding.Value, CsvDelimiter = Delimiter.Value, Header = Header,
                 NullText = NullText ?? "", DateFormat = DateFormat ?? "", GuardFormulas = GuardFormulas,
             });
+            if (scope == ExportScope.All && _context.ConfirmAll is { } confirm && !await confirm(cts.Token)) return;
             ProgressText = "Exporting…";
             RowSource source;
-            if (scope == ExportScope.All) source = await _context.OpenAllRows!(cts.Token);
+            if (scope == ExportScope.All)
+                source = _context.OpenAllRowsFor is { } openFor ? await openFor(spec.Kind, cts.Token) : await _context.OpenAllRows!(cts.Token);
             else
             {
                 var (columns, rows) = _context.Data(scope, spec.Kind);
@@ -180,6 +182,7 @@ public sealed partial class ExportDialogViewModel : ObservableObject
             var outcome = await Exporter.ToFileAsync(spec, path, source, progress, cts.Token);
 
             var message = $"Exported {GridCopy.Rows(outcome.Rows)} to {path}.";
+            if (scope == ExportScope.All && _context.AllRowsReport?.Invoke() is { } report) message += " " + report;
             if (outcome.Warning is { } warning) _services.Status.Error($"{message} {warning}");
             else _services.Status.Info(message);
             CloseRequested?.Invoke();
