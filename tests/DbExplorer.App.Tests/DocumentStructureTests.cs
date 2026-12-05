@@ -28,7 +28,7 @@ public sealed class DocumentStructureTests : IDisposable
 
     private static TableDescription Orders(
         string billing = "PAY_PER_REQUEST", long? rcu = null, long? wcu = null, long? count = 1_234_000, long? size = 21_400_000,
-        string? ttl = null, string? stream = null) =>
+        string? ttl = null, string? stream = null, TtlStatus ttlStatus = TtlStatus.Disabled, bool denied = false, string? arn = null, string? label = null) =>
         new("orders",
             [new KeyAttribute("pk", "S", KeyRole.Partition), new KeyAttribute("sk", "N", KeyRole.Sort)],
             [
@@ -37,7 +37,7 @@ public sealed class DocumentStructureTests : IDisposable
                 new IndexDescription("by-invoice", IndexKind.Local,
                     [new KeyAttribute("pk", "S", KeyRole.Partition), new KeyAttribute("invoice", "S", KeyRole.Sort)], "KEYS_ONLY", null, null),
             ],
-            billing, rcu, wcu, count, size, ttl, stream, "ACTIVE");
+            billing, rcu, wcu, count, size, ttl, stream, "ACTIVE", ttl is null ? ttlStatus : TtlStatus.Enabled, denied, stream is not null, arn, label);
 
     private static IReadOnlyList<string> Lines(DocumentStructureViewModel structure, string section) =>
         structure.Sections.Single(s => s.Title == section).Rows.Select(r => r.Label.Length == 0 ? r.Text : $"{r.Label}: {r.Text}").ToList();
@@ -63,7 +63,72 @@ public sealed class DocumentStructureTests : IDisposable
             "Items: about 1,234,000 (refreshed by AWS about every 6 hours)",
             "Size: 21,400,000 bytes (20.4 MB)",
         ], Lines(structure, "Items and size"));
-        Assert.Equal(["Stream: NEW_AND_OLD_IMAGES", "TTL: expires_at"], Lines(structure, "Stream and TTL"));
+        Assert.Equal(
+        [
+            "Stream: On: NEW_AND_OLD_IMAGES · both images",
+            "dbExplorer does not read stream records.",
+            "TTL: On: expires_at (epoch seconds)",
+            "Expired items can stay visible for up to 48 hours before DynamoDB deletes them.",
+        ], Lines(structure, "Stream and TTL"));
+    }
+
+    [Fact]
+    public void TtlDenied_SaysUnknownNotOff()
+    {
+        var structure = new DocumentStructureViewModel(Orders(ttlStatus: TtlStatus.Unknown, denied: true), null);
+
+        Assert.Contains("TTL: unknown (dynamodb:DescribeTimeToLive is not allowed)", Lines(structure, "Stream and TTL"));
+    }
+
+    [Fact]
+    public void TtlNotRead_SaysUnknownWithoutPermissionWording()
+    {
+        var structure = new DocumentStructureViewModel(Orders(ttlStatus: TtlStatus.Unknown), null);
+
+        Assert.Contains("TTL: unknown (not read)", Lines(structure, "Stream and TTL"));
+    }
+
+    [Theory]
+    [InlineData("KEYS_ONLY", "only the key attributes")]
+    [InlineData("NEW_IMAGE", "the item after the change")]
+    [InlineData("OLD_IMAGE", "the item before the change")]
+    [InlineData("NEW_AND_OLD_IMAGES", "both images")]
+    public void StreamView_SaysWhatItCarries(string view, string meaning)
+    {
+        var structure = new DocumentStructureViewModel(Orders(stream: view), null);
+
+        Assert.Contains($"Stream: On: {view} · {meaning}", Lines(structure, "Stream and TTL"));
+    }
+
+    [Fact]
+    public void StreamArn_HasACopyButtonText_AndLabel()
+    {
+        var structure = new DocumentStructureViewModel(Orders(stream: "KEYS_ONLY", arn: "arn:x", label: "2026-01"), null);
+
+        var rows = structure.Sections.Single(s => s.Title == "Stream and TTL").Rows;
+        Assert.Equal("arn:x", rows.Single(r => r.Label == "Stream ARN").CopyText);
+        Assert.Contains(rows, r => r is { Label: "Label", Text: "2026-01" });
+        Assert.Single(rows, r => r.CopyText is not null);
+    }
+
+    [Fact]
+    public void StreamOff_HasNoArnNoNote()
+    {
+        var structure = new DocumentStructureViewModel(Orders(), null);
+
+        Assert.Equal(["Stream: Off", "TTL: Off"], Lines(structure, "Stream and TTL"));
+    }
+
+    [Theory]
+    [InlineData(TtlStatus.Disabled)]
+    [InlineData(TtlStatus.Enabling)]
+    [InlineData(TtlStatus.Disabling)]
+    [InlineData(TtlStatus.Unknown)]
+    public void ExpiryNote_OnlyWhenTtlIsEnabled(TtlStatus status)
+    {
+        var structure = new DocumentStructureViewModel(Orders(ttlStatus: status), null);
+
+        Assert.DoesNotContain(Lines(structure, "Stream and TTL"), l => l.Contains("48 hours"));
     }
 
     [Fact]

@@ -5,7 +5,9 @@ using DbExplorer.Core.Documents;
 namespace DbExplorer.App.ViewModels;
 
 /// <summary>One line of a Structure section; an empty <paramref name="Label"/> means the text stands alone.</summary>
-public sealed record DocumentStructureRow(string Label, string Text);
+/// <param name="CopyText">When set, the row shows a copy button for this text.</param>
+/// <param name="Dim">A note rather than a value.</param>
+public sealed record DocumentStructureRow(string Label, string Text, string? CopyText = null, bool Dim = false);
 
 public sealed record DocumentStructureSection(string Title, IReadOnlyList<DocumentStructureRow> Rows);
 
@@ -54,8 +56,48 @@ public sealed partial class DocumentStructureViewModel
             new("Items", d.ItemCount is { } count ? $"about {Number(count)} {EstimateNote}" : "unknown"),
             new("Size", d.SizeBytes is { } size ? $"{Number(size)} bytes ({ScanGuard.FormatBytes(size)})" : "unknown"),
         ]),
-        new("Stream and TTL", [new("Stream", d.StreamView ?? "Off"), new("TTL", d.TtlAttribute ?? "Off")]),
+        new("Stream and TTL", StreamAndTtl(d)),
     ];
+
+    private const string ExpiryNote = "Expired items can stay visible for up to 48 hours before DynamoDB deletes them.";
+
+    private static List<DocumentStructureRow> StreamAndTtl(TableDescription d)
+    {
+        List<DocumentStructureRow> rows = [new("Stream", StreamText(d))];
+        if (d.StreamEnabled)
+        {
+            if (!string.IsNullOrEmpty(d.StreamArn)) rows.Add(new("Stream ARN", d.StreamArn, CopyText: d.StreamArn));
+            if (!string.IsNullOrEmpty(d.StreamLabel)) rows.Add(new("Label", d.StreamLabel));
+            rows.Add(new("", "dbExplorer does not read stream records.", Dim: true));
+        }
+        rows.Add(new("TTL", TtlText(d)));
+        if (d.Ttl == TtlStatus.Enabled) rows.Add(new("", ExpiryNote, Dim: true));
+        return rows;
+    }
+
+    private static string StreamText(TableDescription d)
+    {
+        if (!d.StreamEnabled && d.StreamView is null) return "Off";
+        var meaning = d.StreamView switch
+        {
+            "KEYS_ONLY" => "only the key attributes",
+            "NEW_IMAGE" => "the item after the change",
+            "OLD_IMAGE" => "the item before the change",
+            "NEW_AND_OLD_IMAGES" => "both images",
+            _ => null,
+        };
+        return meaning is null ? $"On: {d.StreamView}" : $"On: {d.StreamView} · {meaning}";
+    }
+
+    /// <summary>Off only when AWS said so: a TTL that could not be read is never shown as off.</summary>
+    private static string TtlText(TableDescription d) => d.Ttl switch
+    {
+        TtlStatus.Enabled => $"On: {d.TtlAttribute} (epoch seconds)",
+        TtlStatus.Enabling => $"Turning on: {d.TtlAttribute}",
+        TtlStatus.Disabling => "Turning off",
+        TtlStatus.Disabled => "Off",
+        _ => d.TtlDenied ? "unknown (dynamodb:DescribeTimeToLive is not allowed)" : "unknown (not read)",
+    };
 
     private static DocumentStructureRow IndexRow(IndexDescription index)
     {

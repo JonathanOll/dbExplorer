@@ -69,6 +69,18 @@ public partial class DocumentTabView : UserControl
         }
     }
 
+    private async void OnCopyStructureRow(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if ((sender as Control)?.DataContext is DocumentStructureRow { CopyText: { } text }) await CopyAsync(text);
+        }
+        catch (Exception)
+        {
+            // as above
+        }
+    }
+
     private async void OnCopyNodeValue(object? sender, RoutedEventArgs e)
     {
         try

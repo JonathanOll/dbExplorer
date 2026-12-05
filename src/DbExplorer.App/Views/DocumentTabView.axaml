@@ -321,7 +321,12 @@
                             <DockPanel>
                               <TextBlock DockPanel.Dock="Left" Width="140" Classes="dim" Text="{Binding Label}" TextTrimming="CharacterEllipsis"
                                          ToolTip.Tip="{Binding Label}" IsVisible="{Binding Label, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                              <SelectableTextBlock Classes="mono" Text="{Binding Text}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                              <Button DockPanel.Dock="Right" Classes="ghost" Click="OnCopyStructureRow" VerticalAlignment="Top"
+                                      IsVisible="{Binding CopyText, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                      ToolTip.Tip="Copy the stream ARN" AutomationProperties.Name="Copy the stream ARN">
+                                <PathIcon Data="{StaticResource IconCopy}" Width="12" Height="12" />
+                              </Button>
+                              <SelectableTextBlock Classes="mono" Classes.dim="{Binding Dim}" Text="{Binding Text}" TextWrapping="Wrap" Margin="0,2,0,0" />
                             </DockPanel>
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
