@@ -97,6 +97,9 @@ internal sealed class SampleDocumentDriver : IDocumentDriver, IDocumentClient
             [new IndexDescription("by-email", IndexKind.Global, [new KeyAttribute("email", "S", KeyRole.Partition)], "ALL", null, null)],
             "PAY_PER_REQUEST", null, null, 48_210, 21_400_000, "expires_at", "NEW_AND_OLD_IMAGES", "ACTIVE", TtlStatus.Enabled, false, true,
             "arn:aws:dynamodb:eu-west-3:123456789012:table/customers/stream/2026-11-20T08:15:42.117", "2026-11-20T08:15:42.117"),
+        // TTL could not be read (DescribeTimeToLive denied): the panel says unknown, never Off
+        "invoices" => new TableDescription(table, [new KeyAttribute("invoice_id", "S", KeyRole.Partition)], [], "PAY_PER_REQUEST",
+            null, null, 3_410, 1_900_000, null, null, "ACTIVE", TtlStatus.Unknown, true),
         // big enough for the Scan guard (100 MB by default)
         "events" => new TableDescription(table, [new KeyAttribute("event_id", "S", KeyRole.Partition)], [], "PROVISIONED",
             50, 10, 31_000_000, 4_509_715_660, null, null, "ACTIVE"),
@@ -247,7 +250,7 @@ internal static partial class Scenes
         return null;
     }
 
-    internal enum DocumentShot { Data, Structure, Item }
+    internal enum DocumentShot { Data, Structure, Item, Export, Sample, TtlUnknown }
 
     /// <summary>
     /// A DynamoDB table open in its tab, on a hand-built session (nothing reaches AWS). <paramref name="scanConfirm"/> opens a
@@ -272,7 +275,8 @@ internal static partial class Scenes
         node.State = ConnectionState.Connected;
         node.Children[0].IsExpanded = true;
 
-        var table = scanConfirm ? "events" : "customers";
+        var table = scanConfirm ? "events" : view == DocumentShot.TtlUnknown ? "invoices" : "customers";
+        d.Main.UseExport(new NoExportDialogs());
         IDialogService dialogs = scanConfirm ? new DbExplorer.App.DialogService(d.Window) : d.Dialogs;
         var tab = new DocumentTabViewModel(config, table, new DocumentTabHooks((_, _) => Task.FromResult(session), dialogs, d.Main.Status));
         d.Main.Tabs.Add(tab);
@@ -299,10 +303,30 @@ internal static partial class Scenes
         await tab.ApplyAsync();
         await Settle();
         var tabView = d.Window.GetVisualDescendants().OfType<DocumentTabView>().First();
-        if (view == DocumentShot.Structure)
+        if (view is DocumentShot.Structure or DocumentShot.Sample or DocumentShot.TtlUnknown)
         {
+            if (view == DocumentShot.Sample) await tab.SampleAsync();
             tabView.GetVisualDescendants().OfType<TabControl>().First(t => t.Name == "SubTabs").SelectedIndex = 1;
             await Settle();
+            // the sample sits under the other sections: scroll the panel to its end
+            if (view == DocumentShot.Sample)
+            {
+                tabView.GetVisualDescendants().OfType<ScrollViewer>().Where(v => v.Extent.Height > v.Viewport.Height + 1).Last().ScrollToEnd();
+                await Settle();
+            }
+        }
+        else if (view == DocumentShot.Export)
+        {
+            var grid = tabView.GetVisualDescendants().OfType<ResultGrid>().First(g => g.Name == "ItemsGrid");
+            grid.SelectBlock((0, 0), (2, 2));
+            await Settle();
+            var rows = tab.Items.Select(i => DocumentExport.CsvRow(i, tab.GridColumns.Select(c => c.Name).ToList())).ToList();
+            var vm = new ExportDialogViewModel(tab.CreateExportContext(tab.GridColumns, rows, grid.CurrentSlice()), tab.ExportServices!);
+            vm.Format = vm.Formats.First(f => f.Value == DbExplorer.Core.Export.ExportKind.Json);
+            var dialog = new ExportDialog { DataContext = vm };
+            dialog.Show(d.Window);
+            await Settle();
+            return dialog;
         }
         else if (view == DocumentShot.Item)
         {

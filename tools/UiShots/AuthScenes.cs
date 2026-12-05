@@ -91,6 +91,26 @@ internal static partial class Scenes
         return dialog;
     }
 
+    // Amazon DynamoDB assuming a role: the Role ARN field in the Advanced fold, holding a malformed ARN so the error shows.
+    private static async Task<Window?> ConnectionDynamoDbRoleScene(Demo d)
+    {
+        await Open(d);
+        IReadOnlyList<AwsProfileInfo> profiles = [new("default", "us-east-1"), new("dev-sso", "eu-west-3")];
+        var vm = new ConnectionDialogViewModel(new PlainProtector(), ["Production", "Staging"], [], awsProfiles: () => profiles)
+        {
+            Name = "Orders (DynamoDB)", Kind = DbKind.DynamoDb,
+        };
+        vm.AwsProfile = "dev-sso";
+        vm.AwsRegion = "eu-west-3";
+        vm.ShowAwsAdvanced = true;
+        vm.AwsRoleArn = "arn:aws:iam::12345:role/orders-reader";
+        await vm.TestConnectionAsync();   // the field errors show once a test was asked for
+        var dialog = new ConnectionDialog { DataContext = vm };
+        dialog.Show(d.Window);
+        await Settle();
+        return dialog;
+    }
+
     private static async Task<Window?> HostKeyScene(Demo d)
     {
         await Open(d);
