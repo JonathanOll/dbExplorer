@@ -84,10 +84,10 @@ public sealed partial class SqlServerDriver : IDbDriver
 
     private static SqlConnectionStringBuilder Builder(ConnectionConfig cfg, string? plainPassword)
     {
-        var host = string.IsNullOrWhiteSpace(cfg.Host) ? "localhost" : cfg.Host;
+        var host = string.IsNullOrWhiteSpace(cfg.Host) ? "localhost" : cfg.Host.Trim();
         var builder = new SqlConnectionStringBuilder
         {
-            DataSource = cfg.Port is { } port ? $"{host},{port}" : host,
+            DataSource = DataSource(cfg, host),
             InitialCatalog = cfg.Database,
             Encrypt = cfg.Encrypt,
             TrustServerCertificate = cfg.TrustServerCertificate,
@@ -112,6 +112,26 @@ public sealed partial class SqlServerDriver : IDbDriver
         if (plainPassword is not null && AuthModes.UsesPassword(cfg.Auth)) builder.Password = plainPassword;
         return builder;
     }
+
+    // Windows authentication over TCP to this very machine picks Kerberos on a machine without a domain (Entra-joined
+    // session) and fails with "The target principal name is incorrect. Cannot generate SSPI context". Shared memory
+    // negotiates NTLM and works, so it is used when it reaches the same server: the default instance, or a named one
+    // without an explicit port. An explicit "tcp:" prefix or another port is respected.
+    private static string DataSource(ConnectionConfig cfg, string host)
+    {
+        var plain = cfg.Port is { } port ? $"{host},{port}" : host;
+        if (cfg.Auth != AuthMode.Integrated || host.Contains(',') || host.Contains(':')) return plain;
+        var instance = host.IndexOf('\\');
+        var machine = instance >= 0 ? host[..instance] : host;
+        if (!IsThisMachine(machine)) return plain;
+        var reachable = cfg.Port is null || (cfg.Port == 1433 && instance < 0);
+        return reachable ? "lpc:" + host : plain;
+    }
+
+    private static bool IsThisMachine(string name) =>
+        name is "." or "(local)" or "127.0.0.1" ||
+        name.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase);
 
     // Comments are the MS_Description extended property (what SSMS writes): class 1 is an object or a column, minor_id 0 the
     // object itself, else the column_id. The value is a sql_variant: cast to text.

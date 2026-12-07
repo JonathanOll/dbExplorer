@@ -54,6 +54,42 @@ public class ConnectionAuthTests : IDisposable
         Assert.Equal("", b.Password);
     }
 
+    // Over TCP, Windows authentication on a machine without a domain (Entra-joined session) picks Kerberos and fails with
+    // "target principal name is incorrect / cannot generate SSPI context". Shared memory negotiates NTLM and works.
+    [Theory]
+    [InlineData("localhost", null, "lpc:localhost")]
+    [InlineData("LOCALHOST", 1433, "lpc:LOCALHOST")]
+    [InlineData(".", null, "lpc:.")]
+    [InlineData("(local)", null, "lpc:(local)")]
+    [InlineData("127.0.0.1", null, "lpc:127.0.0.1")]
+    [InlineData(@"localhost\SQLEXPRESS", null, @"lpc:localhost\SQLEXPRESS")]
+    [InlineData("localhost", 1444, "localhost,1444")]       // another port: shared memory only reaches the default instance
+    [InlineData(@"localhost\SQLEXPRESS", 1433, @"localhost\SQLEXPRESS,1433")]
+    [InlineData("tcp:localhost", null, "tcp:localhost")]    // the user asked for TCP
+    [InlineData("db.example.test", null, "db.example.test")]
+    public void SqlServer_IntegratedOnThisMachine_UsesSharedMemory(string host, int? port, string expectedDataSource)
+    {
+        var b = SqlServer(Config(DbKind.SqlServer, AuthMode.Integrated, host, port));
+
+        Assert.Equal(expectedDataSource, b.DataSource);
+    }
+
+    [Fact]
+    public void SqlServer_IntegratedOnTheMachineName_UsesSharedMemory()
+    {
+        var b = SqlServer(Config(DbKind.SqlServer, AuthMode.Integrated, Environment.MachineName));
+
+        Assert.Equal("lpc:" + Environment.MachineName, b.DataSource);
+    }
+
+    [Fact]
+    public void SqlServer_PasswordOnThisMachine_StaysOnTcp()
+    {
+        var b = SqlServer(Config(DbKind.SqlServer, AuthMode.Password, "localhost", 1433));
+
+        Assert.Equal("localhost,1433", b.DataSource);
+    }
+
     [Theory]
     [InlineData(AuthMode.EntraDefault, "ActiveDirectoryDefault", false)]
     [InlineData(AuthMode.EntraIntegrated, "ActiveDirectoryIntegrated", false)]
