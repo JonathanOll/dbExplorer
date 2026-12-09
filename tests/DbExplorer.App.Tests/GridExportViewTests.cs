@@ -145,6 +145,28 @@ public class GridExportViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task RightClick_InsideACellBlock_OpensTheMenu_AndKeepsTheBlock()
+    {
+        var (tab, grid, window) = await Show();
+        var from = Centre(Cell(grid, tab.Rows[0], 0), window);
+        var to = Centre(Cell(grid, tab.Rows[2], 1), window);
+        window.MouseDown(from, MouseButton.Left);
+        window.MouseMove(to, RawInputModifiers.LeftMouseButton);
+        window.MouseUp(to, MouseButton.Left);
+        await Pump();
+
+        var inside = Centre(Cell(grid, tab.Rows[1], 1), window);
+        window.MouseDown(inside, MouseButton.Right);
+        window.MouseUp(inside, MouseButton.Right);
+        await Pump();
+
+        Assert.True(grid.Grid.ContextMenu!.IsOpen);
+        Assert.Equal([0, 1, 2], grid.CurrentSlice()!.Rows);
+        grid.Grid.ContextMenu.Close();
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task CtrlClickOnAHeader_SelectsTheColumn_WithoutSorting()
     {
         var (tab, grid, window) = await Show();

@@ -103,6 +103,9 @@ public partial class ResultGrid
         if (cell is null || (e.Source as Visual)?.FindAncestorOfType<CellEditor>(includeSelf: true) is not null) return;
         if (properties.IsRightButtonPressed)
         {
+            // Handlers run last-registered first: once this press is handled, OnGridPointerPressed never runs and would leave the
+            // menu without a cell (its Opening cancels), so the cell is set here too.
+            _contextCell = cell;
             if (IsPicked(cell.Row, cell.Index)) e.Handled = true;   // the menu is about the selection: keep it
             return;
         }
