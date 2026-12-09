@@ -870,8 +870,8 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private QuickOpenViewModel? _quickOpen;
 
     /// <summary>
-    /// Ctrl+T: tables and views of the connection of the active tab (or, with no tab, the one selected in the tree); a connection
-    /// that is not connected is connected first. With nothing to work on, a list of the connections to pick from.
+    /// Ctrl+T: tables and views of the connection the user touched last (the tree selection or the active tab, like Ctrl+N; the
+    /// other one is the fallback); a connection that is not connected is connected first. With nothing to work on, a list of the connections to pick from.
     /// </summary>
     [RelayCommand]
     public void ShowTablePicker() => _ = ShowTablePickerAsync();
@@ -881,7 +881,7 @@ public partial class MainViewModel : ObservableObject
     {
         try
         {
-            ConnectionConfig? target = ActiveTab?.Connection ?? Tree.SelectedConnection;
+            var target = ScriptTarget();
             if (target is null)
             {
                 ShowConnectionPicker();
@@ -992,7 +992,7 @@ public partial class MainViewModel : ObservableObject
             var groups = Tree.Config.Groups.ToList();
             var vm = await Task.Run(() =>
                 QuickOpenViewModel.ForAllConnections(cache, configs, Tree.EnsureConnectedAsync, OpenTable, Status, SearchObjects, groups, SearchDocuments));
-            if ((ActiveTab?.Connection ?? Tree.SelectedConnection) is { } current)
+            if (ScriptTarget() is { } current)
             {
                 if (Tree.FindSession(current.Id) is { } session)
                 {

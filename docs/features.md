@@ -228,7 +228,8 @@ the members of a [linked group](groups.md), found by their database, connection 
 
 ![Quick open extended to other connections](ui/after/quick-open-extended-dark.png)
 
-`Ctrl+T` stays on the active connection until a word names another connection or database (or folder, group, environment)
+The active connection is the one you touched last, like for `Ctrl+N`: pick a database in the navigator and `Ctrl+T` searches
+that one, switch tab and it searches the tab's. `Ctrl+T` stays on it until a word names another connection or database (or folder, group, environment)
 that this one cannot satisfy: no name here contains it, or the query finds nothing here. It then also searches the cached
 objects of the other connections, says so above the list, and shows where each row is. It connects only when you choose a
 row, which opens in its own connection. At equal match quality the active connection comes first. A connection never opened
