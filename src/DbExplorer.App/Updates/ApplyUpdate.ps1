@@ -4,6 +4,8 @@
 # to <InstallDir>\.update-backup (.update-backup-<pid> while an older one is in use), copy the new files in. On any failure
 # the backup is restored and the OLD exe relaunched;
 # on success the new exe is relaunched and backup, staging, zip and this script's dir are deleted.
+# With -NoRelaunch ("Update on exit": the user closed the app on purpose) nothing is started, neither the new exe on
+# success nor the old one on failure; the swap itself is unchanged.
 # User data (%APPDATA%\dbExplorer) lives outside InstallDir and is never touched.
 # Exit codes: 0 updated, 1 failed (old version relaunched), 2 the app did not exit in time (nothing touched).
 param(
@@ -12,6 +14,7 @@ param(
     [Parameter(Mandatory)][string]$ExePath,
     [int]$ProcessId = 0,
     [string]$ArgsFile = '',                 # relaunch arguments, one per line
+    [switch]$NoRelaunch,                    # install only: the app stays closed
     [int]$WaitTimeoutSec = 60,
     [int]$RetryCount = 5,                   # Defender may briefly lock freshly written files
     [int]$RetryDelayMs = 500,
@@ -51,6 +54,7 @@ function ConvertTo-ArgText([string]$Text) {
 }
 
 function Start-App([string]$Exe) {
+    if ($NoRelaunch) { Write-Log 'no relaunch requested'; return }
     try {
         $relaunch = @()
         if ($ArgsFile -and (Test-Path -LiteralPath $ArgsFile)) { $relaunch = @([IO.File]::ReadAllLines($ArgsFile)) }

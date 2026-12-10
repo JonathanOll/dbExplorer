@@ -55,12 +55,13 @@ public static class UpdateApplier
     /// Starts the relay and returns at once; never throws. On <see cref="UpdateLaunchResult.Started"/> the caller must shut the
     /// app down (the relay waits up to 60 s for <paramref name="processId"/> to exit, then gives up leaving everything untouched).
     /// </summary>
-    public static UpdateLaunchResult Launch(string zipPath, string installDir, string exePath, int processId, IReadOnlyList<string> relaunchArgs)
-        => Launch(zipPath, installDir, exePath, processId, relaunchArgs, null, []);
+    public static UpdateLaunchResult Launch(string zipPath, string installDir, string exePath, int processId, IReadOnlyList<string> relaunchArgs,
+        bool relaunch = true)
+        => Launch(zipPath, installDir, exePath, processId, relaunchArgs, null, [], relaunch);
 
     /// <summary>Test seam: another temp root, and extra relay script parameters (timeouts, failure injection).</summary>
     internal static UpdateLaunchResult Launch(string zipPath, string installDir, string exePath, int processId,
-        IReadOnlyList<string> relaunchArgs, string? tempRoot, IReadOnlyList<string> extraScriptArgs)
+        IReadOnlyList<string> relaunchArgs, string? tempRoot, IReadOnlyList<string> extraScriptArgs, bool relaunch = true)
     {
         try
         {
@@ -80,6 +81,7 @@ public static class UpdateApplier
             foreach (var a in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script })
                 psi.ArgumentList.Add(a);
             foreach (var a in scriptArgs.Concat(extraScriptArgs)) psi.ArgumentList.Add(a);
+            if (!relaunch) psi.ArgumentList.Add("-NoRelaunch");
             using var process = Process.Start(psi);
             return process is null ? UpdateLaunchResult.Failed("The update relay did not start.") : UpdateLaunchResult.Ok();
         }

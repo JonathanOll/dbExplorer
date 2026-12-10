@@ -230,6 +230,7 @@ public partial class MainWindow : Window
             // best effort: the session written while working is still there
         }
         SaveWindowState();
+        (DataContext as MainViewModel)?.Update.ApplyScheduledOnExit();   // last: the close is confirmed and everything is saved; never throws
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)

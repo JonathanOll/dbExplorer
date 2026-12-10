@@ -273,6 +273,50 @@ public sealed class UpdateApplierTests : IDisposable
         Assert.False(File.Exists(Zip));
     }
 
+    [PowerShellFact]
+    public void NoRelaunch_Success_SwapsTheFiles_ButStartsNothing()
+    {
+        MakeZip();
+
+        Assert.Equal(0, RunRelay(extra: ["-NoRelaunch"]));
+
+        Assert.Equal("new", ReadVersion());
+        Thread.Sleep(1500);   // a relaunch would write the marker within moments of the script ending
+        Assert.False(File.Exists(Marker));
+    }
+
+    [PowerShellFact]
+    public void NoRelaunch_Failure_RestoresTheOldFiles_AndDoesNotStartTheOldExeEither()
+    {
+        File.WriteAllText(Zip, "this is not a zip");
+
+        Assert.Equal(1, RunRelay(extra: ["-NoRelaunch"]));
+
+        AssertOldIntact();
+        Thread.Sleep(1500);
+        Assert.False(File.Exists(Marker));
+        Assert.Contains("no relaunch requested", KeptLog());
+    }
+
+    [PowerShellFact]
+    public void Launch_WithoutRelaunch_PassesTheSwitch_TheFilesAreSwappedAndNothingStarts()
+    {
+        MakeZip();
+        using var gone = Process.Start(new ProcessStartInfo("cmd.exe", "/c exit") { UseShellExecute = false, CreateNoWindow = true })!;
+        gone.WaitForExit();
+
+        var result = UpdateApplier.Launch(Zip, Install, Path.Combine(Install, "DbExplorer.exe"), gone.Id, RelaunchArgs, Relay,
+            ["-ExeName", FakeExe, "-RetryDelayMs", "200"], relaunch: false);
+
+        Assert.True(result.Started, result.Reason);
+        // The relay removes its own folder last: once it is empty the script is done.
+        for (var i = 0; i < 200 && (!Directory.Exists(Relay) || Directory.GetFileSystemEntries(Relay).Length > 0); i++) Thread.Sleep(50);
+        Assert.Empty(Directory.GetFileSystemEntries(Relay));
+        Assert.Equal("new", ReadVersion());
+        Thread.Sleep(1500);
+        Assert.False(File.Exists(Marker));
+    }
+
     [Fact]
     public void Launch_MissingZip_ReturnsFailed_NeverThrows()
     {

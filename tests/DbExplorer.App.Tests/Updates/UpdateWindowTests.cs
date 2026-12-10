@@ -126,6 +126,76 @@ public class UpdateWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Banner_OffersUpdateOnExit_AndCancelAfterScheduling()
+    {
+        var (main, _) = await MainWithOneTab();
+        var window = new MainWindow { DataContext = main };
+        var vm = Wire(main, window);
+        window.Show();
+        await vm.CheckAsync();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(ButtonNamed(window, "Update on exit")!.IsEffectivelyVisible);
+
+        await vm.UpdateOnExitCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Version 1.2.0 will be installed when you close dbExplorer.");
+        Assert.False(ButtonNamed(window, "Update on exit")!.IsEffectivelyVisible);
+        Assert.False(ButtonNamed(window, "Update and restart")!.IsEffectivelyVisible);
+        Assert.True(ButtonNamed(window, "Cancel")!.IsEffectivelyVisible);
+
+        ButtonNamed(window, "Cancel")!.Command!.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(ButtonNamed(window, "Update and restart")!.IsEffectivelyVisible);
+        Assert.False(ButtonNamed(window, "Cancel")!.IsEffectivelyVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task ScheduledUpdate_IsInstalledWhenTheWindowCloses()
+    {
+        var (main, _) = await MainWithOneTab();
+        var window = new MainWindow { DataContext = main };
+        var vm = Wire(main, window);
+        window.Show();
+        await vm.CheckAsync();
+        await vm.UpdateOnExitCommand.ExecuteAsync(null);
+        Assert.Equal(["download"], _log);
+
+        window.Close();
+        await PumpUntil(() => !window.IsVisible);
+
+        Assert.Equal(["download", "launch"], _log);
+    }
+
+    [AvaloniaFact]
+    public async Task ScheduledUpdate_IsNotInstalled_WhenTheCloseIsCancelledAtThePrompt()
+    {
+        var (main, tab) = await MainWithOneTab();
+        tab.SetCell(0, 1, "x");
+        var window = new MainWindow { DataContext = main };
+        var vm = Wire(main, window);
+        window.Show();
+        await vm.CheckAsync();
+        await vm.UpdateOnExitCommand.ExecuteAsync(null);
+        _dialogs.Choice = SaveChoice.Cancel;
+
+        window.Close();
+        await PumpUntil(() => false);   // let the prompt run to its end
+
+        Assert.True(window.IsVisible);
+        Assert.Equal(UpdateState.Scheduled, vm.State);
+        Assert.Equal(["download"], _log);
+
+        _dialogs.Choice = SaveChoice.Discard;   // the user closes again and discards
+        window.Close();
+        await PumpUntil(() => !window.IsVisible);
+
+        Assert.Equal(["download", "launch"], _log);
+    }
+
+    [AvaloniaFact]
     public async Task Update_CancelledAtThePrompt_KeepsTheWindowAndTheEdits()
     {
         var (main, tab) = await MainWithOneTab();

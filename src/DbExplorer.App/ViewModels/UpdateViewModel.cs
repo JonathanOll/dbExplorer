@@ -15,13 +15,15 @@ public enum UpdateState
     /// <summary>Downloaded: asking about unsaved work, then handing over to the relay and closing.</summary>
     Applying,
     Failed,
+    /// <summary>"Update on exit": downloaded, the install runs when the user closes the app (no restart).</summary>
+    Scheduled,
     /// <summary>"Later": hidden for the rest of this run.</summary>
     Dismissed,
 }
 
 /// <summary>
 /// The update banner: Idle -> Available -> Downloading -> Applying (the app then closes), or Failed (retry or dismiss);
-/// "Later" gives Dismissed. Everything that touches the outside (GitHub, the relay, the shell) is injected, so the flow is
+/// "Update on exit" goes Downloading -> Scheduled (Cancel gives Available again); "Later" gives Dismissed. Everything that touches the outside (GitHub, the relay, the shell) is injected, so the flow is
 /// testable. Without a checker (tests of other view models, dev runs) it stays Idle for ever.
 /// </summary>
 public partial class UpdateViewModel : ObservableObject
@@ -58,7 +60,7 @@ public partial class UpdateViewModel : ObservableObject
     public IUpdateHost? Host { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsVisible), nameof(IsAvailable), nameof(IsDownloading), nameof(IsApplying), nameof(IsFailed), nameof(CanAct), nameof(ActionText), nameof(DismissText), nameof(Text))]
+    [NotifyPropertyChangedFor(nameof(IsVisible), nameof(IsAvailable), nameof(IsDownloading), nameof(IsApplying), nameof(IsFailed), nameof(IsScheduled), nameof(CanScheduleOnExit), nameof(CanAct), nameof(ActionText), nameof(DismissText), nameof(Text))]
     private UpdateState _state;
 
     [ObservableProperty]
@@ -87,11 +89,14 @@ public partial class UpdateViewModel : ObservableObject
         catch (Exception e) { Trace.WriteLine("Update setting not saved: " + e.Message); }
     }
 
-    public bool IsVisible => State is UpdateState.Available or UpdateState.Downloading or UpdateState.Applying or UpdateState.Failed;
+    public bool IsVisible => State is UpdateState.Available or UpdateState.Downloading or UpdateState.Applying or UpdateState.Failed or UpdateState.Scheduled;
     public bool IsAvailable => State == UpdateState.Available;
     public bool IsDownloading => State == UpdateState.Downloading;
     public bool IsApplying => State == UpdateState.Applying;
     public bool IsFailed => State == UpdateState.Failed;
+    public bool IsScheduled => State == UpdateState.Scheduled;
+    /// <summary>"Update on exit" is offered with a fresh release only (a failure is retried the normal way).</summary>
+    public bool CanScheduleOnExit => State == UpdateState.Available;
     /// <summary>The buttons show while a choice is open (not during the download or the restart).</summary>
     public bool CanAct => State is UpdateState.Available or UpdateState.Failed;
     public string ActionText => State == UpdateState.Failed ? "Retry" : "Update and restart";
@@ -104,6 +109,7 @@ public partial class UpdateViewModel : ObservableObject
         UpdateState.Available => $"Version {Release?.Version} is available.",
         UpdateState.Downloading => $"Downloading version {Release?.Version}... {ProgressPercent} %",
         UpdateState.Applying => $"Restarting to install version {Release?.Version}...",
+        UpdateState.Scheduled => $"Version {Release?.Version} will be installed when you close dbExplorer.",
         UpdateState.Failed => $"Update to version {Release?.Version} failed: {Failure}",
         _ => "",
     };
@@ -151,20 +157,7 @@ public partial class UpdateViewModel : ObservableObject
         var confirmed = false;
         try
         {
-            if (_zipPath is null || !File.Exists(_zipPath))
-            {
-                _zipPath = null;
-                State = UpdateState.Downloading;
-                Progress = 0;
-                _stagingUsed = _stagingDir();
-                var progress = new SyncProgress(v => _post(() =>
-                {
-                    if (State == UpdateState.Downloading) Progress = v;
-                }));
-                var download = await _downloader.DownloadAsync(release, _stagingUsed, progress, CancellationToken.None);
-                if (!download.Succeeded) { Fail(Describe(download)); return; }
-                _zipPath = download.ZipPath;
-            }
+            if (!await EnsureDownloadedAsync(release, _downloader)) return;
 
             State = UpdateState.Applying;
             // Same prompts as closing the window: unsaved edits ask Save / Discard / Cancel, dirty scripts are kept by their autosave.
@@ -189,6 +182,73 @@ public partial class UpdateViewModel : ObservableObject
             if (confirmed) TryAbort(host);
             Fail(e.Message);
         }
+    }
+
+    /// <summary>
+    /// "Update on exit": downloads now and keeps the app running; <see cref="ApplyScheduledOnExit"/> installs when the window
+    /// closes. No unsaved-work prompt here (the normal close asks) and nothing is launched. Never throws.
+    /// </summary>
+    [RelayCommand]
+    public async Task UpdateOnExitAsync()
+    {
+        if (State != UpdateState.Available || Release is not { } release) return;
+        if (_downloader is null || _applier is null) return;
+
+        Failure = null;
+        try
+        {
+            if (!await EnsureDownloadedAsync(release, _downloader)) return;
+            State = UpdateState.Scheduled;
+        }
+        catch (Exception e)
+        {
+            Fail(e.Message);
+        }
+    }
+
+    /// <summary>"Cancel" on a scheduled update: nothing will be installed at exit; the download is kept for a later click.</summary>
+    [RelayCommand]
+    public void CancelScheduled()
+    {
+        if (State == UpdateState.Scheduled) State = UpdateState.Available;
+    }
+
+    /// <summary>
+    /// Called once the window close is confirmed and under way: starts the relay of a scheduled update without relaunching the
+    /// app. No-op in any other state (so a restart that already launched the relay is never doubled). Never throws: the user
+    /// is leaving, and a failed launch leaves the old version untouched.
+    /// </summary>
+    public void ApplyScheduledOnExit()
+    {
+        if (State != UpdateState.Scheduled || _applier is null || _zipPath is not { } zip || !File.Exists(zip)) return;
+        try
+        {
+            var launch = _applier.Launch(zip, relaunch: false);
+            if (launch.Started) State = UpdateState.Applying;
+            else Trace.WriteLine("Update on exit not started: " + launch.Reason);
+        }
+        catch (Exception e)
+        {
+            Trace.WriteLine("Update on exit failed: " + e.Message);
+        }
+    }
+
+    /// <summary>Downloads the release unless a verified zip is already kept; false after a failure (the state is then Failed).</summary>
+    private async Task<bool> EnsureDownloadedAsync(ReleaseInfo release, IUpdateDownloader downloader)
+    {
+        if (_zipPath is not null && File.Exists(_zipPath)) return true;
+        _zipPath = null;
+        State = UpdateState.Downloading;
+        Progress = 0;
+        _stagingUsed = _stagingDir();
+        var progress = new SyncProgress(v => _post(() =>
+        {
+            if (State == UpdateState.Downloading) Progress = v;
+        }));
+        var download = await downloader.DownloadAsync(release, _stagingUsed, progress, CancellationToken.None);
+        if (!download.Succeeded) { Fail(Describe(download)); return false; }
+        _zipPath = download.ZipPath;
+        return true;
     }
 
     /// <summary>"Later": hides the banner for this run (a download in progress or a restart under way cannot be dismissed).</summary>

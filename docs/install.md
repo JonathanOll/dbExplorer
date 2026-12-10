@@ -94,7 +94,10 @@ is kept unless `-RemoveUserData` is given.
 
 A published copy checks GitHub for a newer release a few seconds after the window opened, on a background thread (the
 startup path is untouched, see [Startup performance](development.md#startup-performance)). When one exists, a band appears
-above the window: **Update and restart** or **Later** (hides it until the next start).
+above the window: **Update and restart**, **Update on exit** or **Later** (hides it until the next start).
+**Update on exit** downloads the update now and keeps working; the band then says the version will be installed when you
+close dbExplorer (**Cancel** drops that and keeps the download). When you close the app normally, the relay installs the new
+version and does not restart it: it is simply there at the next launch.
 
 How it works:
 
@@ -112,7 +115,8 @@ How it works:
    tabs, at the next start.
 5. A hidden Windows PowerShell relay waits for the app to exit, moves the current files to `.update-backup` inside the
    install folder, copies the new ones and starts the new exe with the same arguments. On any failure it puts the backup
-   back and starts the old version again; the backup, the zip and the relay are deleted after a success. Files a
+   back and starts the old version again (with **Update on exit** the relay is started with `-NoRelaunch`: it swaps the files
+   once the app has closed and starts nothing); the backup, the zip and the relay are deleted after a success. Files a
    [Claude Code](claude-code.md) MCP server still runs from stay in the backup until a later update deletes them.
 
 Requirement: the app runs from its install folder, which must be writable ([`install.ps1`](#install) creates one). Nothing is

@@ -429,6 +429,143 @@ public class UpdateViewModelTests : IDisposable
         Assert.Same(vm, main.Update);
     }
 
+    // ---- update on exit ----
+
+    [Fact]
+    public async Task UpdateOnExit_DownloadsOnce_AndSchedules_WithoutAskingLaunchingOrClosing()
+    {
+        var vm = await Available();
+        Assert.True(vm.CanScheduleOnExit);
+
+        await vm.UpdateOnExitCommand.ExecuteAsync(null);
+
+        Assert.Equal(["download"], _log);   // no confirm, no launch, no shutdown
+        Assert.Equal(UpdateState.Scheduled, vm.State);
+        Assert.True(vm.IsScheduled);
+        Assert.True(vm.IsVisible);
+        Assert.False(vm.CanAct);
+        Assert.False(vm.CanScheduleOnExit);
+        Assert.Equal("Version 1.2.0 will be installed when you close dbExplorer.", vm.Text);
+    }
+
+    [Fact]
+    public async Task ApplyScheduledOnExit_LaunchesWithoutRelaunch_ExactlyOnce()
+    {
+        var vm = await Available();
+        await vm.UpdateOnExitCommand.ExecuteAsync(null);
+
+        vm.ApplyScheduledOnExit();
+        vm.ApplyScheduledOnExit();
+
+        Assert.Equal(["download", "launch"], _log);
+        Assert.Equal([false], _applier.Relaunches);
+        Assert.Equal(Path.Combine(_dir, "staging", "DbExplorer.zip"), _applier.Zips.Single());
+    }
+
+    [Fact]
+    public async Task ApplyScheduledOnExit_IsANoOp_InEveryOtherState()
+    {
+        var vm = await Available();
+        vm.ApplyScheduledOnExit();   // Available
+
+        _host.Confirm = false;
+        await vm.UpdateCommand.ExecuteAsync(null);   // downloaded, cancelled at the prompt: Available again with a kept zip
+        vm.ApplyScheduledOnExit();
+
+        vm.DismissCommand.Execute(null);
+        vm.ApplyScheduledOnExit();   // Dismissed
+
+        Assert.Empty(_applier.Zips);
+        Assert.DoesNotContain("launch", _log);
+        Assert.Equal(UpdateState.Dismissed, vm.State);
+        new UpdateViewModel().ApplyScheduledOnExit();   // Idle, without any service
+    }
+
+    [Fact]
+    public async Task ApplyScheduledOnExit_AfterARestartThatLaunchedTheRelay_DoesNotLaunchAgain()
+    {
+        var vm = await Available();
+        await vm.UpdateCommand.ExecuteAsync(null);   // Applying: the relay is running, the window closes
+
+        vm.ApplyScheduledOnExit();
+
+        Assert.Equal(["download", "confirm", "launch", "shutdown"], _log);
+    }
+
+    [Fact]
+    public async Task CancelScheduled_GoesBackToAvailable_AndNothingIsInstalledAtExit()
+    {
+        var vm = await Available();
+        await vm.UpdateOnExitCommand.ExecuteAsync(null);
+
+        vm.CancelScheduledCommand.Execute(null);
+        vm.ApplyScheduledOnExit();
+
+        Assert.Equal(UpdateState.Available, vm.State);
+        Assert.True(vm.CanAct);
+        Assert.True(vm.CanScheduleOnExit);
+        Assert.DoesNotContain("launch", _log);
+    }
+
+    [Fact]
+    public async Task AfterACancel_UpdateAndRestartReusesTheKeptDownload()
+    {
+        var vm = await Available();
+        await vm.UpdateOnExitCommand.ExecuteAsync(null);
+        vm.CancelScheduledCommand.Execute(null);
+
+        await vm.UpdateCommand.ExecuteAsync(null);
+
+        Assert.Equal(["download", "confirm", "launch", "shutdown"], _log);   // one download only
+        Assert.Equal([true], _applier.Relaunches);
+    }
+
+    [Fact]
+    public async Task UpdateOnExit_DownloadFailure_IsFailed_AndRetryIsTheNormalUpdate()
+    {
+        var vm = await Available();
+        _downloader.Result = DownloadResult.Failed(DownloadFailure.GhFailed, "HTTP 502");
+
+        await vm.UpdateOnExitCommand.ExecuteAsync(null);
+
+        Assert.Equal(UpdateState.Failed, vm.State);
+        Assert.Contains("HTTP 502", vm.Text);
+        Assert.False(vm.CanScheduleOnExit);
+        vm.ApplyScheduledOnExit();
+        Assert.Empty(_applier.Zips);
+
+        _downloader.Result = null;
+        await vm.UpdateCommand.ExecuteAsync(null);
+
+        Assert.Equal(["download", "download", "confirm", "launch", "shutdown"], _log);
+    }
+
+    [Fact]
+    public async Task ALaunchThatFailsOrThrowsAtExit_NeverThrows()
+    {
+        var vm = await Available();
+        await vm.UpdateOnExitCommand.ExecuteAsync(null);
+        _applier.Result = UpdateLaunchResult.Failed("Windows PowerShell was not found.");
+        vm.ApplyScheduledOnExit();   // must not throw
+
+        _applier.Throw = true;
+        vm.ApplyScheduledOnExit();   // must not throw
+
+        Assert.Equal(UpdateState.Scheduled, vm.State);
+    }
+
+    [Fact]
+    public async Task UpdateOnExit_IsIgnored_OutsideAvailable()
+    {
+        var vm = await Available();
+        vm.DismissCommand.Execute(null);
+
+        await vm.UpdateOnExitCommand.ExecuteAsync(null);
+
+        Assert.Equal(UpdateState.Dismissed, vm.State);
+        Assert.Empty(_downloader.Requests);
+    }
+
     // ---- fakes ----
 
     internal sealed class FakeChecker : IUpdateChecker
@@ -468,14 +605,16 @@ public class UpdateViewModelTests : IDisposable
     internal sealed class FakeApplier(List<string> log) : IUpdateApplier
     {
         public List<string> Zips { get; } = [];
+        public List<bool> Relaunches { get; } = [];
         public UpdateLaunchResult Result { get; set; } = UpdateLaunchResult.Ok();
         public bool Throw { get; set; }
 
-        public UpdateLaunchResult Launch(string zipPath)
+        public UpdateLaunchResult Launch(string zipPath, bool relaunch = true)
         {
             log.Add("launch");
             if (Throw) throw new InvalidOperationException("boom");
             Zips.Add(zipPath);
+            Relaunches.Add(relaunch);
             return Result;
         }
     }

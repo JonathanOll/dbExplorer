@@ -17,7 +17,8 @@ public interface IUpdateDownloader
 /// <summary>Starts the relay that swaps the files once the app has exited. Never throws.</summary>
 public interface IUpdateApplier
 {
-    UpdateLaunchResult Launch(string zipPath);
+    /// <param name="relaunch">False for "Update on exit": the relay installs and starts nothing (the app stays closed).</param>
+    UpdateLaunchResult Launch(string zipPath, bool relaunch = true);
 }
 
 /// <summary>What the update flow needs from the running shell: the exit prompts and the shutdown.</summary>
@@ -62,6 +63,6 @@ public sealed class GhUpdateDownloader(IGhRunner gh) : IUpdateDownloader
 /// <summary>Launches the relay for this very process: its exe, its folder, its pid and its original arguments.</summary>
 public sealed class SelfUpdateApplier(string exePath, int processId, IReadOnlyList<string> args) : IUpdateApplier
 {
-    public UpdateLaunchResult Launch(string zipPath) =>
-        UpdateApplier.Launch(zipPath, Path.GetDirectoryName(exePath)!, exePath, processId, args);
+    public UpdateLaunchResult Launch(string zipPath, bool relaunch = true) =>
+        UpdateApplier.Launch(zipPath, Path.GetDirectoryName(exePath)!, exePath, processId, args, relaunch);
 }

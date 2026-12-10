@@ -203,10 +203,11 @@
         </StackPanel>
       </Border>
 
-      <!-- New version: info band with "Update and restart" / "Later"; red with the reason when the update failed (Retry / Dismiss) -->
+      <!-- New version: info band with "Update and restart" / "Update on exit" / "Later"; "Cancel" once scheduled for the exit;
+           red with the reason when the update failed (Retry / Dismiss) -->
       <Border DockPanel.Dock="Top" Classes="banner" Classes.info="{Binding !Update.IsFailed}" Classes.error="{Binding Update.IsFailed}"
               IsVisible="{Binding Update.IsVisible}">
-        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto">
           <PathIcon Classes="bi" Data="{StaticResource IconInfo}" Margin="0,0,8,0" VerticalAlignment="Center" />
           <TextBlock Grid.Column="1" Text="{Binding Update.Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
           <ProgressBar Grid.Column="2" Classes="thin" Minimum="0" Maximum="1" Value="{Binding Update.Progress}" Width="120" Margin="8,0,0,0"
@@ -214,7 +215,13 @@
           <Button Grid.Column="3" Theme="{StaticResource DbxToolButton}" Classes="accent" Tag="{StaticResource IconImport}" Margin="12,0,0,0"
                   Content="{Binding Update.ActionText}" Command="{Binding Update.UpdateCommand}" IsVisible="{Binding Update.CanAct}" />
           <Button Grid.Column="4" Theme="{StaticResource DbxToolButton}" Margin="4,0,0,0"
+                  Content="Update on exit" Command="{Binding Update.UpdateOnExitCommand}" IsVisible="{Binding Update.CanScheduleOnExit}"
+                  ToolTip.Tip="Download now, install when you close dbExplorer (no restart)" />
+          <Button Grid.Column="5" Theme="{StaticResource DbxToolButton}" Margin="4,0,0,0"
                   Content="{Binding Update.DismissText}" Command="{Binding Update.DismissCommand}" IsVisible="{Binding Update.CanAct}" />
+          <Button Grid.Column="3" Theme="{StaticResource DbxToolButton}" Margin="12,0,0,0"
+                  Content="Cancel" Command="{Binding Update.CancelScheduledCommand}" IsVisible="{Binding Update.IsScheduled}"
+                  ToolTip.Tip="Do not install when you close dbExplorer; the downloaded update is kept for later" />
         </Grid>
       </Border>
 
