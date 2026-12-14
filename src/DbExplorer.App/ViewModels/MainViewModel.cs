@@ -1163,6 +1163,41 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Drag and drop on the tab strip: puts <paramref name="tab"/> at <paramref name="newIndex"/> (clamped to the strip; a tab
+    /// that is not open is ignored). The active tab and the order tabs were activated in are untouched, so closing a tab still
+    /// goes back to the one that was active before it. The session saves the new order.
+    /// </summary>
+    public void MoveTab(TabViewModel tab, int newIndex)
+    {
+        var from = Tabs.IndexOf(tab);
+        if (from < 0) return;
+        var to = Math.Clamp(newIndex, 0, Tabs.Count - 1);
+        if (to == from) return;
+
+        var active = ActiveTab;
+        var history = _activationHistory.ToList();
+        if (ReferenceEquals(tab, active))
+        {
+            // The tab control treats a moved item as removed then added, and selects a neighbour when the selected one leaves:
+            // that would rebuild two tab views (and load a deferred tab) for nothing. Moving the tabs between its old and new
+            // places across it gives the same order and never touches the selected item.
+            if (to > from) for (var i = from + 1; i <= to; i++) Tabs.Move(i, i - 1);
+            else for (var i = from - 1; i >= to; i--) Tabs.Move(i, i + 1);
+        }
+        else
+        {
+            Tabs.Move(from, to);
+        }
+        // A move is not a selection: should the tab control re-select anyway, undo that, history included.
+        if (!ReferenceEquals(ActiveTab, active)) ActiveTab = active;
+        if (!_activationHistory.SequenceEqual(history))
+        {
+            _activationHistory.Clear();
+            _activationHistory.AddRange(history);
+        }
+    }
+
     // ---- tab context menu ----
 
     /// <summary>Closes every tab but <paramref name="keep"/>, one by one (a tab with unsaved work asks; Cancel stops the sequence).</summary>

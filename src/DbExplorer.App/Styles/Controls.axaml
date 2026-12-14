@@ -118,6 +118,7 @@
       </Setter>
       <Style Selector="^:pointerover /template/ Border#Root"><Setter Property="Background" Value="{DynamicResource DbxHover}" /></Style>
       <Style Selector="^:selected"><Setter Property="Foreground" Value="{DynamicResource DbxText}" /></Style>
+      <Style Selector="^.dragging"><Setter Property="Opacity" Value="0.6" /></Style>
       <Style Selector="^:selected /template/ Border#Root"><Setter Property="Background" Value="{DynamicResource DbxContentBg}" /></Style>
       <Style Selector="^:selected /template/ Border#Strip"><Setter Property="Background" Value="{DynamicResource DbxAccent}" /></Style>
       <Style Selector="^:focus-visible /template/ Border#Root"><Setter Property="BoxShadow" Value="{DynamicResource DbxFocusInset}" /></Style>

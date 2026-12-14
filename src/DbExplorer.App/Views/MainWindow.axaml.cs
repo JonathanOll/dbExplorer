@@ -50,6 +50,7 @@ public partial class MainWindow : Window
             }
         };
         this.FindControl<TabControl>("DocTabs")!.AddHandler(PointerReleasedEvent, OnDocTabsPointerReleased, RoutingStrategies.Tunnel);
+        HookTabDrag(this.FindControl<TabControl>("DocTabs")!);
     }
 
     // The grid the palette acts on: the focused one (a script can show several results), else one with a selection, else

@@ -192,7 +192,10 @@ current-cell frame: 2 px accent, inside the cell).
 - **Document tabs**: `DbxDocTabControl` / `DbxDocTabItem` (main window: `MainDocTabControl`, with a "+" new script button and a tab
   context menu: close, close others, close to the right, close all, reopen). Chrome strip with a hairline; tabs have rounded top
   corners; the active tab takes the content colour and a short accent bar on top. Header = colour chip, type icon
-  (`TabViewModel.IconKey`), title, dirty dot (`HasUnsavedWork`), lock, close button.
+  (`TabViewModel.IconKey`), title, dirty dot (`HasUnsavedWork`), lock, close button. Drag a tab sideways to reorder it: past a
+  6 px threshold the dragged tab dims (`TabItem.dragging`) and a 2 px accent line (`TabDropMarker`, in `MainDocTabControl`'s
+  template) shows where it lands; the tabs move once, on release (`MainViewModel.MoveTab`, `MainWindow.TabDrag.cs`). Releasing
+  far above or below the strip cancels. A click, the close button, middle-click and the context menu are unchanged.
 - **Secondary tabs** (Data / Structure, script results): `DbxSubTabControl` / `DbxSubTabItem`, clean underline with a rounded
   accent bar under the active tab and a soft hover pill.
 - **Table tab**: banners, the Data / Structure tabs, then an actions-only toolbar (reload, Filters toggle with a count | add row,
