@@ -154,6 +154,21 @@ public class ScriptGoToDefinitionTests : IDisposable
     }
 
     [Fact]
+    public async Task CteColumn_PutsTheCaretOnItsDefinition()
+    {
+        const string sql = "WITH recent AS (SELECT id, total AS amount FROM orders) SELECT r.amount FROM recent r";
+        var tab = await Tab(sql);
+        (int Start, int End)? revealed = null;
+        tab.RevealRequested += (start, end) => revealed = (start, end);
+
+        await tab.GoToDefinitionAsync(At(sql, "amount", nth: 1));
+
+        var definition = sql.IndexOf("amount", StringComparison.Ordinal);
+        Assert.Equal((definition, definition + "amount".Length), revealed);
+        Assert.Empty(_opened);
+    }
+
+    [Fact]
     public async Task Keyword_SaysWhyAndOpensNothing()
     {
         const string sql = "SELECT * FROM orders";

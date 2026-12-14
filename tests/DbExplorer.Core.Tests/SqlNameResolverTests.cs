@@ -128,6 +128,34 @@ public class SqlNameResolverTests
     }
 
     [Fact]
+    public void CteColumn_PointsAtItsSelectListItem()
+    {
+        const string sql = "WITH big AS (SELECT id, total AS amount FROM orders) SELECT b.amount FROM big b";
+        var s = SqlNameResolver.ResolveAt(sql, sql.IndexOf("b.amount", StringComparison.Ordinal) + 3, Pg, DbKind.Postgres)!;
+        Assert.Equal(SqlSymbolKind.Column, s.Kind);
+        Assert.True(s.IsVirtual);
+        Assert.Equal(sql.IndexOf("amount", StringComparison.Ordinal), s.Declaration);
+    }
+
+    [Fact]
+    public void CteColumn_WithColumnList_PointsAtTheListedName()
+    {
+        const string sql = "WITH big (a, b) AS (SELECT id, total FROM orders) SELECT b FROM big";
+        var s = SqlNameResolver.ResolveAt(sql, sql.LastIndexOf('b', sql.IndexOf(" FROM big", StringComparison.Ordinal)), Pg, DbKind.Postgres)!;
+        Assert.Equal(SqlSymbolKind.Column, s.Kind);
+        Assert.Equal(sql.IndexOf("b)", StringComparison.Ordinal), s.Declaration);
+    }
+
+    [Fact]
+    public void DerivedTableColumn_PointsAtItsSelectListItem()
+    {
+        const string sql = "SELECT d.n FROM (SELECT count(*) AS n FROM orders) d";
+        var s = SqlNameResolver.ResolveAt(sql, sql.IndexOf("d.n", StringComparison.Ordinal) + 2, Pg, DbKind.Postgres)!;
+        Assert.Equal(SqlSymbolKind.Column, s.Kind);
+        Assert.Equal(sql.IndexOf("AS n", StringComparison.Ordinal) + 3, s.Declaration);
+    }
+
+    [Fact]
     public void Cte_Declaration_IsItself()
     {
         var s = At("WITH b|ig AS (SELECT 1 AS x) SELECT x FROM big", Pg)!;

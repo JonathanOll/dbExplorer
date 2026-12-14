@@ -123,7 +123,11 @@ public static partial class SqlCompletion
         SqlSymbol? ColumnSymbol(TableInfo? t)
         {
             var column = t?.Columns.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
-            return column is null ? null : new SqlSymbol(SqlSymbolKind.Column, start, length, name, t, column, IsVirtual: IsVirtual(t!));
+            if (column is null) return null;
+            // A column of a CTE or derived table is defined in its select list (or in the CTE's column list).
+            var defined = derived.FirstOrDefault(d => ReferenceEquals(d.Info, t))?.ColumnTokens;
+            int? declaration = defined is not null && defined.TryGetValue(column.Name, out var token) ? Script(token) : null;
+            return new SqlSymbol(SqlSymbolKind.Column, start, length, name, t, column, Declaration: declaration, IsVirtual: IsVirtual(t!));
         }
         (Use Use, int Token)? AliasNamed(string alias) =>
             aliases.Where(a => string.Equals(a.Use.Alias ?? a.Use.Name, alias, StringComparison.OrdinalIgnoreCase))

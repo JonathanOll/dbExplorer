@@ -9,7 +9,7 @@ public static partial class SqlCompletion
     private sealed record Use(string? Schema, string Name, string? Alias, int Pos);
 
     /// <summary>A CTE or a derived table, as a table of its own: its columns are the names of its select list.</summary>
-    private sealed record Derived(TableInfo Info, bool IsCte);
+    private sealed record Derived(TableInfo Info, bool IsCte, IReadOnlyDictionary<string, int>? ColumnTokens = null);
 
     /// <summary>The schema's tables plus the statement's own CTEs and derived tables, which hide a table of the same name.</summary>
     private sealed class Sources(IReadOnlyList<TableInfo> tables, DbKind kind, List<Derived> derived)
@@ -169,13 +169,14 @@ public static partial class SqlCompletion
                 {
                     var k = j + 1;
                     List<string>? names = null;
+                    var nameTokens = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                     if (IsChar(k, '('))
                     {
                         var closeNames = Matching(tokens, s, k);
                         if (closeNames < 0) break;
                         names = [];
                         for (var n = k + 1; n < closeNames; n++)
-                            if (Unquote(tokens[n], s) is { } col) names.Add(col);
+                            if (Unquote(tokens[n], s) is { } col) { names.Add(col); nameTokens.TryAdd(col, n); }
                         k = closeNames + 1;
                     }
                     if (!IsKeyword(k, "AS")) break;
@@ -185,10 +186,14 @@ public static partial class SqlCompletion
                     if (!IsChar(k, '(')) break;
                     var close = Matching(tokens, s, k);
                     var end = close < 0 ? tokens.Count : close;
-                    var columns = SelectList(tokens, s, k + 1, end, src);
+                    var columnTokens = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                    var columns = SelectList(tokens, s, k + 1, end, src, columnTokens);
                     if (names is not null)
+                    {
                         columns = names.Select((n, x) => new ColumnInfo(n, x < columns.Count ? columns[x].DataType : "", typeof(object), true, false, x)).ToList();
-                    result.Add(new Derived(Virtual(name, columns), true));
+                        columnTokens = nameTokens;   // the column list names the columns, not the select list
+                    }
+                    result.Add(new Derived(Virtual(name, columns), true, columnTokens));
                     if (close < 0 || !IsChar(close + 1, ',')) break;
                     j = close + 2;
                 }
@@ -201,7 +206,8 @@ public static partial class SqlCompletion
                 var a = close + 1;
                 if (IsKeyword(a, "AS")) a++;
                 if (Name(a) is not { } alias) continue;
-                result.Add(new Derived(Virtual(alias, SelectList(tokens, s, i + 1, close, src)), false));
+                var tokensOf = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                result.Add(new Derived(Virtual(alias, SelectList(tokens, s, i + 1, close, src, tokensOf)), false, tokensOf));
             }
         }
         return result;
@@ -210,7 +216,8 @@ public static partial class SqlCompletion
     private static TableInfo Virtual(string name, IReadOnlyList<ColumnInfo> columns) => new(new TableRef(null, name), false, columns, [], []);
 
     /// <summary>The output columns of the first SELECT in [start, end): aliases, plain and qualified columns, and stars of known tables.</summary>
-    private static List<ColumnInfo> SelectList(List<SqlToken> tokens, string s, int start, int end, Sources src)
+    private static List<ColumnInfo> SelectList(
+        List<SqlToken> tokens, string s, int start, int end, Sources src, Dictionary<string, int>? nameTokens = null)
     {
         string Raw(int i) => s.Substring(tokens[i].Start, tokens[i].End - tokens[i].Start);
         bool IsKeyword(int i, string w) => i < end && tokens[i].Kind == SqlTokenKind.Word && string.Equals(Raw(i), w, StringComparison.OrdinalIgnoreCase);
@@ -282,9 +289,11 @@ public static partial class SqlCompletion
                 else if (Unquote(tokens[last], s) is { } id
                          && !(tokens[last].Kind == SqlTokenKind.Word && SqlCompletionVocabulary.Reserved.Contains(id)))
                 {
+                    var before = columns.Count;
                     if (n == 1) Add(id, TypeOf(null, id));
                     else if (n == 3 && IsChar(itemStart + 1, '.') && Unquote(tokens[itemStart], s) is { } q) Add(id, TypeOf(q, id));
                     else if (!IsChar(last - 1, '.')) Add(id, "");   // expression AS name, or expression name
+                    if (columns.Count > before) nameTokens?.TryAdd(id, last);
                 }
             }
             if (atEnd) break;

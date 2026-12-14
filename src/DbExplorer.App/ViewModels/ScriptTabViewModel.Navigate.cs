@@ -56,9 +56,10 @@ public sealed partial class ScriptTabViewModel
         }
 
         // A name of the script itself: its declaration, unless the point is on it already (then what it stands for).
-        if (symbol is { Kind: SqlSymbolKind.Alias or SqlSymbolKind.Cte, Declaration: { } at } && at != symbol.Start)
+        // A column of a CTE or derived table is declared in that select list.
+        if (symbol is { Kind: SqlSymbolKind.Alias or SqlSymbolKind.Cte or SqlSymbolKind.Column, Declaration: { } at } && at != symbol.Start)
         {
-            var length = SymbolAt(at)?.Length ?? 0;
+            var length = SymbolAt(at)?.Length ?? symbol.Length;
             RevealRequested?.Invoke(at, at + length);
             return;
         }
