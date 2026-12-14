@@ -77,4 +77,27 @@ public class MainViewModelTests : IDisposable
         Assert.Null(main.ActiveTab);
         Assert.Empty(main.Tabs);
     }
+
+    [Fact]
+    public async Task CloseTab_ReturnsToTheTabActiveBeforeIt()
+    {
+        var main = NewMain();
+        await main.OpenTable(SessionFor("A"), new TableRef(null, "t1"));
+        await main.OpenTable(SessionFor("B"), new TableRef(null, "t2"));
+        await main.OpenTable(SessionFor("C"), new TableRef(null, "t3"));
+        await main.OpenTable(SessionFor("D"), new TableRef(null, "t4"));
+        var (first, second, third, fourth) = (main.Tabs[0], main.Tabs[1], main.Tabs[2], main.Tabs[3]);
+
+        main.ActiveTab = second;
+        main.ActiveTab = fourth;   // history: ... second, fourth
+        main.CloseTabCommand.Execute(fourth);
+        Assert.Same(second, main.ActiveTab);   // not the neighbour (third), not the first
+
+        main.ActiveTab = first;
+        main.ActiveTab = third;
+        main.CloseTabCommand.Execute(second);   // not active: selection stays
+        Assert.Same(third, main.ActiveTab);
+        main.CloseTabCommand.Execute(third);
+        Assert.Same(first, main.ActiveTab);   // second is gone: the one before it
+    }
 }

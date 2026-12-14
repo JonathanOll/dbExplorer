@@ -210,6 +210,9 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private TabViewModel? _activeTab;
 
+    /// <summary>Tabs in the order they were last active, the current one last: closing a tab goes back to the previous one.</summary>
+    private readonly List<TabViewModel> _activationHistory = new();
+
     /// <summary>Persistent warning shown above the content (e.g. the config could not be read and is not saved).</summary>
     [ObservableProperty] private string? _banner;
 
@@ -325,6 +328,11 @@ public partial class MainViewModel : ObservableObject
         (oldValue as ScriptTabViewModel)?.FlushPersist();
         (oldValue as PartiQlTabViewModel)?.FlushPersist();
         _treePickedLast = false;
+        if (newValue is not null)
+        {
+            _activationHistory.Remove(newValue);
+            _activationHistory.Add(newValue);
+        }
         // The status bar names the connection of the active tab, which changes when the tab is switched to another group member.
         if (oldValue is not null) oldValue.PropertyChanged -= OnActiveTabPropertyChanged;
         if (newValue is not null) newValue.PropertyChanged += OnActiveTabPropertyChanged;
@@ -1135,9 +1143,14 @@ public partial class MainViewModel : ObservableObject
             (tab as TableTabViewModel)?.Close();
             (tab as DocumentTabViewModel)?.Close();
             (tab as PartiQlTabViewModel)?.Close();
+            var wasActive = ReferenceEquals(ActiveTab, tab);
+            _activationHistory.Remove(tab);
+            // The tab that was active before this one; the neighbour only when none is left. Decided before the removal: the
+            // tab strip may select another tab on its own while the item disappears.
+            var next = _activationHistory.LastOrDefault(Tabs.Contains)
+                ?? (Tabs.Count > 1 ? Tabs[Math.Min(index, Tabs.Count - 2)] : null);
             Tabs.RemoveAt(index);
-            if (ReferenceEquals(ActiveTab, tab) || ActiveTab is null)
-                ActiveTab = Tabs.Count == 0 ? null : Tabs[Math.Min(index, Tabs.Count - 1)];
+            if (wasActive || ActiveTab is null || ReferenceEquals(ActiveTab, tab)) ActiveTab = Tabs.Count == 0 ? null : next;
         }
         catch (Exception e)
         {
