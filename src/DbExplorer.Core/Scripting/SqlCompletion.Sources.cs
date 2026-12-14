@@ -47,7 +47,9 @@ public static partial class SqlCompletion
         for (var i = from; i < to; i++)
         {
             if (tokens[i].Kind != SqlTokenKind.Word) continue;
-            if (!ObjectWords.Contains(Raw(tokens[i])) && !(merge && (IsKeyword(i, "MERGE") || IsKeyword(i, "USING")))) continue;
+            // T-SQL "CROSS / OUTER APPLY (SELECT ...) alias": a derived table, a source of the statement like a JOIN's.
+            var applyDerived = IsKeyword(i, "APPLY") && IsChar(i + 1, '(');
+            if (!applyDerived && !ObjectWords.Contains(Raw(tokens[i])) && !(merge && (IsKeyword(i, "MERGE") || IsKeyword(i, "USING")))) continue;
             if (NamesNoTable(tokens, s, i)) continue;
             var allowAlias = !IsKeyword(i, "TABLE");
             var list = IsKeyword(i, "FROM");
@@ -57,7 +59,7 @@ public static partial class SqlCompletion
             if (IsKeyword(j, "ONLY") && (IsChar(j + 1, '(') || Ident(j + 1) is not null && !IsChar(j + 1, ',') && !IsReservedWord(j + 1))) j++;
             while (j < to)
             {
-                if (IsChar(j, '(') && (list || IsKeyword(i, "JOIN") || IsKeyword(i, "USING")))
+                if (IsChar(j, '(') && (list || applyDerived || IsKeyword(i, "JOIN") || IsKeyword(i, "USING")))
                 {
                     // A derived table: known by its alias only (its columns come from DerivedSources).
                     var close = Matching(tokens, s, j);
@@ -281,7 +283,17 @@ public static partial class SqlCompletion
             if (n > 0)
             {
                 var last = k - 1;
-                if (IsChar(last, '*'))
+                // T-SQL "name = expression": the name leads the item, whatever the expression ends on (END, ')', a literal).
+                // A select item cannot be a bare comparison, so a leading "name =" is always an alias.
+                if (n >= 3 && IsChar(itemStart + 1, '=') && !IsChar(itemStart + 2, '=')
+                    && (tokens[itemStart].Kind == SqlTokenKind.Word || tokens[itemStart].Kind == SqlTokenKind.Quoted)
+                    && Unquote(tokens[itemStart], s) is { } assigned)
+                {
+                    var before = columns.Count;
+                    Add(assigned, "");
+                    if (columns.Count > before) nameTokens?.TryAdd(assigned, itemStart);
+                }
+                else if (IsChar(last, '*'))
                 {
                     if (n == 1) foreach (var (_, info) in resolved) foreach (var c in info!.Columns) Add(c.Name, c.DataType);
                     else if (n == 3 && Unquote(tokens[itemStart], s) is { } q && Source(q) is { } t) foreach (var c in t.Columns) Add(c.Name, c.DataType);

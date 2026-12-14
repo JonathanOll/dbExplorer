@@ -156,6 +156,26 @@ public class SqlNameResolverTests
     }
 
     [Fact]
+    public void ApplyColumn_AssignedWithEquals_PointsAtItsName()
+    {
+        // T-SQL "name = expression": the name comes first, and the expression can end on END or ')'.
+        const string sql = "SELECT concat('a', newPrice) FROM orders o OUTER APPLY (SELECT newPrice = CASE WHEN o.id > 1 THEN 1 ELSE 2 END) newPrice";
+        var s = SqlNameResolver.ResolveAt(sql, sql.IndexOf("newPrice)", StringComparison.Ordinal) + 2, Pg, DbKind.SqlServer)!;
+        Assert.Equal(SqlSymbolKind.Column, s.Kind);
+        Assert.True(s.IsVirtual);
+        Assert.Equal(sql.IndexOf("newPrice =", StringComparison.Ordinal), s.Declaration);
+    }
+
+    [Fact]
+    public void ApplyColumn_AssignedWithEquals_OnAFunctionCall()
+    {
+        const string sql = "SELECT moisFactu FROM orders o OUTER APPLY (SELECT moisFactu = convert(date, '01/12/2026', 103)) moisFactu";
+        var s = SqlNameResolver.ResolveAt(sql, sql.IndexOf("moisFactu", StringComparison.Ordinal) + 2, Pg, DbKind.SqlServer)!;
+        Assert.Equal(SqlSymbolKind.Column, s.Kind);
+        Assert.Equal(sql.IndexOf("moisFactu =", StringComparison.Ordinal), s.Declaration);
+    }
+
+    [Fact]
     public void Cte_Declaration_IsItself()
     {
         var s = At("WITH b|ig AS (SELECT 1 AS x) SELECT x FROM big", Pg)!;
