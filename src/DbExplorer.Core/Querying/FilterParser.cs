@@ -2,14 +2,14 @@ using System.Text.RegularExpressions;
 
 namespace DbExplorer.Core.Querying;
 
-public enum FilterOp { Contains, Eq, Ne, Lt, Gt, Le, Ge, IsNull, NotNull, In }
+public enum FilterOp { Contains, Eq, Ne, Lt, Gt, Le, Ge, IsNull, NotNull, In, NotIn }
 
 /// <summary>A parsed column filter. <see cref="Values"/> holds the raw (not yet typed) operand text.</summary>
 public record FilterExpr(FilterOp Op, IReadOnlyList<string> Values);
 
 /// <summary>
 /// Parses the text typed in a column filter box: <c>text</c> (contains), <c>=v</c>, <c>!=v</c> (or <c>&lt;&gt;v</c>), <c>&lt;v</c>,
-/// <c>&gt;v</c>, <c>&lt;=v</c>, <c>&gt;=v</c>, <c>null</c>, <c>!null</c>, <c>in (a, b, c)</c>.
+/// <c>&gt;v</c>, <c>&lt;=v</c>, <c>&gt;=v</c>, <c>null</c>, <c>!null</c>, <c>in (a, b, c)</c>, <c>not in (a, b, c)</c>.
 /// </summary>
 public static partial class FilterParser
 {
@@ -20,7 +20,8 @@ public static partial class FilterParser
         ("=", FilterOp.Eq), ("<", FilterOp.Lt), (">", FilterOp.Gt),
     ];
 
-    [GeneratedRegex(@"^in\s*\((.*)\)$", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    // "in (...)", "not in (...)" or "!in (...)": the negation group is what tells the two apart.
+    [GeneratedRegex(@"^(?<not>not\s+|!\s*)?in\s*\((?<list>.*)\)$", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex InPattern();
 
     /// <summary>Returns null for empty or whitespace-only text (no filter).</summary>
@@ -41,11 +42,11 @@ public static partial class FilterParser
         var m = InPattern().Match(s);
         if (m.Success)
         {
-            var values = m.Groups[1].Value.Split(',')
+            var values = m.Groups["list"].Value.Split(',')
                 .Select(v => v.Trim())
                 .Where(v => v.Length > 0)
                 .ToList();
-            if (values.Count > 0) return new FilterExpr(FilterOp.In, values);
+            if (values.Count > 0) return new FilterExpr(m.Groups["not"].Success ? FilterOp.NotIn : FilterOp.In, values);
         }
 
         return new FilterExpr(FilterOp.Contains, [s]);

@@ -57,9 +57,23 @@ public class FilterParserTests
     }
 
     [Theory]
+    [InlineData("not in (a, b ,c)")]
+    [InlineData("NOT   IN(a, b ,c)")]
+    [InlineData("!in (a, b ,c)")]
+    public void Parse_NotIn(string text)
+    {
+        var f = FilterParser.Parse(text);
+        Assert.NotNull(f);
+        Assert.Equal(FilterOp.NotIn, f!.Op);
+        Assert.Equal(new[] { "a", "b", "c" }, f.Values);
+    }
+
+    [Theory]
     [InlineData("in (a")]
     [InlineData("in ()")]
     [InlineData("in")]
+    [InlineData("not in ()")]
+    [InlineData("not in")]
     public void Parse_MalformedIn_FallsBackToContains(string text)
     {
         var f = FilterParser.Parse(text);
@@ -234,6 +248,15 @@ public class TableQueryBuilderTests
         var spec = TableQueryBuilder.Build(Sqlite, Query(Customers, new ColumnFilter("id", "in (1, 2,3)")));
 
         Assert.Contains("\"id\" IN (@p0, @p1, @p2)", spec.Sql);
+        Assert.Equal(new object?[] { 1, 2, 3 }, spec.Params.Select(p => p.Value).ToArray());
+    }
+
+    [Fact]
+    public void Build_NotInExpandsToOneParameterPerValue()
+    {
+        var spec = TableQueryBuilder.Build(Sqlite, Query(Customers, new ColumnFilter("id", "not in (1, 2,3)")));
+
+        Assert.Contains("\"id\" NOT IN (@p0, @p1, @p2)", spec.Sql);
         Assert.Equal(new object?[] { 1, 2, 3 }, spec.Params.Select(p => p.Value).ToArray());
     }
 
@@ -466,6 +489,7 @@ public class TableQueryBuilderTests
             Assert.Equal([3L], await Ids(new ColumnFilter("name", "null")));
             Assert.Equal([1L, 2L], await Ids(new ColumnFilter("created", ">=2024-03-05")));
             Assert.Equal([1L, 3L], await Ids(new ColumnFilter("id", "in (1, 3)")));
+            Assert.Equal([2L], await Ids(new ColumnFilter("id", "not in (1, 3)")));
         }
         finally
         {

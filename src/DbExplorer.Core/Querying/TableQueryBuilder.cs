@@ -111,6 +111,7 @@ public static class TableQueryBuilder
             FilterOp.Le => $"{col} <= {Bind(Typed(expr.Values[0]), column)}",
             FilterOp.Ge => $"{col} >= {Bind(Typed(expr.Values[0]), column)}",
             FilterOp.In => $"{col} IN ({string.Join(", ", expr.Values.Select(v => Bind(Typed(v), column)))})",
+            FilterOp.NotIn => $"{col} NOT IN ({string.Join(", ", expr.Values.Select(v => Bind(Typed(v), column)))})",
             _ => throw new ArgumentOutOfRangeException(nameof(expr), expr.Op, "Unknown filter operator."),
         };
     }
