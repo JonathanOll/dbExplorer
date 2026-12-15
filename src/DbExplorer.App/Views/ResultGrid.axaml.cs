@@ -608,7 +608,7 @@ public partial class ResultGrid : UserControl
             filter = new TextBox { Watermark = FilterHint(column), Text = features.GetFilter(column.Name) };
             Avalonia.Automation.AutomationProperties.SetName(filter, $"Filter {column.Name}");
             ToolTip.SetTip(filter,
-                "text: contains  ·  =v  !=v  <v  >v  <=v  >=v  ·  null  !null  ·  in (a, b)  not in (a, b)\n" +
+                "text: contains  ·  =v  !=v  <v  >v  <=v  >=v  ·  null  !null  not null  ·  in (a, b)  not in (a, b)\n" +
                 "Enter applies, Esc clears. Note: != and not in do not match NULL rows (standard SQL); use !null / null for those.");
             clear = new Button
             {

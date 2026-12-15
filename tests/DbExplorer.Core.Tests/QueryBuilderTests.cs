@@ -39,6 +39,12 @@ public class FilterParserTests
     [InlineData("NULL", FilterOp.IsNull)]
     [InlineData("!null", FilterOp.NotNull)]
     [InlineData(" !NULL ", FilterOp.NotNull)]
+    [InlineData("not null", FilterOp.NotNull)]
+    [InlineData("NOT   NULL", FilterOp.NotNull)]
+    [InlineData("is not null", FilterOp.NotNull)]
+    [InlineData("IS NOT NULL", FilterOp.NotNull)]
+    [InlineData("is null", FilterOp.IsNull)]
+    [InlineData("IS  NULL", FilterOp.IsNull)]
     public void Parse_NullAndNotNull(string text, FilterOp op)
     {
         var f = FilterParser.Parse(text);

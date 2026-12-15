@@ -120,7 +120,7 @@ Import from DBeaver: folders, connections, credentials and virtual keys, see [DB
 Table tabs are labelled `connection · table` with a colour chip per connection, each with two sub-tabs:
 
 - **Data**: pages of 200 rows (OFFSET paging), total row count only on demand (Count button), column sort,
-  per-column filter row (`contains` by default, `=`, `!=`, `<`, `>`, `null`, `!null`, `in (a,b)`, `not in (a,b)`, combined with AND),
+  per-column filter row (`contains` by default, `=`, `!=`, `<`, `>`, `null` / `is null`, `!null` / `not null` / `is not null`, `in (a,b)`, `not in (a,b)`, combined with AND),
   "filter by this value" from the cell context menu, and a raw `WHERE` box. Filters run server-side with parameters.
 - **Structure**: columns, types, nullability, primary key, foreign keys, indexes.
 
