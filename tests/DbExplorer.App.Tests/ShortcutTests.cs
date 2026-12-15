@@ -166,27 +166,124 @@ public class ShortcutTests : ShellTestBase
         Assert.Empty(main.Tabs);
     }
 
+    private static void CtrlTab(MainViewModel main, bool shift = false) =>
+        Assert.True(MainShortcuts.Handle(main, Key.Tab, shift ? KeyModifiers.Control | KeyModifiers.Shift : KeyModifiers.Control));
+
     [Fact]
-    public async Task CtrlTab_CyclesForwardAndBackward_WrappingAround()
+    public async Task CtrlTab_TapsGoBackAndForthBetweenTheTwoLastUsedTabs()
+    {
+        var main = NewMain();
+        var a = await AddTable(main, "orders");
+        var b = await AddTable(main, "customers");
+        var c = await AddTable(main, "big");   // used in the order a, b, c
+
+        CtrlTab(main);
+        main.EndTabCycle();   // Ctrl released
+        Assert.Same(b, main.ActiveTab);   // not the neighbour in the strip (a), the tab used before c
+        CtrlTab(main);
+        main.EndTabCycle();
+        Assert.Same(c, main.ActiveTab);
+        CtrlTab(main);
+        main.EndTabCycle();
+        Assert.Same(b, main.ActiveTab);
+        _ = a;
+    }
+
+    [Fact]
+    public async Task CtrlTab_WithCtrlHeld_GoesFurtherBackInTheUsedOrder_AndWraps()
     {
         var main = NewMain();
         var a = await AddTable(main, "orders");
         var b = await AddTable(main, "customers");
         var c = await AddTable(main, "big");
-        main.ActiveTab = a;
 
-        Assert.True(MainShortcuts.Handle(main, Key.Tab, KeyModifiers.Control));
+        CtrlTab(main);
         Assert.Same(b, main.ActiveTab);
-        MainShortcuts.Handle(main, Key.Tab, KeyModifiers.Control);
-        Assert.Same(c, main.ActiveTab);
-        MainShortcuts.Handle(main, Key.Tab, KeyModifiers.Control);
-        Assert.Same(a, main.ActiveTab);   // wrapped
-
-        Assert.True(MainShortcuts.Handle(main, Key.Tab, KeyModifiers.Control | KeyModifiers.Shift));
-        Assert.Same(c, main.ActiveTab);   // wrapped backwards
-        MainShortcuts.Handle(main, Key.Tab, KeyModifiers.Control | KeyModifiers.Shift);
-        Assert.Same(b, main.ActiveTab);
+        CtrlTab(main);
+        Assert.Same(a, main.ActiveTab);   // the one before the previous one
+        CtrlTab(main);
+        Assert.Same(c, main.ActiveTab);   // wrapped to where the walk started
     }
+
+    [Fact]
+    public async Task CtrlShiftTab_StartsFromTheLeastRecentlyUsedTab_AndShiftGoesBackTowardsTheRecentOnes()
+    {
+        var main = NewMain();
+        var a = await AddTable(main, "orders");
+        var b = await AddTable(main, "customers");
+        var c = await AddTable(main, "big");
+
+        CtrlTab(main, shift: true);
+        Assert.Same(a, main.ActiveTab);
+        CtrlTab(main, shift: true);
+        Assert.Same(b, main.ActiveTab);
+        CtrlTab(main);   // Shift released, Ctrl still held: forward again
+        Assert.Same(a, main.ActiveTab);
+        CtrlTab(main, shift: true);
+        CtrlTab(main, shift: true);
+        Assert.Same(c, main.ActiveTab);   // wrapped back to the start
+    }
+
+    [Fact]
+    public async Task TabsPassedThroughDuringTheWalk_DoNotCountAsUsed()
+    {
+        var main = NewMain();
+        var a = await AddTable(main, "orders");
+        var b = await AddTable(main, "customers");
+        var c = await AddTable(main, "big");
+
+        CtrlTab(main);
+        CtrlTab(main);   // through b, to a
+        main.EndTabCycle();
+        Assert.Same(a, main.ActiveTab);
+
+        CtrlTab(main);
+        main.EndTabCycle();
+        Assert.Same(c, main.ActiveTab);   // the tab used before a is c, not b
+        _ = b;
+    }
+
+    [Fact]
+    public async Task ClickingATabDuringTheWalk_EndsIt()
+    {
+        var main = NewMain();
+        var a = await AddTable(main, "orders");
+        var b = await AddTable(main, "customers");
+        var c = await AddTable(main, "big");
+
+        CtrlTab(main);
+        Assert.Same(b, main.ActiveTab);
+        main.ActiveTab = a;   // a click: the old walk list is dropped
+        CtrlTab(main);
+        Assert.Same(c, main.ActiveTab);   // the one used before a (a stale list would give a again)
+    }
+
+    [Fact]
+    public async Task NextAndPreviousTabCommands_FromTheMenu_CommitAtOnce()
+    {
+        var main = NewMain();
+        var a = await AddTable(main, "orders");
+        var b = await AddTable(main, "customers");
+
+        main.NextTabCommand.Execute(null);
+        Assert.Same(a, main.ActiveTab);
+        main.NextTabCommand.Execute(null);
+        Assert.Same(b, main.ActiveTab);   // back and forth, not deeper and deeper
+        main.PreviousTabCommand.Execute(null);
+        Assert.Same(a, main.ActiveTab);
+    }
+
+    [Theory]
+    [InlineData(Key.LeftCtrl, KeyModifiers.None, true)]
+    [InlineData(Key.LeftCtrl, KeyModifiers.Control, true)]    // some platforms still report the released modifier
+    [InlineData(Key.RightCtrl, KeyModifiers.Control | KeyModifiers.Shift, true)]   // Shift still down, Ctrl up: the walk is over
+    [InlineData(Key.LeftShift, KeyModifiers.Control, false)]  // Ctrl held: Shift released mid-walk goes on
+    [InlineData(Key.Tab, KeyModifiers.Control, false)]
+    [InlineData(Key.Tab, KeyModifiers.Control | KeyModifiers.Shift, false)]
+    [InlineData(Key.Tab, KeyModifiers.None, true)]            // a binding without Ctrl (F6): over when the key goes up
+    [InlineData(Key.LeftAlt, KeyModifiers.Alt, true)]
+    public void EndsTabCycle_IsTrueOnceNoCtrlAltOrMetaIsHeld(Key key, KeyModifiers modifiers, bool ends) =>
+        Assert.Equal(ends, MainShortcuts.EndsTabCycle(key, modifiers));
 
     [Fact]
     public void CtrlTab_WithNoTabs_IsNotHandled_AndWithNoActiveTabPicksAnEnd()

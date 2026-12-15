@@ -328,10 +328,14 @@ public partial class MainViewModel : ObservableObject
         (oldValue as ScriptTabViewModel)?.FlushPersist();
         (oldValue as PartiQlTabViewModel)?.FlushPersist();
         _treePickedLast = false;
-        if (newValue is not null)
+        if (!_tabCycling)
         {
-            _activationHistory.Remove(newValue);
-            _activationHistory.Add(newValue);
+            _tabCycle = null;   // changed by something else (a click, a close): the Ctrl+Tab walk is over
+            if (newValue is not null)
+            {
+                _activationHistory.Remove(newValue);
+                _activationHistory.Add(newValue);
+            }
         }
         // The status bar names the connection of the active tab, which changes when the tab is switched to another group member.
         if (oldValue is not null) oldValue.PropertyChanged -= OnActiveTabPropertyChanged;
@@ -1415,21 +1419,63 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>Ctrl+Tab: the next tab, wrapping around.</summary>
-    [RelayCommand]
-    public void NextTab() => MoveTab(+1);
+    // Ctrl+Tab walks the tabs from the most recently used one, like Visual Studio / VS Code: a tap goes back to the previous
+    // tab, Ctrl held + Tab again goes one further back. The list is frozen when the walk starts and the tabs passed through
+    // do not count as used: the history is only updated when the window says the modifier was released (EndTabCycle).
+    private List<TabViewModel>? _tabCycle;
+    private int _tabCycleIndex;
+    private bool _tabCycling;
 
-    /// <summary>Ctrl+Shift+Tab: the previous tab, wrapping around.</summary>
+    /// <summary>Menu / palette "next tab": the tab used before this one, at once (no modifier is held, so no walk to continue).</summary>
     [RelayCommand]
-    public void PreviousTab() => MoveTab(-1);
+    public void NextTab() { WalkTab(+1); EndTabCycle(); }
 
-    private void MoveTab(int step)
+    /// <summary>Menu / palette "previous tab": the least recently used tab, at once.</summary>
+    [RelayCommand]
+    public void PreviousTab() { WalkTab(-1); EndTabCycle(); }
+
+    /// <summary>The Ctrl (or Alt / Meta) key of the tab walk was released: the tab reached counts as the last one used.</summary>
+    public void EndTabCycle()
+    {
+        if (_tabCycle is null) return;
+        _tabCycle = null;
+        if (ActiveTab is not { } tab) return;
+        _activationHistory.Remove(tab);
+        _activationHistory.Add(tab);
+    }
+
+    /// <summary>
+    /// One step of the Ctrl+Tab walk (+1: Ctrl+Tab, the tab used before this one; Ctrl held and Tab again: the one before that,
+    /// and so on, wrapping. -1: Ctrl+Shift+Tab, from the least recently used one back towards the most recent). Stays open
+    /// until <see cref="EndTabCycle"/>.
+    /// </summary>
+    public void WalkTab(int step)
     {
         if (Tabs.Count == 0) return;
-        var index = ActiveTab is null ? -1 : Tabs.IndexOf(ActiveTab);
-        ActiveTab = index < 0
-            ? Tabs[step > 0 ? 0 : Tabs.Count - 1]
-            : Tabs[(index + step + Tabs.Count) % Tabs.Count];
+        if (ActiveTab is null || !Tabs.Contains(ActiveTab))
+        {
+            // Nothing is active: there is no "previous one" to speak of, take the ends of the strip.
+            _tabCycle = null;
+            ActiveTab = Tabs[step > 0 ? 0 : Tabs.Count - 1];
+            return;
+        }
+        if (_tabCycle is null)
+        {
+            // Active tab first, then the used ones (most recent first), then the tabs never activated, in strip order.
+            _tabCycle = [ActiveTab];
+            _tabCycle.AddRange(Enumerable.Reverse(_activationHistory).Where(t => t != ActiveTab && Tabs.Contains(t)));
+            _tabCycle.AddRange(Tabs.Where(t => !_tabCycle.Contains(t)));
+            _tabCycleIndex = 0;
+        }
+        var count = _tabCycle.Count;
+        for (var i = 0; i < count; i++)   // a tab closed during the walk is skipped
+        {
+            _tabCycleIndex = (_tabCycleIndex + step + count) % count;
+            if (Tabs.Contains(_tabCycle[_tabCycleIndex])) break;
+        }
+        _tabCycling = true;
+        try { ActiveTab = _tabCycle[_tabCycleIndex]; }
+        finally { _tabCycling = false; }
     }
 
     /// <summary>

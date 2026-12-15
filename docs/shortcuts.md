@@ -83,8 +83,8 @@ layout a punctuation key keeps its place in the shortcut but prints another char
 | `Ctrl+Shift+F5` | script tab on a connection in a group | Run the whole script on every database of the group (read-only) |
 | `Ctrl+S` | script tab / table tab | Save the script (the first time: name and library folder) / review the SQL and apply staged edits |
 | `Ctrl+W` | anywhere | Close the active tab |
-| `Ctrl+Tab` | anywhere | Next tab |
-| `Ctrl+Shift+Tab` | anywhere | Previous tab |
+| `Ctrl+Tab` | anywhere | The tab used before this one (back and forth between two tabs); keep Ctrl held and press Tab again for the one before that, and so on, like Visual Studio / VS Code. The tabs passed through do not count as used |
+| `Ctrl+Shift+Tab` | anywhere | The least recently used tab; with Ctrl held, each further press goes back towards the most recent one |
 | `Ctrl+Alt+PageDown` | table / script tab on a connection in a group | Switch the tab to the next database of the group (wraps around) |
 | `Ctrl+Alt+PageUp` | table / script tab on a connection in a group | Switch the tab to the previous database of the group (wraps around; with several groups, the group picked in the selector) |
 | `Ctrl+B` | anywhere | Hide or show the navigator (View > Navigator) |

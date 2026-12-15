@@ -140,8 +140,8 @@
               <MenuItem.Icon><PathIcon Data="{StaticResource IconSearch}" /></MenuItem.Icon>
             </MenuItem>
             <Separator />
-            <MenuItem Header="Ne_xt tab" Command="{Binding NextTabCommand}" InputGesture="{views:ShortcutGesture tab.next}" />
-            <MenuItem Header="_Previous tab" Command="{Binding PreviousTabCommand}" InputGesture="{views:ShortcutGesture tab.previous}" />
+            <MenuItem Header="Ne_xt tab (most recent first)" Command="{Binding NextTabCommand}" InputGesture="{views:ShortcutGesture tab.next}" />
+            <MenuItem Header="_Previous tab (oldest first)" Command="{Binding PreviousTabCommand}" InputGesture="{views:ShortcutGesture tab.previous}" />
           </MenuItem>
 
           <MenuItem Header="_Script">

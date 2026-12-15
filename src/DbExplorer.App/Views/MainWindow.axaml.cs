@@ -22,6 +22,9 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+        // The Ctrl+Tab walk ends when the modifier goes up (or the window loses the keyboard: the key-up would never come).
+        AddHandler(KeyUpEvent, OnWindowKeyUp, RoutingStrategies.Tunnel);
+        Deactivated += (_, _) => (DataContext as MainViewModel)?.EndTabCycle();
         TrackBounds();
         var tree = this.FindControl<TreeView>("ConnectionTree")!;
         tree.DoubleTapped += OnTreeDoubleTapped;
@@ -286,6 +289,11 @@ public partial class MainWindow : Window
             return;
         }
         if (DataContext is MainViewModel main && MainShortcuts.Handle(main, e.Key, e.KeyModifiers, CommitOpenCellEdit)) e.Handled = true;
+    }
+
+    private void OnWindowKeyUp(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is MainViewModel main && MainShortcuts.EndsTabCycle(e.Key, e.KeyModifiers)) main.EndTabCycle();
     }
 
     /// <summary>

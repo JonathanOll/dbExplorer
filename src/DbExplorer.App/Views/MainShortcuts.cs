@@ -25,6 +25,20 @@ public static class MainShortcuts
     public static bool Handle(MainViewModel main, Key key, KeyModifiers modifiers, Func<bool>? commitOpenEdit = null) =>
         Handle(KeyBindingService.Current, main, key, modifiers, commitOpenEdit);
 
+    /// <summary>
+    /// True when releasing <paramref name="key"/> ends a Ctrl+Tab walk: no Ctrl / Alt / Meta is held any more (Shift does not
+    /// count, so Ctrl held with Shift pressed and released goes on). The released key's own flag is ignored, as some
+    /// platforms still report it on the key-up.
+    /// </summary>
+    public static bool EndsTabCycle(Key key, KeyModifiers modifiers)
+    {
+        var held = modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta);
+        if (key is Key.LeftCtrl or Key.RightCtrl) held &= ~KeyModifiers.Control;
+        if (key is Key.LeftAlt or Key.RightAlt) held &= ~KeyModifiers.Alt;
+        if (key is Key.LWin or Key.RWin) held &= ~KeyModifiers.Meta;
+        return held == KeyModifiers.None;
+    }
+
     /// <summary>The same over the given bindings (tests pass their own, so they need no global settings).</summary>
     public static bool Handle(KeyBindingService bindings, MainViewModel main, Key key, KeyModifiers modifiers, Func<bool>? commitOpenEdit = null)
     {
@@ -86,10 +100,10 @@ public static class MainShortcuts
                 if (Ready()) main.CloseActiveTabCommand.Execute(null);
                 return true;
             case "tab.next" when !overlay && main.Tabs.Count > 0:
-                if (Ready()) main.NextTabCommand.Execute(null);
+                if (Ready()) main.WalkTab(+1);
                 return true;
             case "tab.previous" when !overlay && main.Tabs.Count > 0:
-                if (Ready()) main.PreviousTabCommand.Execute(null);
+                if (Ready()) main.WalkTab(-1);
                 return true;
             // Next / previous database of the tab's group.
             case "tab.next-database" when !overlay && main.ActiveTab is not null:

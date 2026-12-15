@@ -299,8 +299,8 @@ public partial class MainViewModel
         yield return Entry("tab.close", "Tabs", "Close tab", "IconClose", () => CloseActiveTabAsync(), none);
         yield return Entry("tab.reopen", "Tabs", "Reopen closed tab", "IconUndo", () => ReopenClosedTabAsync(),
             ClosedTabCount > 0 ? null : "No tab was closed", "restore undo");
-        yield return Entry("tab.next", "Tabs", "Next tab", "IconChevronRight", Do(NextTab), several);
-        yield return Entry("tab.previous", "Tabs", "Previous tab", "IconChevronLeft", Do(PreviousTab), several);
+        yield return Entry("tab.next", "Tabs", "Next tab (most recent first)", "IconChevronRight", Do(NextTab), several);
+        yield return Entry("tab.previous", "Tabs", "Previous tab (oldest first)", "IconChevronLeft", Do(PreviousTab), several);
         yield return Entry("tab.close-others", "Tabs", "Close other tabs", "IconClose", () => CloseOtherTabsCommand.ExecuteAsync(tab),
             none ?? several);
         yield return Entry("tab.close-right", "Tabs", "Close tabs to the right", "IconClose",
