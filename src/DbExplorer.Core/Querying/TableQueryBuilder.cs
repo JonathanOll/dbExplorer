@@ -98,6 +98,10 @@ public static class TableQueryBuilder
 
         object Typed(string text) => ConvertValue(column, text);
 
+        // "true" typed alone would be a LIKE on the text cast of the column, which is "1"/"0" on SQL Server and SQLite.
+        if (expr.Op == FilterOp.Contains && IsBooleanColumn(column) && TryParseBool(expr.Values[0], out _))
+            expr = new FilterExpr(FilterOp.Eq, expr.Values);
+
         return expr.Op switch
         {
             FilterOp.IsNull => $"{col} IS NULL",
@@ -214,6 +218,9 @@ public static class TableQueryBuilder
         t == typeof(int) || t == typeof(long) || t == typeof(short) || t == typeof(byte) || t == typeof(sbyte)
         || t == typeof(uint) || t == typeof(ulong) || t == typeof(ushort)
         || t == typeof(decimal) || t == typeof(double) || t == typeof(float);
+
+    private static bool IsBooleanColumn(ColumnInfo column) =>
+        (Nullable.GetUnderlyingType(column.ClrType) ?? column.ClrType) == typeof(bool);
 
     private static bool TryParseBool(string text, out bool value)
     {

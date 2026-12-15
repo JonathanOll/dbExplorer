@@ -157,6 +157,28 @@ public class TableQueryBuilderTests
         Assert.Equal(expected, spec.Params[0].Value);
     }
 
+    // A bare "true" used to be a LIKE on the column cast to text: "1"/"0" on SQL Server and SQLite, so only 0 and 1 matched.
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData(" False ", false)]
+    [InlineData("1", true)]
+    [InlineData("0", false)]
+    public void Build_BareBooleanOnBooleanColumn_IsEquality(string text, bool expected)
+    {
+        var spec = TableQueryBuilder.Build(Sqlite, Query(Customers, new ColumnFilter("active", text)));
+
+        Assert.Contains("\"active\" = @p0", spec.Sql);
+        Assert.DoesNotContain("LIKE", spec.Sql);
+        Assert.Equal(expected, spec.Params[0].Value);
+    }
+
+    [Fact]
+    public void Build_BareNonBooleanTextOnBooleanColumn_StaysContains()
+    {
+        var spec = TableQueryBuilder.Build(Sqlite, Query(Customers, new ColumnFilter("active", "tru")));
+        Assert.Contains("LIKE", spec.Sql);
+    }
+
     [Fact]
     public void Build_UnparseableValue_ThrowsFilterExceptionNamingColumn()
     {
