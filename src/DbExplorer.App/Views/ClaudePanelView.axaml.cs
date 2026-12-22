@@ -56,6 +56,19 @@ public partial class ClaudePanelView : UserControl
         else vm.Close();
     }
 
+    private async void OnCopyCodeClick(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if ((sender as Control)?.DataContext is AnswerBlock block && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+                await clipboard.SetTextAsync(block.Text);
+        }
+        catch (Exception)
+        {
+            // as for the whole answer
+        }
+    }
+
     private async void OnCopyAnswerClick(object? sender, RoutedEventArgs e)
     {
         try

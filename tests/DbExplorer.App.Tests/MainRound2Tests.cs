@@ -46,6 +46,20 @@ public class MainRound2Tests : IDisposable
     }
 
     [Fact]
+    public void WindowState_ClaudeWidth_RoundTrips_AndNonsenseIsIgnored()
+    {
+        var file = Path.Combine(_fx.Dir, "window.json");
+        WindowStateStore.TrySave(file, new WindowPlacement(1, 2, 900, 600, false, ClaudeWidth: 520));
+        Assert.Equal(520, WindowStateStore.TryLoad(file)!.ClaudeWidth);
+
+        foreach (var bad in new[] { "0", "-400", "90000", "\"wide\"" })
+        {
+            File.WriteAllText(file, $$"""{"width":900,"height":600,"maximized":false,"claudeWidth":{{bad}}}""");
+            Assert.Null(WindowStateStore.TryLoad(file)!.ClaudeWidth);
+        }
+    }
+
+    [Fact]
     public void WindowState_ResultsShare_RoundTrips_AndNonsenseIsIgnored()
     {
         var file = Path.Combine(_fx.Dir, "window.json");

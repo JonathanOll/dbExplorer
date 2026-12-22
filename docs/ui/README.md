@@ -320,9 +320,10 @@ current-cell frame: 2 px accent, inside the cell).
   name that can be gone to is underlined in `DbxLink` with a hand cursor; `Ctrl+click` opens the data of a table or view, `F12` and
   the menu's "Go to definition" (disabled with the reason) open the table, the column's table, a view's or routine's
   definition, or select an alias's or CTE's declaration (`Ctrl+click` goes there too for all but views). Scene: `script-hover`.
-- **Claude panel** (`ClaudePanelView`, 400 px right of the editor and results, 380 in the Upgrade dialog; only while the
-  integration is on): title and access level, close; the request box (Generate), or what will be sent with its exact text
-  (first question of a connection), then the proposed change (removed on error tint, added on success tint) above the answer.
+- **Claude panel** (`ClaudePanelView`, right of the editor and results: 400 px, resized with its splitter down to 300,
+  the width saved with the window, double-click resets; 380 in the Upgrade dialog; only while the integration is on): chrome
+  background with cards on content colour; a header with an accent-soft icon tile, title and access level, close; the request box (Generate), or what will be sent with its exact text
+  (first question of a connection), then the proposed change (removed on error tint, added on success tint) above the answer, whose code blocks have a copy button and wrap.
   One primary button per step (Continue, Send to Claude, Apply). Scenes: `claude-preview`, `claude-diff`,
   `claude-generate`, `claude-plan`, `claude-upgrade`.
 - **Group run panel** (below the editor, replaces the result tabs while a group run is shown): a header with a summary and a

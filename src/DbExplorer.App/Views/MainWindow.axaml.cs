@@ -119,6 +119,7 @@ public partial class MainWindow : Window
         _bounds = new NormalBoundsTracker(placement);
         if (placement.NavWidth is { } saved) SetNavigatorWidth(saved);
         ResultsPaneLayout.Share = placement.ResultsShare;
+        ClaudePanelLayout.Width = placement.ClaudeWidth;
         Width = placement.Width;
         Height = placement.Height;
         if (placement.X is { } x && placement.Y is { } y)
@@ -204,7 +205,7 @@ public partial class MainWindow : Window
     {
         if (StateFile is not { } file) return;
         if (_bounds.Placement(_lastShownState == WindowState.Maximized) is { } placement)
-            WindowStateStore.TrySave(file, placement with { NavWidth = CurrentNavigatorWidth(), ResultsShare = ResultsPaneLayout.Share });
+            WindowStateStore.TrySave(file, placement with { NavWidth = CurrentNavigatorWidth(), ResultsShare = ResultsPaneLayout.Share, ClaudeWidth = ClaudePanelLayout.Width });
     }
 
     // Closing the window asks every tab (MainViewModel.ConfirmExitAsync). With nothing to ask the answer is immediate and

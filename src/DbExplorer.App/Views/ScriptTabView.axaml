@@ -561,310 +561,316 @@
       </Grid>
     </Border>
 
-    <!-- The question to Claude and its answer, beside the editor and the results -->
-    <ContentControl DockPanel.Dock="Right" Width="400" Content="{Binding ClaudePanel}"
-                    IsVisible="{Binding ClaudePanel, Converter={x:Static ObjectConverters.IsNotNull}}" />
-
-    <Grid x:Name="SplitGrid">
-      <Grid.RowDefinitions>
-        <RowDefinition Height="4*" MinHeight="80" />
-        <RowDefinition Height="6" />
-        <RowDefinition Height="6*" MinHeight="120" />
-      </Grid.RowDefinitions>
-      <!-- The run keys are in the results' empty state; the editor's own hint, while it is empty, says what else there is -->
-      <Border Grid.Row="0" Background="{DynamicResource DbxContentBg}">
-        <Grid ColumnDefinitions="*,Auto">
-          <ae:TextEditor x:Name="Editor" ShowLineNumbers="True" WordWrap="False"
-                         FontFamily="{DynamicResource DbxEditorFont}" FontSize="{DynamicResource DbxEditorFontSize}"
-                         Background="{DynamicResource DbxContentBg}" Foreground="{DynamicResource DbxText}"
-                         Padding="6,8,12,8"
-                         HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-                         AutomationProperties.Name="SQL editor">
-            <ae:TextEditor.ContextMenu>
-              <ContextMenu x:Name="EditorMenu" Opening="OnEditorMenuOpening" Closed="OnEditorMenuClosed">
-                <MenuItem x:Name="MenuRun" Header="Run statement" InputGesture="{views:ShortcutGesture script.run-statement}" Command="{Binding RunStatementCommand}"
-                          IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding RunDisabledReason}">
-                  <MenuItem.Icon><PathIcon Data="{StaticResource IconPlay}" Foreground="{DynamicResource DbxRun}" /></MenuItem.Icon>
-                </MenuItem>
-                <MenuItem Header="Run all" InputGesture="{views:ShortcutGesture script.run-all}" Command="{Binding RunScriptCommand}"
-                          IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding RunDisabledReason}">
-                  <MenuItem.Icon><PathIcon Data="{StaticResource IconPlayAll}" /></MenuItem.Icon>
-                </MenuItem>
-                <MenuItem x:Name="MenuPlan" Header="Explain plan" InputGesture="{views:ShortcutGesture script.estimated-plan}" Command="{Binding ShowEstimatedPlanCommand}"
-                          IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding RunDisabledReason}">
-                  <MenuItem.Icon><PathIcon Data="{StaticResource IconSchema}" /></MenuItem.Icon>
-                </MenuItem>
-                <MenuItem Header="Parameters…" Command="{Binding EditParametersCommand}"
-                          ToolTip.Tip="Edit the values this tab remembers for the script's parameters">
-                  <MenuItem.Icon><PathIcon Data="{StaticResource IconParameter}" /></MenuItem.Icon>
-                </MenuItem>
-                <MenuItem x:Name="MenuGoToDefinition" Header="Go to definition" InputGesture="{views:ShortcutGesture script.go-to-definition}" Click="OnMenuGoToDefinition"
-                          ToolTip.ShowOnDisabled="True" />
-                <Separator />
-                <MenuItem Header="Format SQL" InputGesture="{views:ShortcutGesture script.format}" Command="{Binding FormatSqlCommand}">
-                  <MenuItem.Icon><PathIcon Data="{StaticResource IconFormat}" /></MenuItem.Icon>
-                </MenuItem>
-                <MenuItem x:Name="MenuLineComment" Header="Toggle line comment" InputGesture="{views:ShortcutGesture script.toggle-comment}" Click="OnMenuToggleComment" />
-                <MenuItem Header="Toggle block comment" InputGesture="{views:ShortcutGesture script.block-comment}" Click="OnMenuBlockComment" />
-                <Separator />
-                <MenuItem x:Name="MenuFoldAll" Header="Fold all" InputGesture="Ctrl+K" Click="OnMenuFoldAll"
-                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Nothing to fold: no statement, block or comment spans several lines" />
-                <MenuItem x:Name="MenuUnfoldAll" Header="Unfold all" InputGesture="Ctrl+K" Click="OnMenuUnfoldAll"
-                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Nothing to fold: no statement, block or comment spans several lines" />
-                <Separator />
-                <MenuItem x:Name="MenuCut" Header="Cut" InputGesture="Ctrl+X" Click="OnMenuCut"
-                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Select some text first" />
-                <MenuItem x:Name="MenuCopy" Header="Copy" InputGesture="Ctrl+C" Click="OnMenuCopy"
-                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Select some text first">
-                  <MenuItem.Icon><PathIcon Data="{StaticResource IconCopy}" /></MenuItem.Icon>
-                </MenuItem>
-                <MenuItem x:Name="MenuPaste" Header="Paste" InputGesture="Ctrl+V" Click="OnMenuPaste" />
-                <Separator />
-                <MenuItem x:Name="MenuSelectAll" Header="Select all" InputGesture="Ctrl+A" Click="OnMenuSelectAll"
-                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="The script is empty" />
-                <MenuItem x:Name="MenuSelectOccurrences" Header="Select all occurrences" InputGesture="{views:ShortcutGesture script.all-occurrences}" Click="OnMenuSelectAllOccurrences"
-                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="The script is empty" />
-              </ContextMenu>
-            </ae:TextEditor.ContextMenu>
-          </ae:TextEditor>
-          <!-- Where the run results, the error, the caret statement, occurrences, matches and cursors are in the whole script -->
-          <views:OverviewRuler x:Name="Ruler" Grid.Column="1" />
-          <!-- Only while there are several cursors (set by the view); never takes a click -->
-          <StackPanel x:Name="CursorBadge" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                      Margin="0,0,20,12" IsHitTestVisible="False" IsVisible="False">
-            <TextBlock x:Name="CursorBadgeText" Classes="faint small" VerticalAlignment="Center" />
-            <Border Classes="kbd"><TextBlock Text="Esc" /></Border>
-            <TextBlock Classes="faint small" Text="one cursor" VerticalAlignment="Center" />
-          </StackPanel>
-          <!-- Only while the editor is empty; never takes a click -->
-          <StackPanel x:Name="EditorHint" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                      Margin="0,0,20,12" IsHitTestVisible="False"
-                      IsVisible="{Binding Text, Converter={x:Static StringConverters.IsNullOrEmpty}}">
-            <Border Classes="kbd" IsVisible="{views:ShortcutHas script.complete}"><TextBlock Text="{views:ShortcutKey script.complete}" /></Border>
-            <TextBlock Classes="faint small" Text="complete tables and columns" VerticalAlignment="Center" />
-            <TextBlock Classes="faint small" Text="·" Margin="4,0" VerticalAlignment="Center" />
-            <Border Classes="kbd"><TextBlock Text="Right-click" /></Border>
-            <TextBlock Classes="faint small" Text="more commands" VerticalAlignment="Center" />
-          </StackPanel>
-        </Grid>
-      </Border>
-
-      <GridSplitter x:Name="PaneSplitter" Grid.Row="1" ResizeDirection="Rows" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                    DoubleTapped="OnSplitterDoubleTapped" DragCompleted="OnSplitterDragCompleted" AutomationProperties.Name="Resize the editor and the results"
-                    ToolTip.Tip="Drag to resize. Double-click to maximize the results, double-click again to restore" />
-
-      <!-- One tab per executed statement, or the group run (status panel + result tabs) -->
-      <Grid Grid.Row="2" Background="{DynamicResource DbxContentBg}">
-        <Grid IsVisible="{Binding GroupRun, Converter={x:Static ObjectConverters.IsNull}}">
-          <!-- Nothing ran yet: what to do, not only which keys -->
-          <Panel IsVisible="{Binding QuietRunText, Converter={x:Static ObjectConverters.IsNull}}">
-            <StackPanel Classes="empty" IsVisible="{Binding !ResultTabs.Count}">
-              <PathIcon Data="{StaticResource IconPlay}" />
-              <TextBlock Classes="h2" Text="Run a query to see its results" />
-              <TextBlock Classes="dim" Text="Select some text to run just that part." />
-              <Grid ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto" HorizontalAlignment="Center" Margin="0,8,0,0">
-                <Border Grid.Row="0" Classes="kbd" HorizontalAlignment="Right" Margin="0,3,12,3" IsVisible="{views:ShortcutHas script.run-statement}"><TextBlock Text="{views:ShortcutKey script.run-statement}" /></Border>
-                <TextBlock Grid.Row="0" Grid.Column="1" Classes="dim" Text="Run the statement at the caret or the selection" VerticalAlignment="Center" TextAlignment="Left" />
-                <Border Grid.Row="1" Classes="kbd" HorizontalAlignment="Right" Margin="0,3,12,3" IsVisible="{views:ShortcutHas script.run-all}"><TextBlock Text="{views:ShortcutKey script.run-all}" /></Border>
-                <TextBlock Grid.Row="1" Grid.Column="1" Classes="dim" Text="Run the whole script" VerticalAlignment="Center" TextAlignment="Left" />
-                <Panel Grid.Row="2" HorizontalAlignment="Right" Margin="0,3,12,3" IsVisible="{Binding HasGroupSwitch}">
-                  <Border Classes="kbd" IsVisible="{views:ShortcutHas script.run-statement-group}"><TextBlock Text="{views:ShortcutKey script.run-statement-group}" /></Border>
-                </Panel>
-                <TextBlock Grid.Row="2" Grid.Column="1" Classes="dim" Text="Run on every database of the group (read-only)" VerticalAlignment="Center"
-                           TextAlignment="Left" IsVisible="{Binding HasGroupSwitch}" />
-                <Panel Grid.Row="3" HorizontalAlignment="Right" Margin="0,3,12,3" IsVisible="{Binding HasGroupSwitch}">
-                  <Border Classes="kbd" IsVisible="{views:ShortcutHas script.run-all-group}"><TextBlock Text="{views:ShortcutKey script.run-all-group}" /></Border>
-                </Panel>
-                <TextBlock Grid.Row="3" Grid.Column="1" Classes="dim" Text="Run the whole script on the group" VerticalAlignment="Center"
-                           TextAlignment="Left" IsVisible="{Binding HasGroupSwitch}" />
-              </Grid>
+    <!-- The editor and the results | the question to Claude and its answer (column sized by the view, 0 while closed) -->
+    <Grid x:Name="SideGrid" ColumnDefinitions="*,Auto,0">
+      <Grid x:Name="SplitGrid" Grid.Column="0">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="4*" MinHeight="80" />
+          <RowDefinition Height="6" />
+          <RowDefinition Height="6*" MinHeight="120" />
+        </Grid.RowDefinitions>
+        <!-- The run keys are in the results' empty state; the editor's own hint, while it is empty, says what else there is -->
+        <Border Grid.Row="0" Background="{DynamicResource DbxContentBg}">
+          <Grid ColumnDefinitions="*,Auto">
+            <ae:TextEditor x:Name="Editor" ShowLineNumbers="True" WordWrap="False"
+                           FontFamily="{DynamicResource DbxEditorFont}" FontSize="{DynamicResource DbxEditorFontSize}"
+                           Background="{DynamicResource DbxContentBg}" Foreground="{DynamicResource DbxText}"
+                           Padding="6,8,12,8"
+                           HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                           AutomationProperties.Name="SQL editor">
+              <ae:TextEditor.ContextMenu>
+                <ContextMenu x:Name="EditorMenu" Opening="OnEditorMenuOpening" Closed="OnEditorMenuClosed">
+                  <MenuItem x:Name="MenuRun" Header="Run statement" InputGesture="{views:ShortcutGesture script.run-statement}" Command="{Binding RunStatementCommand}"
+                            IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding RunDisabledReason}">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource IconPlay}" Foreground="{DynamicResource DbxRun}" /></MenuItem.Icon>
+                  </MenuItem>
+                  <MenuItem Header="Run all" InputGesture="{views:ShortcutGesture script.run-all}" Command="{Binding RunScriptCommand}"
+                            IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding RunDisabledReason}">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource IconPlayAll}" /></MenuItem.Icon>
+                  </MenuItem>
+                  <MenuItem x:Name="MenuPlan" Header="Explain plan" InputGesture="{views:ShortcutGesture script.estimated-plan}" Command="{Binding ShowEstimatedPlanCommand}"
+                            IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding RunDisabledReason}">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource IconSchema}" /></MenuItem.Icon>
+                  </MenuItem>
+                  <MenuItem Header="Parameters…" Command="{Binding EditParametersCommand}"
+                            ToolTip.Tip="Edit the values this tab remembers for the script's parameters">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource IconParameter}" /></MenuItem.Icon>
+                  </MenuItem>
+                  <MenuItem x:Name="MenuGoToDefinition" Header="Go to definition" InputGesture="{views:ShortcutGesture script.go-to-definition}" Click="OnMenuGoToDefinition"
+                            ToolTip.ShowOnDisabled="True" />
+                  <Separator />
+                  <MenuItem Header="Format SQL" InputGesture="{views:ShortcutGesture script.format}" Command="{Binding FormatSqlCommand}">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource IconFormat}" /></MenuItem.Icon>
+                  </MenuItem>
+                  <MenuItem x:Name="MenuLineComment" Header="Toggle line comment" InputGesture="{views:ShortcutGesture script.toggle-comment}" Click="OnMenuToggleComment" />
+                  <MenuItem Header="Toggle block comment" InputGesture="{views:ShortcutGesture script.block-comment}" Click="OnMenuBlockComment" />
+                  <Separator />
+                  <MenuItem x:Name="MenuFoldAll" Header="Fold all" InputGesture="Ctrl+K" Click="OnMenuFoldAll"
+                            ToolTip.ShowOnDisabled="True" ToolTip.Tip="Nothing to fold: no statement, block or comment spans several lines" />
+                  <MenuItem x:Name="MenuUnfoldAll" Header="Unfold all" InputGesture="Ctrl+K" Click="OnMenuUnfoldAll"
+                            ToolTip.ShowOnDisabled="True" ToolTip.Tip="Nothing to fold: no statement, block or comment spans several lines" />
+                  <Separator />
+                  <MenuItem x:Name="MenuCut" Header="Cut" InputGesture="Ctrl+X" Click="OnMenuCut"
+                            ToolTip.ShowOnDisabled="True" ToolTip.Tip="Select some text first" />
+                  <MenuItem x:Name="MenuCopy" Header="Copy" InputGesture="Ctrl+C" Click="OnMenuCopy"
+                            ToolTip.ShowOnDisabled="True" ToolTip.Tip="Select some text first">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource IconCopy}" /></MenuItem.Icon>
+                  </MenuItem>
+                  <MenuItem x:Name="MenuPaste" Header="Paste" InputGesture="Ctrl+V" Click="OnMenuPaste" />
+                  <Separator />
+                  <MenuItem x:Name="MenuSelectAll" Header="Select all" InputGesture="Ctrl+A" Click="OnMenuSelectAll"
+                            ToolTip.ShowOnDisabled="True" ToolTip.Tip="The script is empty" />
+                  <MenuItem x:Name="MenuSelectOccurrences" Header="Select all occurrences" InputGesture="{views:ShortcutGesture script.all-occurrences}" Click="OnMenuSelectAllOccurrences"
+                            ToolTip.ShowOnDisabled="True" ToolTip.Tip="The script is empty" />
+                </ContextMenu>
+              </ae:TextEditor.ContextMenu>
+            </ae:TextEditor>
+            <!-- Where the run results, the error, the caret statement, occurrences, matches and cursors are in the whole script -->
+            <views:OverviewRuler x:Name="Ruler" Grid.Column="1" />
+            <!-- Only while there are several cursors (set by the view); never takes a click -->
+            <StackPanel x:Name="CursorBadge" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                        Margin="0,0,20,12" IsHitTestVisible="False" IsVisible="False">
+              <TextBlock x:Name="CursorBadgeText" Classes="faint small" VerticalAlignment="Center" />
+              <Border Classes="kbd"><TextBlock Text="Esc" /></Border>
+              <TextBlock Classes="faint small" Text="one cursor" VerticalAlignment="Center" />
             </StackPanel>
-          </Panel>
+            <!-- Only while the editor is empty; never takes a click -->
+            <StackPanel x:Name="EditorHint" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                        Margin="0,0,20,12" IsHitTestVisible="False"
+                        IsVisible="{Binding Text, Converter={x:Static StringConverters.IsNullOrEmpty}}">
+              <Border Classes="kbd" IsVisible="{views:ShortcutHas script.complete}"><TextBlock Text="{views:ShortcutKey script.complete}" /></Border>
+              <TextBlock Classes="faint small" Text="complete tables and columns" VerticalAlignment="Center" />
+              <TextBlock Classes="faint small" Text="·" Margin="4,0" VerticalAlignment="Center" />
+              <Border Classes="kbd"><TextBlock Text="Right-click" /></Border>
+              <TextBlock Classes="faint small" Text="more commands" VerticalAlignment="Center" />
+            </StackPanel>
+          </Grid>
+        </Border>
 
-          <!-- A run that worked and left nothing to look at -->
-          <StackPanel Classes="empty" IsVisible="{Binding QuietRunText, Converter={x:Static ObjectConverters.IsNotNull}}">
-            <PathIcon Data="{StaticResource IconCheck}" IsVisible="{Binding !RunSummaryIsCancelled}" />
-            <PathIcon Data="{StaticResource IconStop}" IsVisible="{Binding RunSummaryIsCancelled}" />
-            <TextBlock Classes="h2" Text="{Binding QuietRunText}" />
-            <TextBlock Classes="dim" Text="No rows or results to show." />
-          </StackPanel>
+        <GridSplitter x:Name="PaneSplitter" Grid.Row="1" ResizeDirection="Rows" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                      DoubleTapped="OnSplitterDoubleTapped" DragCompleted="OnSplitterDragCompleted" AutomationProperties.Name="Resize the editor and the results"
+                      ToolTip.Tip="Drag to resize. Double-click to maximize the results, double-click again to restore" />
 
-          <DockPanel IsVisible="{Binding !!ResultTabs.Count}">
-            <!-- How the run went, for a script of several statements or a cancelled one -->
-            <Border DockPanel.Dock="Top" Classes="toolbar strip" IsVisible="{Binding HasRunSummary}">
-              <Grid ColumnDefinitions="Auto,*">
-                <Panel Width="13" Height="13" Margin="0,0,8,0" VerticalAlignment="Center">
-                  <PathIcon Classes="ok" Data="{StaticResource IconCheck}" Width="13" Height="13" IsVisible="{Binding RunSummaryIsSuccess}" />
-                  <PathIcon Classes="bad" Data="{StaticResource IconError}" Width="13" Height="13" IsVisible="{Binding RunSummaryIsError}" />
-                  <PathIcon Classes="dim" Data="{StaticResource IconStop}" Width="13" Height="13" IsVisible="{Binding RunSummaryIsCancelled}" />
-                </Panel>
-                <TextBlock Grid.Column="1" Text="{Binding RunSummary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-              </Grid>
-            </Border>
-            <TabControl x:Name="ResultTabStrip" Theme="{StaticResource DbxSubTabControl}" ItemContainerTheme="{StaticResource DbxSubTabItem}"
-                        ItemsSource="{Binding ResultTabs}" SelectedItem="{Binding SelectedResultTab}" AutomationProperties.Name="Results">
-              <!-- tabs keep their natural width (a WrapPanel here mis-measured and let the banner cover the second row) -->
-              <TabControl.ItemsPanel>
-                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-              </TabControl.ItemsPanel>
-              <TabControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:IResultTab">
-                  <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding ToolTipText}" AutomationProperties.Name="{Binding AutomationName}">
-                    <PathIcon Classes="ok" Data="{StaticResource IconCheck}" Width="12" Height="12" IsVisible="{Binding ShowOk}" />
-                    <PathIcon Classes="bad" Data="{StaticResource IconError}" Width="12" Height="12" IsVisible="{Binding ShowFailure}" />
-                    <PathIcon Classes="warn" Data="{StaticResource IconLock}" Width="12" Height="12" IsVisible="{Binding IsBlocked}" />
-                    <PathIcon Classes="dim" Data="{StaticResource IconCount}" Width="12" Height="12" IsVisible="{Binding IsGrid}" />
-                    <PathIcon Classes="run" Data="{StaticResource IconSchema}" Width="12" Height="12" IsVisible="{Binding IsPlan}" />
-                    <TextBlock Text="{Binding Header}" TextTrimming="CharacterEllipsis" MaxWidth="260" />
-                  </StackPanel>
-                </DataTemplate>
-              </TabControl.ItemTemplate>
-              <TabControl.ContentTemplate>
-                <DataTemplate x:DataType="vm:IResultTab">
-                  <ContentControl Content="{Binding}" />
-                </DataTemplate>
-              </TabControl.ContentTemplate>
-            </TabControl>
-          </DockPanel>
-        </Grid>
+        <!-- One tab per executed statement, or the group run (status panel + result tabs) -->
+        <Grid Grid.Row="2" Background="{DynamicResource DbxContentBg}">
+          <Grid IsVisible="{Binding GroupRun, Converter={x:Static ObjectConverters.IsNull}}">
+            <!-- Nothing ran yet: what to do, not only which keys -->
+            <Panel IsVisible="{Binding QuietRunText, Converter={x:Static ObjectConverters.IsNull}}">
+              <StackPanel Classes="empty" IsVisible="{Binding !ResultTabs.Count}">
+                <PathIcon Data="{StaticResource IconPlay}" />
+                <TextBlock Classes="h2" Text="Run a query to see its results" />
+                <TextBlock Classes="dim" Text="Select some text to run just that part." />
+                <Grid ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto" HorizontalAlignment="Center" Margin="0,8,0,0">
+                  <Border Grid.Row="0" Classes="kbd" HorizontalAlignment="Right" Margin="0,3,12,3" IsVisible="{views:ShortcutHas script.run-statement}"><TextBlock Text="{views:ShortcutKey script.run-statement}" /></Border>
+                  <TextBlock Grid.Row="0" Grid.Column="1" Classes="dim" Text="Run the statement at the caret or the selection" VerticalAlignment="Center" TextAlignment="Left" />
+                  <Border Grid.Row="1" Classes="kbd" HorizontalAlignment="Right" Margin="0,3,12,3" IsVisible="{views:ShortcutHas script.run-all}"><TextBlock Text="{views:ShortcutKey script.run-all}" /></Border>
+                  <TextBlock Grid.Row="1" Grid.Column="1" Classes="dim" Text="Run the whole script" VerticalAlignment="Center" TextAlignment="Left" />
+                  <Panel Grid.Row="2" HorizontalAlignment="Right" Margin="0,3,12,3" IsVisible="{Binding HasGroupSwitch}">
+                    <Border Classes="kbd" IsVisible="{views:ShortcutHas script.run-statement-group}"><TextBlock Text="{views:ShortcutKey script.run-statement-group}" /></Border>
+                  </Panel>
+                  <TextBlock Grid.Row="2" Grid.Column="1" Classes="dim" Text="Run on every database of the group (read-only)" VerticalAlignment="Center"
+                             TextAlignment="Left" IsVisible="{Binding HasGroupSwitch}" />
+                  <Panel Grid.Row="3" HorizontalAlignment="Right" Margin="0,3,12,3" IsVisible="{Binding HasGroupSwitch}">
+                    <Border Classes="kbd" IsVisible="{views:ShortcutHas script.run-all-group}"><TextBlock Text="{views:ShortcutKey script.run-all-group}" /></Border>
+                  </Panel>
+                  <TextBlock Grid.Row="3" Grid.Column="1" Classes="dim" Text="Run the whole script on the group" VerticalAlignment="Center"
+                             TextAlignment="Left" IsVisible="{Binding HasGroupSwitch}" />
+                </Grid>
+              </StackPanel>
+            </Panel>
 
-        <ContentControl Content="{Binding GroupRun}" IsVisible="{Binding GroupRun, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <ContentControl.ContentTemplate>
-            <DataTemplate x:DataType="vm:GroupRunViewModel">
-              <DockPanel>
-                <!-- Header: what this is, how far it got, Cancel all while it runs, Close once it ended -->
-                <Border DockPanel.Dock="Top" Classes="toolbar strip" IsVisible="{Binding !!Members.Count}">
-                  <Grid ColumnDefinitions="Auto,Auto,*,Auto">
-                    <PathIcon Classes="dim" Data="{StaticResource IconGroup}" Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Classes="title" Text="Group run" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Classes="dim" Margin="4,0,0,0" Text="{Binding SummaryText, StringFormat='· {0}'}"
-                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                      <Button Theme="{StaticResource DbxToolButton}" Classes="stop" Tag="{StaticResource IconStop}" Content="Cancel all"
-                              Command="{Binding CancelAllCommand}" IsVisible="{Binding IsRunning}">
-                        <ToolTip.Tip>
-                          <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Text="Cancel the group run on every database" />
-                            <Border Classes="kbd"><TextBlock Text="Esc" /></Border>
-                            <Border Classes="kbd" IsVisible="{views:ShortcutHas script.stop}"><TextBlock Text="{views:ShortcutKey script.stop}" /></Border>
-                          </StackPanel>
-                        </ToolTip.Tip>
-                      </Button>
-                      <Button Theme="{StaticResource DbxToolButton}" Classes="close" Tag="{StaticResource IconClose}" IsVisible="{Binding !IsRunning}"
-                              Command="{Binding $parent[views:ScriptTabView].((vm:ScriptTabViewModel)DataContext).CloseGroupRunPanelCommand}"
-                              ToolTip.Tip="Close the group results" AutomationProperties.Name="Close the group results" />
+            <!-- A run that worked and left nothing to look at -->
+            <StackPanel Classes="empty" IsVisible="{Binding QuietRunText, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <PathIcon Data="{StaticResource IconCheck}" IsVisible="{Binding !RunSummaryIsCancelled}" />
+              <PathIcon Data="{StaticResource IconStop}" IsVisible="{Binding RunSummaryIsCancelled}" />
+              <TextBlock Classes="h2" Text="{Binding QuietRunText}" />
+              <TextBlock Classes="dim" Text="No rows or results to show." />
+            </StackPanel>
+
+            <DockPanel IsVisible="{Binding !!ResultTabs.Count}">
+              <!-- How the run went, for a script of several statements or a cancelled one -->
+              <Border DockPanel.Dock="Top" Classes="toolbar strip" IsVisible="{Binding HasRunSummary}">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Panel Width="13" Height="13" Margin="0,0,8,0" VerticalAlignment="Center">
+                    <PathIcon Classes="ok" Data="{StaticResource IconCheck}" Width="13" Height="13" IsVisible="{Binding RunSummaryIsSuccess}" />
+                    <PathIcon Classes="bad" Data="{StaticResource IconError}" Width="13" Height="13" IsVisible="{Binding RunSummaryIsError}" />
+                    <PathIcon Classes="dim" Data="{StaticResource IconStop}" Width="13" Height="13" IsVisible="{Binding RunSummaryIsCancelled}" />
+                  </Panel>
+                  <TextBlock Grid.Column="1" Text="{Binding RunSummary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </Grid>
+              </Border>
+              <TabControl x:Name="ResultTabStrip" Theme="{StaticResource DbxSubTabControl}" ItemContainerTheme="{StaticResource DbxSubTabItem}"
+                          ItemsSource="{Binding ResultTabs}" SelectedItem="{Binding SelectedResultTab}" AutomationProperties.Name="Results">
+                <!-- tabs keep their natural width (a WrapPanel here mis-measured and let the banner cover the second row) -->
+                <TabControl.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                </TabControl.ItemsPanel>
+                <TabControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:IResultTab">
+                    <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding ToolTipText}" AutomationProperties.Name="{Binding AutomationName}">
+                      <PathIcon Classes="ok" Data="{StaticResource IconCheck}" Width="12" Height="12" IsVisible="{Binding ShowOk}" />
+                      <PathIcon Classes="bad" Data="{StaticResource IconError}" Width="12" Height="12" IsVisible="{Binding ShowFailure}" />
+                      <PathIcon Classes="warn" Data="{StaticResource IconLock}" Width="12" Height="12" IsVisible="{Binding IsBlocked}" />
+                      <PathIcon Classes="dim" Data="{StaticResource IconCount}" Width="12" Height="12" IsVisible="{Binding IsGrid}" />
+                      <PathIcon Classes="run" Data="{StaticResource IconSchema}" Width="12" Height="12" IsVisible="{Binding IsPlan}" />
+                      <TextBlock Text="{Binding Header}" TextTrimming="CharacterEllipsis" MaxWidth="260" />
                     </StackPanel>
-                  </Grid>
-                </Border>
+                  </DataTemplate>
+                </TabControl.ItemTemplate>
+                <TabControl.ContentTemplate>
+                  <DataTemplate x:DataType="vm:IResultTab">
+                    <ContentControl Content="{Binding}" />
+                  </DataTemplate>
+                </TabControl.ContentTemplate>
+              </TabControl>
+            </DockPanel>
+          </Grid>
 
-                <!-- One chip per database: state, name, rows and time. A click opens its own tab; the X cancels only that database. -->
-                <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource DbxBorderSubtle}" BorderThickness="0,0,0,1" Padding="10,6,10,2"
-                        IsVisible="{Binding !!Members.Count}">
-                  <ItemsControl ItemsSource="{Binding Members}">
-                    <ItemsControl.ItemsPanel>
-                      <ItemsPanelTemplate>
-                        <WrapPanel Orientation="Horizontal" />
-                      </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:MemberStatusViewModel">
-                        <Border Classes="badge" Classes.success="{Binding IsDone}" Classes.error="{Binding IsFailed}" Margin="0,0,6,4" Padding="2,0,2,0"
-                                ToolTip.Tip="{Binding StatusText}" AutomationProperties.Name="{Binding Name}">
-                          <StackPanel Orientation="Horizontal" Spacing="0">
-                            <Button Classes="ghost" MinHeight="24" Padding="8,0,6,0" CornerRadius="{DynamicResource DbxPillRadius}" Command="{Binding SelectCommand}">
-                              <StackPanel Orientation="Horizontal" Spacing="6">
-                                <PathIcon Classes="dim" Data="{StaticResource IconSchedule}" Width="12" Height="12" IsVisible="{Binding IsPending}" />
-                                <PathIcon Classes="spin run" Data="{StaticResource IconRefresh}" Width="12" Height="12" IsVisible="{Binding IsRunning}" />
-                                <PathIcon Classes="ok" Data="{StaticResource IconCheck}" Width="12" Height="12" IsVisible="{Binding IsDone}" />
-                                <PathIcon Classes="bad" Data="{StaticResource IconError}" Width="12" Height="12" IsVisible="{Binding IsFailed}" />
-                                <PathIcon Classes="dim" Data="{StaticResource IconStop}" Width="12" Height="12" IsVisible="{Binding IsCancelled}" />
-                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="{DynamicResource DbxBadgeFontSize}" VerticalAlignment="Center" />
-                                <TextBlock Classes="dim" Text="{Binding ShortStatusText}" FontSize="{DynamicResource DbxBadgeFontSize}" VerticalAlignment="Center" />
-                              </StackPanel>
-                            </Button>
-                            <Button Classes="close" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconClose}" MinHeight="22" MinWidth="22"
-                                    Command="{Binding CancelCommand}" IsVisible="{Binding CanCancel}"
-                                    ToolTip.Tip="Cancel this database only" AutomationProperties.Name="Cancel this database only" />
-                          </StackPanel>
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </Border>
-
-                <!-- Notices: the comparison itself (info), then what was left out or refused (warning) -->
-                <Border DockPanel.Dock="Top" Classes="banner info" IsVisible="{Binding HasInfoNotices}">
-                  <Grid ColumnDefinitions="Auto,*">
-                    <PathIcon Classes="bi" Data="{StaticResource IconInfo}" Margin="0,1,10,0" VerticalAlignment="Top" />
-                    <ItemsControl Grid.Column="1" ItemsSource="{Binding InfoNotices}">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,1" /></DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                  </Grid>
-                </Border>
-                <Border DockPanel.Dock="Top" Classes="banner warn" IsVisible="{Binding HasWarnNotices}">
-                  <Grid ColumnDefinitions="Auto,*">
-                    <PathIcon Classes="bi" Data="{StaticResource IconWarning}" Margin="0,1,10,0" VerticalAlignment="Top" />
-                    <ItemsControl Grid.Column="1" ItemsSource="{Binding WarnNotices}">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,1" /></DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                  </Grid>
-                </Border>
-
-                <TabControl Theme="{StaticResource DbxSubTabControl}" ItemContainerTheme="{StaticResource DbxSubTabItem}"
-                            ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" IsVisible="{Binding HasResults}">
-                  <TabControl.ItemsPanel>
-                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                  </TabControl.ItemsPanel>
-                  <TabControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:GroupResultTab">
-                      <StackPanel Orientation="Horizontal" Spacing="6" AutomationProperties.Name="{Binding AutomationName}">
-                        <PathIcon Classes="dim" Data="{StaticResource IconGroup}" Width="12" Height="12" IsVisible="{Binding IsAll}" />
-                        <PathIcon Classes="dim" Data="{StaticResource IconCount}" Width="12" Height="12" IsVisible="{Binding IsGrid}" />
-                        <PathIcon Classes="bad" Data="{StaticResource IconError}" Width="12" Height="12" IsVisible="{Binding HasError}" />
-                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" MaxWidth="200" />
+          <ContentControl Content="{Binding GroupRun}" IsVisible="{Binding GroupRun, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <ContentControl.ContentTemplate>
+              <DataTemplate x:DataType="vm:GroupRunViewModel">
+                <DockPanel>
+                  <!-- Header: what this is, how far it got, Cancel all while it runs, Close once it ended -->
+                  <Border DockPanel.Dock="Top" Classes="toolbar strip" IsVisible="{Binding !!Members.Count}">
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                      <PathIcon Classes="dim" Data="{StaticResource IconGroup}" Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Classes="title" Text="Group run" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Classes="dim" Margin="4,0,0,0" Text="{Binding SummaryText, StringFormat='· {0}'}"
+                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <Button Theme="{StaticResource DbxToolButton}" Classes="stop" Tag="{StaticResource IconStop}" Content="Cancel all"
+                                Command="{Binding CancelAllCommand}" IsVisible="{Binding IsRunning}">
+                          <ToolTip.Tip>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                              <TextBlock Text="Cancel the group run on every database" />
+                              <Border Classes="kbd"><TextBlock Text="Esc" /></Border>
+                              <Border Classes="kbd" IsVisible="{views:ShortcutHas script.stop}"><TextBlock Text="{views:ShortcutKey script.stop}" /></Border>
+                            </StackPanel>
+                          </ToolTip.Tip>
+                        </Button>
+                        <Button Theme="{StaticResource DbxToolButton}" Classes="close" Tag="{StaticResource IconClose}" IsVisible="{Binding !IsRunning}"
+                                Command="{Binding $parent[views:ScriptTabView].((vm:ScriptTabViewModel)DataContext).CloseGroupRunPanelCommand}"
+                                ToolTip.Tip="Close the group results" AutomationProperties.Name="Close the group results" />
                       </StackPanel>
-                    </DataTemplate>
-                  </TabControl.ItemTemplate>
-                  <TabControl.ContentTemplate>
-                    <DataTemplate x:DataType="vm:GroupResultTab">
-                      <Grid>
-                        <!-- All: the rows of every member with a leading Database column, or only the rows that differ -->
-                        <DockPanel IsVisible="{Binding IsAll}">
-                          <Border DockPanel.Dock="Top" Classes="toolbar">
-                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                              <ToggleButton Classes="segment" Content="All rows" IsChecked="{Binding Run.ShowAllRows}" Click="OnSegmentClick"
-                                            ToolTip.Tip="Every row of every database, with the database it came from" />
-                              <ToggleButton Classes="segment" Content="Differences" IsChecked="{Binding Run.ShowDifferences}"
-                                            IsEnabled="{Binding Run.CanShowDifferences}" Click="OnSegmentClick" ToolTip.ShowOnDisabled="True"
-                                            ToolTip.Tip="{Binding Run.DifferencesTip}" />
-                              <Border Classes="badge" Classes.success="{Binding Run.IsIdentical}" Classes.warn="{Binding !Run.IsIdentical}"
-                                      IsVisible="{Binding Run.HasDifferenceChip}" Margin="6,0,0,0">
-                                <TextBlock Text="{Binding Run.DifferenceChipText}" />
-                              </Border>
+                    </Grid>
+                  </Border>
+
+                  <!-- One chip per database: state, name, rows and time. A click opens its own tab; the X cancels only that database. -->
+                  <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource DbxBorderSubtle}" BorderThickness="0,0,0,1" Padding="10,6,10,2"
+                          IsVisible="{Binding !!Members.Count}">
+                    <ItemsControl ItemsSource="{Binding Members}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MemberStatusViewModel">
+                          <Border Classes="badge" Classes.success="{Binding IsDone}" Classes.error="{Binding IsFailed}" Margin="0,0,6,4" Padding="2,0,2,0"
+                                  ToolTip.Tip="{Binding StatusText}" AutomationProperties.Name="{Binding Name}">
+                            <StackPanel Orientation="Horizontal" Spacing="0">
+                              <Button Classes="ghost" MinHeight="24" Padding="8,0,6,0" CornerRadius="{DynamicResource DbxPillRadius}" Command="{Binding SelectCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                  <PathIcon Classes="dim" Data="{StaticResource IconSchedule}" Width="12" Height="12" IsVisible="{Binding IsPending}" />
+                                  <PathIcon Classes="spin run" Data="{StaticResource IconRefresh}" Width="12" Height="12" IsVisible="{Binding IsRunning}" />
+                                  <PathIcon Classes="ok" Data="{StaticResource IconCheck}" Width="12" Height="12" IsVisible="{Binding IsDone}" />
+                                  <PathIcon Classes="bad" Data="{StaticResource IconError}" Width="12" Height="12" IsVisible="{Binding IsFailed}" />
+                                  <PathIcon Classes="dim" Data="{StaticResource IconStop}" Width="12" Height="12" IsVisible="{Binding IsCancelled}" />
+                                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="{DynamicResource DbxBadgeFontSize}" VerticalAlignment="Center" />
+                                  <TextBlock Classes="dim" Text="{Binding ShortStatusText}" FontSize="{DynamicResource DbxBadgeFontSize}" VerticalAlignment="Center" />
+                                </StackPanel>
+                              </Button>
+                              <Button Classes="close" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconClose}" MinHeight="22" MinWidth="22"
+                                      Command="{Binding CancelCommand}" IsVisible="{Binding CanCancel}"
+                                      ToolTip.Tip="Cancel this database only" AutomationProperties.Name="Cancel this database only" />
                             </StackPanel>
                           </Border>
-                          <Border DockPanel.Dock="Bottom" Classes="toolbar strip" BorderThickness="0,1,0,0">
-                            <TextBlock Text="{Binding Run.AllStatus}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                          </Border>
-                          <views:ResultGrid Columns="{Binding Run.AllColumns}" ItemsSource="{Binding Run.AllRows}" />
-                        </DockPanel>
-                        <ContentControl Content="{Binding Member}" ContentTemplate="{StaticResource StatementResultContent}"
-                                        IsVisible="{Binding IsMember}" />
-                        <!-- Statistics / Messages of a run with statistics on: the same grids, with a Database column -->
-                        <ContentControl Content="{Binding Grid}" IsVisible="{Binding IsGrid}" />
-                      </Grid>
-                    </DataTemplate>
-                  </TabControl.ContentTemplate>
-                </TabControl>
-              </DockPanel>
-            </DataTemplate>
-          </ContentControl.ContentTemplate>
-        </ContentControl>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </Border>
+
+                  <!-- Notices: the comparison itself (info), then what was left out or refused (warning) -->
+                  <Border DockPanel.Dock="Top" Classes="banner info" IsVisible="{Binding HasInfoNotices}">
+                    <Grid ColumnDefinitions="Auto,*">
+                      <PathIcon Classes="bi" Data="{StaticResource IconInfo}" Margin="0,1,10,0" VerticalAlignment="Top" />
+                      <ItemsControl Grid.Column="1" ItemsSource="{Binding InfoNotices}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,1" /></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </Grid>
+                  </Border>
+                  <Border DockPanel.Dock="Top" Classes="banner warn" IsVisible="{Binding HasWarnNotices}">
+                    <Grid ColumnDefinitions="Auto,*">
+                      <PathIcon Classes="bi" Data="{StaticResource IconWarning}" Margin="0,1,10,0" VerticalAlignment="Top" />
+                      <ItemsControl Grid.Column="1" ItemsSource="{Binding WarnNotices}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,1" /></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </Grid>
+                  </Border>
+
+                  <TabControl Theme="{StaticResource DbxSubTabControl}" ItemContainerTheme="{StaticResource DbxSubTabItem}"
+                              ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" IsVisible="{Binding HasResults}">
+                    <TabControl.ItemsPanel>
+                      <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </TabControl.ItemsPanel>
+                    <TabControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:GroupResultTab">
+                        <StackPanel Orientation="Horizontal" Spacing="6" AutomationProperties.Name="{Binding AutomationName}">
+                          <PathIcon Classes="dim" Data="{StaticResource IconGroup}" Width="12" Height="12" IsVisible="{Binding IsAll}" />
+                          <PathIcon Classes="dim" Data="{StaticResource IconCount}" Width="12" Height="12" IsVisible="{Binding IsGrid}" />
+                          <PathIcon Classes="bad" Data="{StaticResource IconError}" Width="12" Height="12" IsVisible="{Binding HasError}" />
+                          <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" MaxWidth="200" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </TabControl.ItemTemplate>
+                    <TabControl.ContentTemplate>
+                      <DataTemplate x:DataType="vm:GroupResultTab">
+                        <Grid>
+                          <!-- All: the rows of every member with a leading Database column, or only the rows that differ -->
+                          <DockPanel IsVisible="{Binding IsAll}">
+                            <Border DockPanel.Dock="Top" Classes="toolbar">
+                              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <ToggleButton Classes="segment" Content="All rows" IsChecked="{Binding Run.ShowAllRows}" Click="OnSegmentClick"
+                                              ToolTip.Tip="Every row of every database, with the database it came from" />
+                                <ToggleButton Classes="segment" Content="Differences" IsChecked="{Binding Run.ShowDifferences}"
+                                              IsEnabled="{Binding Run.CanShowDifferences}" Click="OnSegmentClick" ToolTip.ShowOnDisabled="True"
+                                              ToolTip.Tip="{Binding Run.DifferencesTip}" />
+                                <Border Classes="badge" Classes.success="{Binding Run.IsIdentical}" Classes.warn="{Binding !Run.IsIdentical}"
+                                        IsVisible="{Binding Run.HasDifferenceChip}" Margin="6,0,0,0">
+                                  <TextBlock Text="{Binding Run.DifferenceChipText}" />
+                                </Border>
+                              </StackPanel>
+                            </Border>
+                            <Border DockPanel.Dock="Bottom" Classes="toolbar strip" BorderThickness="0,1,0,0">
+                              <TextBlock Text="{Binding Run.AllStatus}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </Border>
+                            <views:ResultGrid Columns="{Binding Run.AllColumns}" ItemsSource="{Binding Run.AllRows}" />
+                          </DockPanel>
+                          <ContentControl Content="{Binding Member}" ContentTemplate="{StaticResource StatementResultContent}"
+                                          IsVisible="{Binding IsMember}" />
+                          <!-- Statistics / Messages of a run with statistics on: the same grids, with a Database column -->
+                          <ContentControl Content="{Binding Grid}" IsVisible="{Binding IsGrid}" />
+                        </Grid>
+                      </DataTemplate>
+                    </TabControl.ContentTemplate>
+                  </TabControl>
+                </DockPanel>
+              </DataTemplate>
+            </ContentControl.ContentTemplate>
+          </ContentControl>
+        </Grid>
       </Grid>
+
+      <GridSplitter x:Name="ClaudeSplitter" Grid.Column="1" ResizeDirection="Columns" Width="6" Background="Transparent" IsVisible="False"
+                    DragCompleted="OnClaudeSplitterDragCompleted" DoubleTapped="OnClaudeSplitterDoubleTapped"
+                    AutomationProperties.Name="Resize the Claude panel" ToolTip.Tip="Drag to resize, double-click to reset" />
+
+      <ContentControl x:Name="ClaudeHost" Grid.Column="2" Content="{Binding ClaudePanel}"
+                      IsVisible="{Binding ClaudePanel, Converter={x:Static ObjectConverters.IsNotNull}}" />
     </Grid>
   </DockPanel>
 </UserControl>

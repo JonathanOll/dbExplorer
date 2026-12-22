@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Avalonia.Headless;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -352,6 +354,57 @@ public sealed class ClaudeAssistPanelTests : IDisposable
         finally
         {
             window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void ThePanelIsResizable_AndKeepsTheChosenWidth()
+    {
+        ClaudePanelLayout.Width = null;
+        var tab = NewTab(_schema, "SELECT 1");
+        var view = new ScriptTabView { DataContext = tab };
+        var window = new Window { Content = view, Width = 1200, Height = 700 };
+        window.Show();
+        try
+        {
+            var grid = view.FindControl<Grid>("SideGrid")!;
+            var column = grid.ColumnDefinitions[2];
+            var splitter = view.FindControl<GridSplitter>("ClaudeSplitter")!;
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(splitter.IsVisible);
+            Assert.Equal(0, column.ActualWidth);
+
+            _ = tab.OptimiseQueryAsync();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(splitter.IsVisible);
+            Assert.Equal(ClaudePanelLayout.DefaultWidth, column.ActualWidth);
+
+            // Dragging the splitter 150 px to the left widens the panel.
+            var grab = splitter.TranslatePoint(new Point(splitter.Bounds.Width / 2, 100), window)!.Value;
+            window.MouseDown(grab, MouseButton.Left);
+            window.MouseMove(grab - new Point(150, 0));
+            window.MouseUp(grab - new Point(150, 0), MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(550, column.ActualWidth);
+            Assert.Equal(550, ClaudePanelLayout.Width);
+
+            // A narrow window shrinks the panel before the editor, without forgetting the choice.
+            window.Width = 700;
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(column.ActualWidth < 550);
+            Assert.True(grid.ColumnDefinitions[0].ActualWidth >= 320);
+            window.Width = 1200;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(550, column.ActualWidth);
+
+            tab.ClaudePanel!.CloseCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(0, column.ActualWidth);
+        }
+        finally
+        {
+            window.Close();
+            ClaudePanelLayout.Width = null;
         }
     }
 

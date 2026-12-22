@@ -40,6 +40,7 @@ public partial class ScriptTabView : UserControl
     public ScriptTabView()
     {
         InitializeComponent();
+        SideGrid.SizeChanged += (_, e) => { if (e.WidthChanged) SizeClaudePanel(); };
         _colorizer.Attach(Editor.Document, Editor.TextArea.TextView);
         Editor.TextArea.TextView.LineTransformers.Add(_colorizer);   // the tab's engine, not one dialect for all
         Editor.TextChanged += OnEditorTextChanged;
@@ -158,6 +159,7 @@ public partial class ScriptTabView : UserControl
         if (_vm is not null) _colorizer.Kind = _vm.Connection.Kind;
         _marks.Clear();
         _highlights?.Clear();
+        SizeClaudePanel();
         if (_vm is null)
         {
             _folding?.Clear();
@@ -227,6 +229,10 @@ public partial class ScriptTabView : UserControl
         else if (e.PropertyName is nameof(ScriptTabViewModel.SelectedResult) or nameof(ScriptTabViewModel.CaretStatement))
         {
             RefreshMarks();
+        }
+        else if (e.PropertyName == nameof(ScriptTabViewModel.ClaudePanel))
+        {
+            SizeClaudePanel();
         }
         else if (e.PropertyName == nameof(ScriptTabViewModel.RunStartedAt))
         {
@@ -386,6 +392,39 @@ public partial class ScriptTabView : UserControl
     private void OnSegmentClick(object? sender, RoutedEventArgs e)
     {
         if (sender is ToggleButton { IsChecked: not true } button) button.IsChecked = true;
+    }
+
+    // ---- the Claude panel beside them ----
+
+    private const double EditorMinWidth = 320;
+
+    // A closed panel's column gives its width back. A narrow tab shrinks the panel before the editor; the chosen width stays.
+    private void SizeClaudePanel()
+    {
+        var open = _vm?.ClaudePanel is not null;
+        var columns = SideGrid.ColumnDefinitions;
+        ClaudeSplitter.IsVisible = open;
+        columns[0].MinWidth = open ? EditorMinWidth : 0;
+        columns[2].MinWidth = 0;
+        if (!open)
+        {
+            columns[2].Width = new GridLength(0);
+            return;
+        }
+        var room = SideGrid.Bounds.Width - ClaudeSplitter.Width - EditorMinWidth;
+        var width = ClaudePanelLayout.Width ?? ClaudePanelLayout.DefaultWidth;
+        if (SideGrid.Bounds.Width > 0) width = Math.Min(width, Math.Max(room, ClaudePanelLayout.MinWidth));
+        columns[2].MinWidth = ClaudePanelLayout.MinWidth;
+        columns[2].Width = new GridLength(width);
+    }
+
+    private void OnClaudeSplitterDragCompleted(object? sender, VectorEventArgs e) =>
+        ClaudePanelLayout.Width = ClaudePanelLayout.Valid(SideGrid.ColumnDefinitions[2].ActualWidth);
+
+    private void OnClaudeSplitterDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        ClaudePanelLayout.Width = null;
+        SizeClaudePanel();
     }
 
     // ---- editor and results panes ----
