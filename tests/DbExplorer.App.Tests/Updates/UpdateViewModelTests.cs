@@ -429,6 +429,39 @@ public class UpdateViewModelTests : IDisposable
         Assert.Same(vm, main.Update);
     }
 
+    // ---- check now (Help menu) ----
+
+    [Fact]
+    public async Task CheckNow_WorksWithAutomaticCheckOff_AndAfterLater()
+    {
+        var checker = new FakeChecker();
+        var vm = new UpdateViewModel(checker, autoCheck: false, suppressed: true);
+
+        Assert.Null(await vm.CheckNowAsync());
+        Assert.Equal(UpdateState.Available, vm.State);
+
+        vm.Dismiss();
+        Assert.Null(await vm.CheckNowAsync());
+        Assert.Equal(UpdateState.Available, vm.State);
+        Assert.Equal(2, checker.Calls);
+    }
+
+    [Fact]
+    public async Task CheckNow_SaysWhenThereIsNothing_OrWhyItCouldNotLook()
+    {
+        var checker = new FakeChecker { Result = new UpdateCheckResult.UpToDate(Release.Version, Release.Version) };
+        var vm = new UpdateViewModel(checker);
+
+        Assert.Equal("dbExplorer is up to date.", await vm.CheckNowAsync());
+
+        checker.Result = new UpdateCheckResult.Unavailable(UnavailableReason.NotAuthenticatedOrNetwork);
+        Assert.Equal("Could not check for updates: GitHub could not be reached.", await vm.CheckNowAsync());
+
+        checker.Throw = true;
+        Assert.StartsWith("Could not check for updates", await vm.CheckNowAsync());
+        Assert.Equal(UpdateState.Idle, vm.State);
+    }
+
     // ---- update on exit ----
 
     [Fact]

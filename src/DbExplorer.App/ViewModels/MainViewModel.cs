@@ -234,6 +234,13 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(Update));
     }
 
+    /// <summary>Help &gt; Check for updates.</summary>
+    [RelayCommand]
+    private async Task CheckForUpdatesAsync()
+    {
+        if (await Update.CheckNowAsync() is { } message) Status.Info(message);
+    }
+
     /// <summary>
     /// A close that <see cref="ConfirmExitAsync"/> agreed to will not happen after all (the update could not start): tabs that
     /// said yes (a script the user chose to discard) go back to normal. Safe on every tab.

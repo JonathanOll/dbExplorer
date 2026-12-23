@@ -146,6 +146,48 @@ public partial class UpdateViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// "Check for updates" asked by the user: looks even with the automatic check off, and brings back an offer put off with
+    /// "Later". Returns what to tell the user, or null when the banner already says it. Never throws.
+    /// </summary>
+    public async Task<string?> CheckNowAsync(CancellationToken ct = default)
+    {
+        if (State is not (UpdateState.Idle or UpdateState.Dismissed) || IsChecking) return null;
+        if (_checker is null) return "Could not check for updates: not available in this build.";
+        IsChecking = true;
+        try
+        {
+            switch (await Task.Run(() => _checker.CheckAsync(ct), ct))
+            {
+                case UpdateCheckResult.UpdateAvailable available:
+                    Release = available.Release;
+                    State = UpdateState.Available;
+                    return null;
+                case UpdateCheckResult.Unavailable unavailable:
+                    return "Could not check for updates: " + Describe(unavailable.Reason);
+                default:
+                    return "dbExplorer is up to date.";
+            }
+        }
+        catch (Exception e)
+        {
+            return $"Could not check for updates: {e.Message}";
+        }
+        finally
+        {
+            IsChecking = false;
+        }
+    }
+
+    private static string Describe(UnavailableReason reason) => reason switch
+    {
+        UnavailableReason.DevBuild => "this is a development build.",
+        UnavailableReason.NoRepoConfigured => "this build names no release repository.",
+        UnavailableReason.BadResponse => "GitHub answered something unexpected.",
+        UnavailableReason.Cancelled => "cancelled.",
+        _ => "GitHub could not be reached.",
+    };
+
     /// <summary>"Update and restart" / "Retry": download, ask about unsaved work, start the relay, close the app. Never throws.</summary>
     [RelayCommand]
     public async Task UpdateAsync()
