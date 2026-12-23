@@ -524,7 +524,7 @@ public sealed class ActionTabTests : IDisposable
     }
 
     [Fact]
-    public async Task SessionRestore_BringsSavedTabsBack_NotUnsavedOnes()
+    public async Task SessionRestore_BringsSavedAndUnsavedTabsBack()
     {
         var store = new Core.Config.TabSessionStore(File_("session.json"));
         _main.UseTabSession(store, new Core.Config.SavedTabs(-1, []));
@@ -538,10 +538,11 @@ public sealed class ActionTabTests : IDisposable
 
         var next = new MainViewModel(_tree, _fx.Status);
         next.UseTabSession(store, saved);
-        Assert.Equal(1, next.RestoreTabs());
+        Assert.Equal(1, next.RestoreTabs());   // no autosave store given to this one: only the saved tab
         var back = Assert.IsType<ActionTabViewModel>(Assert.Single(next.Tabs));
         Assert.Equal(path, back.FilePath);
         Assert.False(back.HasUnsavedWork);
+        Assert.Single(saved.Actions!);
     }
 
     [Fact]

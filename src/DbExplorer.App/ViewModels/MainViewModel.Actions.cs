@@ -52,35 +52,105 @@ public partial class MainViewModel
         return ActionSheetFile.Parse(File.ReadAllText(path));
     }
 
-    /// <summary>The tab of a saved session entry, or null after adding the reason to <paramref name="problems"/>.</summary>
-    private ActionTabViewModel? RestoreActionTab(string path, List<string> problems)
+    // Autosaves of action tabs, in a folder of their own: an older build would open a copy left among the scripts as one.
+    private ScriptSessionStore? _actionStore;
+
+    private Dictionary<Guid, SavedScript> LoadActionCopies()
     {
         try
         {
-            if (CreateActionTab(ReadActionFile(path), fromClaude: false, path) is { } tab) return tab;
-            problems.Add($"{Path.GetFileName(path)} was not restored: none of its connections is known here.");
+            return _actionStore?.LoadAll().GroupBy(c => c.TabId).ToDictionary(g => g.Key, g => g.First()) ?? [];
+        }
+        catch (Exception e)
+        {
+            Status.Error($"Cannot read the unsaved actions: {ErrorText.Describe(e)}");
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// The action tab of the last run: from its autosave when there is one (unsaved work), else from its file. Null after
+    /// adding the reason to <paramref name="problems"/>.
+    /// </summary>
+    private ActionTabViewModel? RestoreActionTab(
+        Guid? id, string? path, Dictionary<Guid, SavedScript> copies, List<string> problems)
+    {
+        var name = path is null ? "An unsaved action tab" : Path.GetFileName(path);
+        if (id is { } key && _actionStore is { } store)
+        {
+            if (copies.TryGetValue(key, out var copy))
+            {
+                try
+                {
+                    var saved = ActionAutosave.Parse(copy.Text!);
+                    var file = path ?? copy.FilePath;
+                    if (file is not null && !ActionSheetFile.IsActionFile(file)) file = null;
+                    return CreateActionTab(saved.Sheet, saved.FromClaude, file,
+                        new ActionRestore(key, saved.Bound, file is null ? null : TryReadActionFile(file)));
+                }
+                catch (FormatException e)
+                {
+                    problems.Add($"{name}: the unsaved copy could not be read ({e.Message}); it is kept in {store.Folder}.");
+                    id = null;   // the file, under another identity: the copy is not to be deleted
+                }
+            }
+            else if (store.Exists(key))
+            {
+                problems.Add($"{name}: the unsaved copy could not be read; it is kept in {store.Folder}.");
+                id = null;
+            }
+        }
+        if (path is null)
+        {
+            if (id is not null) problems.Add("An unsaved action tab was not restored: its copy is gone.");
+            return null;
+        }
+        try
+        {
+            var sheet = ReadActionFile(path);
+            return CreateActionTab(sheet, fromClaude: false, path, new ActionRestore(id ?? Guid.NewGuid(), null, sheet));
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
         {
-            problems.Add($"{Path.GetFileName(path)} was not restored: {ErrorText.Describe(e)}");
+            problems.Add($"{name} was not restored: {ErrorText.Describe(e)}");
         }
         return null;
     }
 
-    private ActionTabViewModel? CreateActionTab(ActionSheet sheet, bool fromClaude, string? filePath = null)
+    private static ActionSheet? TryReadActionFile(string path)
+    {
+        try
+        {
+            return ReadActionFile(path);
+        }
+        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private ActionTabViewModel? CreateActionTab(
+        ActionSheet sheet, bool fromClaude, string? filePath = null, ActionRestore? restore = null)
     {
         var connection = sheet.Actions.Select(a => ActionTabViewModel.Resolve(Tree.Config, a)).FirstOrDefault(c => c is not null);
         if (connection is null)
         {
-            var names = string.Join(", ", sheet.Actions.Select(a => a.ConnectionName).Distinct().Take(5));
-            Status.Error($"Cannot open the actions: none of their connections is known here ({names}).");
-            return null;
+            // A restored tab is kept with its buttons off: dropping it would lose it.
+            if (restore is null)
+            {
+                var names = string.Join(", ", sheet.Actions.Select(a => a.ConnectionName).Distinct().Take(5));
+                Status.Error($"Cannot open the actions: none of their connections is known here ({names}).");
+                return null;
+            }
+            var first = sheet.Actions[0];
+            connection = new ConnectionConfig(first.ConnectionId, first.ConnectionName, DbKind.Sqlite,
+                null, null, null, "", null, null, false, false, false);
         }
 
         var hooks = new ActionTabHooks(
             () => Tree.Config, ResolveScriptSessionAsync, Guard, Tree.Dialogs, OpenActionInScript, Status, _history,
-            Tree.RefreshSchemaQuietlyAsync, _scriptFiles, _scriptDialogs, _library, OnScriptFileUsed);
-        return new ActionTabViewModel(sheet, connection, hooks, fromClaude, filePath);
+            Tree.RefreshSchemaQuietlyAsync, _scriptFiles, _scriptDialogs, _library, OnScriptFileUsed, _actionStore);
+        return new ActionTabViewModel(sheet, connection, hooks, fromClaude, filePath, restore);
     }
 
     private void OpenActionInScript(ConnectionConfig connection, string label, string sql)

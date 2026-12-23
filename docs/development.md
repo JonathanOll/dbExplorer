@@ -187,8 +187,10 @@ synthetic data ("small": 8 connections; "large": 60 connections, 16 restored tab
 - **Session file and downgrades.** New tab kinds are appended to `SavedTabKind` and written by name; a new build reads
   every older `session.json` unchanged. An older build does not: one that meets a kind it does not know (`"Document"`,
   the DynamoDB tabs) gets a `JsonException`, and `TabSessionStore.Load` moves the whole file aside as corrupt, so that run
-  restores no tab at all, not only the document ones. Unsaved scripts are not lost (they live in their own store). Saved
-  action tabs add no kind: they are stored as `Script` entries with their `.dbxactions` path.
+  restores no tab at all, not only the document ones. Unsaved scripts are not lost (they live in their own store). Action
+  tabs add no kind: one with a file is a `Script` entry with its `.dbxactions` path (plus `ActionId`), one without is in the
+  separate `Actions` list, which older builds ignore (so they neither show it nor keep it in the file they write). Their
+  autosaves are in `scripts\actions\`, which older builds do not read.
 - **First launch after an update**: with only the app's own binaries new, about 3.0 s with the composite image against
   1.0 s with plain ReadyToRun (7 launches each), while a warm launch is about 165 ms faster with the composite (365 vs
   529 ms). Composite is kept. Taking SSH, Azure sign-in and crypto libraries out of the composite

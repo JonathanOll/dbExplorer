@@ -312,14 +312,15 @@ is edited, or when it is found broken; the next run then reconnects and the stat
 
 The open tabs come back at the next start, in the same order and with the same tab
 active: tables (with the connection they are on now, so a tab switched to another group member returns on that member,
-plus column filters, WHERE and sort) and scripts (connection, file, and any unsaved text from the autosave). Only the
+plus column filters, WHERE and sort), scripts (connection, file, and any unsaved text from the autosave) and action tabs
+(their buttons and layout, saved or not; no result, and nothing runs; a button whose connection was deleted is off). Only the
 active table tab loads at start (it connects and reads its first page in the background, after the window is shown);
 every other restored table tab loads, connecting if needed, the first time you select it, and scripts connect only when
 they run. Nothing connects before the first paint. A tab whose connection was deleted is skipped; one that cannot
 connect shows the usual error with Reload. Tabs you closed yourself are not restored (and neither is a script you chose
 Discard for when closing the window); the Ctrl+Shift+T history of closed tabs is not kept across runs. The list is saved
 about a second after every change and when the window closes, in `session.json`. To start with no tabs, delete that file:
-the app then restores only the unsaved scripts, as before. A script whose autosave copy or file cannot be read is not
+the app then restores only the unsaved scripts and action tabs. A script whose autosave copy or file cannot be read is not
 opened as an empty dirty tab: its copy stays on disk, or it opens empty and unlinked from the file, with a message.
 
 ## Groups, upgrade, safety and theme

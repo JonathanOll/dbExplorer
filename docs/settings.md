@@ -37,7 +37,7 @@ Everything lives in `%APPDATA%\dbExplorer`:
 | `ssh_known_hosts.json` | SSH host key fingerprints accepted in the trust question, one per server ([SSH tunnels](features.md#sign-in-and-ssh-tunnels)) |
 | `config.json` | folders, connections (passwords, client secrets and SSH secrets DPAPI-encrypted for the current Windows user), virtual keys, linked groups, the automatic-update setting, the dbupdate folder (`DbUpdatePath`, empty = upgrade off), the SQL formatting style (`Format`), the query-history switch (`RecordHistory`), the recently used palette commands (`RecentCommands`), the copy and export choices (`Export`), the Settings dialog values (`Settings`), the Claude Code choices (`Claude`) |
 | `cache\` | per-connection metadata cache (schema/table/column names, no types), rewritten at every connect and refresh. Feeds `Ctrl+Shift+P` and the script tabs of a connection that is not open (completion of names, hover card, Ctrl+click / F12). Each file carries a format version and a fingerprint of the connection target (engine, host, port, database, login, sign-in mode, SSH host; no secret): a file written for another target, in another format or before the fingerprint existed is ignored until the next connect rewrites it |
-| `scripts\` | unsaved script tabs, restored at the next start |
+| `scripts\` | unsaved script tabs, and in `actions\` unsaved action tabs or layouts, restored at the next start |
 | `library\` | the script library: your saved `.sql` scripts and their folders ([Script library](scripts.md#script-library)) |
 | `recent-scripts.json` | the last 20 scripts opened or saved |
 | `history.jsonl` | the query history, one JSON line per statement, latest 5,000 ([Query history](scripts.md#query-history)) |
@@ -45,13 +45,13 @@ Everything lives in `%APPDATA%\dbExplorer`:
 | `claude\mcp.json` | the MCP configuration written by **Open in Claude Code** (no secret) |
 | `claude\ask\` | empty folder `claude -p` runs in for the [questions from the app](claude-code.md#ask-claude-from-dbexplorer) |
 | `window.json` | size, position and maximised state of the main window |
-| `session.json` | the open tabs (order, active tab, table filters / WHERE / sort, script files); delete it to forget them (only unsaved scripts then come back) |
+| `session.json` | the open tabs (order, active tab, table filters / WHERE / sort, script files); delete it to forget them (only unsaved scripts and action tabs then come back) |
 
 A corrupt `config.json` is moved to `config.json.bad-<timestamp>` and the app starts empty with a notice. If the file
 cannot be read at all (locked, unreadable) the app starts in read-only-config mode: a red banner says so and nothing is
 ever written to it (`session.json` is then neither read nor written either). A corrupt `session.json` is moved to
 `session.json.bad-<timestamp>` the same way, with a notice, and the app starts with no tabs from it (the unsaved scripts
-still come back). A `session.json` that exists but cannot be read (locked) is not restored and not written for that run, so
+and action tabs still come back). A `session.json` that exists but cannot be read (locked) is not restored and not written for that run, so
 it cannot be overwritten; the same holds in read-only-config mode.
 
 ## Command line and environment

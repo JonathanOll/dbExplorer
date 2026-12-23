@@ -60,9 +60,23 @@ clicks it.
   optional (files without them still load, the version stays 1); the order of `actions` is the order of the tiles.
 - A connection is found by id, else by name when exactly one saved connection has that name (files shared by Git).
 - `Ctrl+S` saves (first time: the library "Save script" dialog), **Save as** works too. A tab from Claude is unsaved
-  until then: closing it or quitting asks Save / Discard. A saved tab is dirty while its layout (order, widths, unfolded
-  SQL) differs from the file, and asks the same way; putting the layout back makes it clean.
+  until then: closing it asks Save / Discard. A saved tab is dirty while its layout (order, widths, unfolded SQL) differs
+  from the file, and asks the same way; putting the layout back makes it clean.
 - The script library lists `.dbxactions` files; **Open script file…**, the tree, recent files, reopen closed tab and
-  session restore open them as action tabs. Session restore stores them as a `Script` entry with that file path, so an
-  older build still reads `session.json`. Unsaved action tabs are not restored.
+  session restore open them as action tabs.
 - A file that cannot be read, or whose connections are all unknown, opens nothing and says why in the status bar.
+
+## Restart
+
+Action tabs behave like script tabs.
+
+- A tab with unsaved work (no file, or a layout that differs from it) has an autosave in `scripts/actions/<id>.json`
+  (buttons, layout, "from Claude", the connection each button is tied to, file path; never results). Written when the tab
+  opens, a second after a layout change, on tab change and at exit; deleted when the tab is saved, closed or discarded.
+- Quitting does not ask while the autosave works; else it asks Save / Discard like a close.
+- The tab comes back in its place with its dirty state; nothing runs. A copy written after `session.json` (crash) is
+  brought back too. A copy is read like a hostile file; an unreadable one is kept and reported.
+- A restored button keeps its connection: deleted, the card is off (a namesake does not take over). The tab stays even
+  when none of its connections is left.
+- `session.json`: no new tab kind. With a file: a `Script` entry with the path and `ActionId`. Without: the `Actions`
+  list (id, position), which an older build ignores.

@@ -24,9 +24,10 @@ public sealed partial class ActionTabViewModel
 
     public override bool NeedsCloseConfirmation => HasUnsavedWork;
 
-    /// <summary>Unsaved work is not kept across restarts, so closing the window asks like closing the tab.</summary>
+    /// <summary>Closing the tab forgets its autosave, so it asks first.</summary>
     public override async Task<bool> ConfirmCloseAsync()
     {
+        _discarding = false;
         if (!HasUnsavedWork) return true;
         if (_hooks.Dialogs is not { } dialogs)
         {
@@ -42,6 +43,8 @@ public sealed partial class ActionTabViewModel
                 await SaveAsync();
                 return !HasUnsavedWork;   // cancelled or failed: keep the tab
             case SaveChoice.Discard:
+                _discarding = true;
+                FlushPersist();   // deletes the autosave now
                 return true;
             default:
                 return false;
@@ -49,7 +52,11 @@ public sealed partial class ActionTabViewModel
     }
 
     /// <summary>The file was renamed or moved (<paramref name="newPath"/>) or deleted (null).</summary>
-    public void FollowFile(string? newPath) => FilePath = newPath;
+    public void FollowFile(string? newPath)
+    {
+        FilePath = newPath;
+        FlushPersist();
+    }
 
     /// <summary>Ctrl+S: to its file, else (the first time) the "Save script" dialog of the library, or the file picker.</summary>
     [RelayCommand]
@@ -139,6 +146,7 @@ public sealed partial class ActionTabViewModel
         _savedLayout = written;
         FilePath = path;
         OnLayoutChanged();
+        FlushPersist();   // a saved tab keeps no copy
         _hooks.Status.Info($"Saved {path}");
         _hooks.FileUsed?.Invoke(path);
     }

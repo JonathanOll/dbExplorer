@@ -8,7 +8,7 @@ namespace DbExplorer.App.ViewModels;
 public sealed partial class ActionTabViewModel
 {
     // What the file holds; null for a tab without a file.
-    private List<(ActionCardViewModel Card, TileWidth Width, bool Sql)>? _savedLayout;
+    private List<(ActionCard Action, TileWidth Width, bool Sql)>? _savedLayout;
 
     /// <summary>The tiles differ from the file.</summary>
     public bool IsLayoutDirty => _savedLayout is { } saved && !saved.SequenceEqual(Layout());
@@ -43,12 +43,21 @@ public sealed partial class ActionTabViewModel
         foreach (var card in Cards) card.IsSqlVisible = show;
     }
 
-    private List<(ActionCardViewModel Card, TileWidth Width, bool Sql)> Layout() =>
-        Cards.Select(c => (c, c.Width, c.IsSqlVisible)).ToList();
+    private List<(ActionCard Action, TileWidth Width, bool Sql)> Layout() =>
+        Cards.Select(c => (Key(c.Source), c.Width, c.IsSqlVisible)).ToList();
 
-    private void WatchLayout()
+    // What makes two tiles the same one: a connection renamed since the file was written is not a layout change.
+    private static ActionCard Key(ActionCard action) => action with { ConnectionName = "", Width = null, ShowSql = false };
+
+    private void WatchLayout(ActionRestore? restore)
     {
-        if (FilePath is not null) _savedLayout = Layout();
+        if (FilePath is not null)
+        {
+            // A restored tab is compared with the file as it is now; an unreadable file leaves it unsaved.
+            var width = TileWidths.Default(restore?.Saved?.Actions.Count ?? 0);
+            _savedLayout = restore is null ? Layout()
+                : restore.Saved?.Actions.Select(a => (Key(a), a.Width ?? width, a.ShowSql)).ToList() ?? [];
+        }
         foreach (var card in Cards) card.PropertyChanged += OnCardChanged;
         Cards.CollectionChanged += (_, _) => OnLayoutChanged();
     }
@@ -74,5 +83,6 @@ public sealed partial class ActionTabViewModel
         OnPropertyChanged(nameof(HasUnsavedWork));
         OnPropertyChanged(nameof(AllSqlShown));
         OnPropertyChanged(nameof(SqlToggleText));
+        SchedulePersist();
     }
 }

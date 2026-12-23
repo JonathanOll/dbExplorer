@@ -22,13 +22,14 @@ public sealed partial class ActionCardViewModel : ObservableObject
     private Task? _winding;   // the database work of the latest run; it can outlive a cancelled one
     private bool _closed;
 
-    public ActionCardViewModel(ActionCard action, ConnectionConfig? connection, ActionTabHooks hooks, TileWidth width = TileWidth.Full)
+    public ActionCardViewModel(ActionCard action, ConnectionConfig? connection, ActionTabHooks hooks, TileWidth width = TileWidth.Full,
+        Guid? boundId = null)
     {
         _width = width;
         _isSqlVisible = action.ShowSql;
         _action = action;
         _hooks = hooks;
-        _connectionId = connection?.Id;
+        _connectionId = connection?.Id ?? boundId;
         Results.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(HasSeveralResults));
@@ -208,6 +209,11 @@ public sealed partial class ActionCardViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasResults), nameof(ShowsResults), nameof(HasFooter))]
     private string? _moreResultsText;
+
+    internal Guid? BoundId => _connectionId;
+
+    /// <summary>The action as the tab got it, without what the layout changes.</summary>
+    internal ActionCard Source => _action;
 
     internal ActionCard ToAction()
     {

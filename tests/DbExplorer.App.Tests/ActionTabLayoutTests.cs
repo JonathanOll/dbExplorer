@@ -142,7 +142,7 @@ public sealed class ActionTabLayoutTests : IDisposable
         Change(false)();
         Assert.True(tab.HasUnsavedWork);
         Assert.True(tab.NeedsCloseConfirmation);
-        Assert.True(tab.NeedsExitConfirmation);
+        Assert.False(tab.NeedsExitConfirmation);   // the autosave keeps it
         Assert.Contains(nameof(TabViewModel.HasUnsavedWork), raised);
 
         Change(true)();   // back as in the file
@@ -185,7 +185,7 @@ public sealed class ActionTabLayoutTests : IDisposable
     }
 
     [Fact]
-    public async Task ClosingOrQuitting_WithAChangedLayout_Asks()
+    public async Task ClosingAsks_QuittingDoesNot_WithAChangedLayout()
     {
         var tab = await Saved("a", "b");
         var written = File.ReadAllText(tab.FilePath!);
@@ -194,10 +194,10 @@ public sealed class ActionTabLayoutTests : IDisposable
         await _main.CloseTabCommand.ExecuteAsync(tab);   // Cancel
         Assert.Contains(tab, _main.Tabs);
         Assert.Contains("layout", _edits.LastAskMessage);
-        Assert.False(await _main.ConfirmExitAsync());
-
-        _edits.Choice = SaveChoice.Discard;
+        var asked = _edits.AskCount;
         Assert.True(await _main.ConfirmExitAsync());
+        Assert.Equal(asked, _edits.AskCount);
+
         Assert.Equal(written, File.ReadAllText(tab.FilePath!));
 
         _edits.Choice = SaveChoice.Save;

@@ -327,6 +327,7 @@ public partial class MainViewModel : ObservableObject
     {
         _scriptFiles = files;
         _scriptStore = store;
+        _actionStore = store is null ? null : new ScriptSessionStore(Path.Combine(store.Folder, "actions"));
         _scriptDialogs = dialogs;
     }
 
@@ -335,6 +336,7 @@ public partial class MainViewModel : ObservableObject
         // Leaving a script tab is a good moment to persist it (the debounce may not have fired yet).
         (oldValue as ScriptTabViewModel)?.FlushPersist();
         (oldValue as PartiQlTabViewModel)?.FlushPersist();
+        (oldValue as ActionTabViewModel)?.FlushPersist();
         _treePickedLast = false;
         if (!_tabCycling)
         {
@@ -493,6 +495,7 @@ public partial class MainViewModel : ObservableObject
     public int RestoreScripts()
     {
         if (_scriptStore is not { } store) return 0;
+        var actions = RestoreUnsavedActions();
         var restored = 0;
         try
         {
@@ -515,6 +518,30 @@ public partial class MainViewModel : ObservableObject
             ActiveTab ??= Tabs.FirstOrDefault(t => t is ScriptTabViewModel or PartiQlTabViewModel);
             Status.Info($"Restored {restored} unsaved script(s).");
         }
+        ActiveTab ??= Tabs.FirstOrDefault(t => t is ActionTabViewModel);
+        return restored + actions;
+    }
+
+    // Without a session file, every unsaved action tab comes back, like every unsaved script.
+    private int RestoreUnsavedActions()
+    {
+        var copies = LoadActionCopies();
+        var problems = new List<string>();
+        var restored = 0;
+        foreach (var id in copies.Keys)
+        {
+            try
+            {
+                if (RestoreActionTab(id, null, copies, problems) is not { } tab) continue;
+                Tabs.Add(tab);
+                restored++;
+            }
+            catch (Exception e)
+            {
+                problems.Add($"A tab could not be restored: {ErrorText.Describe(e)}");
+            }
+        }
+        if (problems.Count > 0) Status.Error(string.Join(" ", problems));
         return restored;
     }
 
@@ -523,6 +550,7 @@ public partial class MainViewModel : ObservableObject
     {
         foreach (var tab in Tabs.OfType<ScriptTabViewModel>()) tab.FlushPersist();
         foreach (var tab in Tabs.OfType<PartiQlTabViewModel>()) tab.FlushPersist();
+        foreach (var tab in Tabs.OfType<ActionTabViewModel>()) tab.FlushPersist();
     }
 
     // ---- tabs survive closing the app (session.json) ----
@@ -605,6 +633,7 @@ public partial class MainViewModel : ObservableObject
         catch (Exception e) { Status.Error($"Cannot read the unsaved scripts: {ErrorText.Describe(e)}"); }
         var unsavedById = unsaved.GroupBy(s => s.TabId).ToDictionary(g => g.Key, g => g.First());
 
+        var actionCopies = LoadActionCopies();
         TabViewModel? active = null;
         var forgotten = 0;   // connection deleted: the file forgets these tabs
         var adopted = 0;
@@ -613,15 +642,32 @@ public partial class MainViewModel : ObservableObject
         _restoringTabs = true;   // the tab control selects the first tab it is given: that selection must not start a load
         try
         {
-            for (var i = 0; i < saved.Tabs.Count; i++)
+            var unsavedActions = (saved.Actions ?? [])
+                .ToLookup(a => Math.Clamp(a.Before, 0, saved.Tabs.Count));
+            for (var i = 0; i <= saved.Tabs.Count; i++)
             {
+                foreach (var record in unsavedActions[i])
+                {
+                    try
+                    {
+                        if (RestoreActionTab(record.Id, null, actionCopies, problems) is not { } actions) continue;
+                        Tabs.Add(actions);
+                        if (record.Active) active = actions;
+                    }
+                    catch (Exception e)
+                    {
+                        problems.Add($"A tab could not be restored: {ErrorText.Describe(e)}");
+                    }
+                }
+                if (i == saved.Tabs.Count) break;
+
                 var entry = saved.Tabs[i];
                 try
                 {
-                    // An action tab comes from its file: each button has its own connection.
+                    // An action tab comes from its autosave or its file: each button has its own connection.
                     if (entry is { Kind: SavedTabKind.Script, FilePath: { } actionFile } && ActionSheetFile.IsActionFile(actionFile))
                     {
-                        if (RestoreActionTab(actionFile, problems) is not { } actions) continue;
+                        if (RestoreActionTab(entry.ActionId, actionFile, actionCopies, problems) is not { } actions) continue;
                         Tabs.Add(actions);
                         if (i == saved.ActiveIndex) active = actions;
                         continue;
@@ -671,6 +717,35 @@ public partial class MainViewModel : ObservableObject
                     }
                 }
             }
+            // The same for the copies of action tabs.
+            if (_actionStore is { } actionStore)
+            {
+                var referenced = saved.Tabs.Select(t => t.ActionId).OfType<Guid>()
+                    .Concat((saved.Actions ?? []).Select(a => a.Id)).ToHashSet();
+                var sessionWritten = File.GetLastWriteTimeUtc(_sessionStore!.FilePath);
+                var older = 0;
+                foreach (var id in actionCopies.Keys.Where(id => !referenced.Contains(id)))
+                {
+                    try
+                    {
+                        if (actionStore.LastWriteUtc(id) > sessionWritten
+                            && RestoreActionTab(id, null, actionCopies, problems) is { } tab)
+                        {
+                            Tabs.Add(tab);
+                            adopted++;
+                        }
+                        else
+                        {
+                            older++;
+                        }
+                    }
+                    catch (Exception)
+                    {
+                        older++;
+                    }
+                }
+                if (older > 0) problems.Add($"{older} unsaved action tab(s) are kept in {actionStore.Folder} (not restored).");
+            }
             ActiveTab = active ?? Tabs.FirstOrDefault();
         }
         finally
@@ -683,7 +758,7 @@ public partial class MainViewModel : ObservableObject
         _sessionRestored = true;   // only reached when the restore as a whole worked: see RestoreTabs
         var notes = new List<string>();
         if (forgotten > 0) notes.Add($"{forgotten} tab(s) were not restored: their connection no longer exists.");
-        if (adopted > 0) notes.Add($"Restored {adopted} unsaved script(s) that were not in the session.");
+        if (adopted > 0) notes.Add($"Restored {adopted} unsaved tab(s) that were not in the session.");
         if (kept > 0) notes.Add($"{kept} unsaved script(s) are kept in {_scriptStore!.Folder} (not restored).");
         notes.AddRange(problems);
         if (notes.Count > 0)
@@ -775,9 +850,16 @@ public partial class MainViewModel : ObservableObject
     private SavedTabs SnapshotSession()
     {
         var tabs = new List<SavedTab>();
+        var unsavedActions = new List<SavedActionTab>();
         var active = -1;
         foreach (var tab in Tabs.ToList())
         {
+            if (tab is ActionTabViewModel { FilePath: null } unsaved)
+            {
+                if (!unsaved.IsDiscarded)
+                    unsavedActions.Add(new SavedActionTab(unsaved.Id, tabs.Count, ReferenceEquals(unsaved, ActiveTab)));
+                continue;
+            }
             SavedTab? entry = tab switch
             {
                 TableTabViewModel t => new SavedTab(SavedTabKind.Table, t.Connection.Id, t.Table.Schema, t.Table.Name,
@@ -787,15 +869,16 @@ public partial class MainViewModel : ObservableObject
                 ScriptTabViewModel { IsDiscarded: false, IsUnmodifiedDefinition: false } s => new SavedTab(SavedTabKind.Script, s.Connection.Id, ScriptId: s.Id, FilePath: s.FilePath),
                 PartiQlTabViewModel p => new SavedTab(SavedTabKind.Script, p.Connection.Id, ScriptId: p.Id),
                 DocumentTabViewModel d => d.ToSavedState(),
-                // A script entry with the file, so an older build still reads session.json. Unsaved ones are not kept.
-                ActionTabViewModel { FilePath: { } file } a => new SavedTab(SavedTabKind.Script, a.Connection.Id, FilePath: file),
+                // A script entry with the file, so an older build still reads session.json.
+                ActionTabViewModel { IsDiscarded: false, FilePath: { } file } a =>
+                    new SavedTab(SavedTabKind.Script, a.Connection.Id, FilePath: file, ActionId: a.Id),
                 _ => null,   // a placeholder, or a script the user discarded on exit
             };
             if (entry is null) continue;
             if (ReferenceEquals(tab, ActiveTab)) active = tabs.Count;
             tabs.Add(entry);
         }
-        return new SavedTabs(active, tabs);
+        return new SavedTabs(active, tabs) { Actions = unsavedActions.Count > 0 ? unsavedActions : null };
     }
 
     /// <summary>Writes the tab session after <see cref="SessionSaveDelay"/> (restarted by every change); the snapshot is taken now, the write runs on a pool thread.</summary>
@@ -1165,7 +1248,7 @@ public partial class MainViewModel : ObservableObject
             if (index < 0) return;
             RememberClosed(tab);
             (tab as ScriptTabViewModel)?.Close();
-            (tab as ActionTabViewModel)?.CancelRuns();
+            (tab as ActionTabViewModel)?.Close();
             (tab as DiagramTabViewModel)?.Close();
             (tab as CompareTabViewModel)?.Close();
             (tab as TableTabViewModel)?.Close();

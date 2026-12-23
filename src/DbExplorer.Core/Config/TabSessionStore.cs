@@ -25,7 +25,15 @@ public sealed record SavedTab(
     bool SortDescending = false,
     Guid? ScriptId = null,
     string? FilePath = null,
-    SavedDocumentQuery? Document = null);
+    SavedDocumentQuery? Document = null,
+    Guid? ActionId = null);
+
+/// <summary>
+/// An action tab that has no file: its buttons live in the autosave under <see cref="Id"/>. Kept apart from
+/// <see cref="SavedTabs.Tabs"/> so that an older build, which would open an empty script for it, does not see it.
+/// </summary>
+/// <param name="Before">The number of <see cref="SavedTabs.Tabs"/> entries in front of it.</param>
+public sealed record SavedActionTab(Guid Id, int Before, bool Active = false);
 
 /// <summary>
 /// The filter bar of a document tab (DynamoDB) as typed: index, key condition and filters. Never items, a cursor or the table
@@ -44,7 +52,11 @@ public sealed record SavedDocumentQuery(
 public sealed record SavedDocumentFilter(string Name, string Op, string? Value, string Type);
 
 /// <summary>The open tabs in order; <see cref="ActiveIndex"/> is the active one in <see cref="Tabs"/> (-1: none).</summary>
-public sealed record SavedTabs(int ActiveIndex, List<SavedTab> Tabs);
+public sealed record SavedTabs(int ActiveIndex, List<SavedTab> Tabs)
+{
+    /// <summary>The unsaved action tabs; null when there is none.</summary>
+    public List<SavedActionTab>? Actions { get; set; }
+}
 
 /// <summary>
 /// Result of <see cref="TabSessionStore.Load"/>: no session (missing or unusable file), or the tabs; a notice when the file had to be set aside.
@@ -71,7 +83,7 @@ public sealed class TabSessionStore(string path)
             try
             {
                 var session = JsonSerializer.Deserialize(json, SessionJsonContext.Default.SavedTabs);
-                if (session?.Tabs is null || session.Tabs.Any(t => t is null)) throw new JsonException("The session contains null entries.");
+                if (session?.Tabs is null || session.Tabs.Any(t => t is null) || session.Actions?.Any(a => a is null) == true) throw new JsonException("The session contains null entries.");
                 return new TabSessionLoad(session, null);
             }
             catch (Exception e) when (e is JsonException or NotSupportedException)

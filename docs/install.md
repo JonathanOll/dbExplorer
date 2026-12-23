@@ -111,7 +111,7 @@ How it works:
 3. **Update and restart** downloads the zip into a fresh temp folder (the band shows the progress) and verifies the
    SHA-256 against the digest GitHub gives for the asset; a mismatch deletes the file and installs nothing.
 4. Unsaved work is handled as when you close the window: a table tab with staged edits asks Save / Discard / Cancel (Cancel
-   keeps the app open and the download for the next click); unsaved scripts are kept by their autosave and come back, with the
+   keeps the app open and the download for the next click); unsaved scripts and action tabs are kept by their autosave and come back, with the
    tabs, at the next start.
 5. A hidden Windows PowerShell relay waits for the app to exit, moves the current files to `.update-backup` inside the
    install folder, copies the new ones and starts the new exe with the same arguments. On any failure it puts the backup

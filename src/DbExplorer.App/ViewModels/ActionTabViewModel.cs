@@ -26,7 +26,14 @@ public sealed record ActionTabHooks(
     IScriptFiles? Files = null,
     IEditDialogs? Dialogs = null,
     ScriptLibrary? Library = null,
-    Action<string>? FileUsed = null);
+    Action<string>? FileUsed = null,
+    ScriptSessionStore? Store = null);
+
+/// <summary>How a tab of the last run comes back.</summary>
+/// <param name="Id">Its identity, the key of its autosave.</param>
+/// <param name="Bound">The connections its buttons were tied to; null to find them like in a file.</param>
+/// <param name="Saved">What its file holds now; null when it has no file or it cannot be read.</param>
+public sealed record ActionRestore(Guid Id, IReadOnlyList<Guid?>? Bound, ActionSheet? Saved);
 
 /// <summary>
 /// A tab of buttons, each running its SQL on its own connection. Nothing runs by itself. The tab's colour and badges are those
@@ -39,7 +46,7 @@ public sealed partial class ActionTabViewModel : TabViewModel
 
     /// <param name="connection">Stands for the tab until <see cref="Refresh"/> picks the card with the highest environment.</param>
     public ActionTabViewModel(ActionSheet sheet, ConnectionConfig connection, ActionTabHooks hooks, bool fromClaude = false,
-        string? filePath = null)
+        string? filePath = null, ActionRestore? restore = null)
         : base(connection)
     {
         _filePath = filePath;
@@ -47,12 +54,21 @@ public sealed partial class ActionTabViewModel : TabViewModel
         _sheetTitle = sheet.Title;
         FromClaude = fromClaude;
         var width = TileWidths.Default(sheet.Actions.Count);
-        Cards = new(sheet.Actions.Select(a => new ActionCardViewModel(a, Resolve(hooks.GetConfig(), a), hooks, a.Width ?? width)));
+        Id = restore?.Id ?? Guid.NewGuid();
+        var config = hooks.GetConfig();
+        Cards = new(sheet.Actions.Select((a, i) =>
+        {
+            // A button that had a connection keeps that one, even deleted: a restart never moves it to a namesake.
+            var bound = restore?.Bound?[i];
+            var found = bound is null ? Resolve(config, a) : config.Connections.FirstOrDefault(c => c.Id == bound);
+            return new ActionCardViewModel(a, found, hooks, a.Width ?? width, bound);
+        }));
         Refresh();
-        WatchLayout();
+        WatchLayout(restore);
+        FlushPersist();
     }
 
-    public Guid Id { get; } = Guid.NewGuid();
+    public Guid Id { get; }
 
     public ObservableCollection<ActionCardViewModel> Cards { get; }
 

@@ -107,7 +107,7 @@ to use (never production, never DynamoDB). Query parameters are not supported: t
   open is rolled back.
 - The result shows in the tile (at most 20 statements, errors and result sets first) and is not sent to Claude.
 - The tab, with its order, widths and unfolded SQL, can be [saved to a file](scripts.md#action-files) with **Save** or
-  **Save as…**.
+  **Save as…**. Saved or not, it is still there after closing and reopening dbExplorer.
 
 ## Ask Claude from dbExplorer
 

@@ -36,7 +36,9 @@ file as is.
 
 - **Save** or `Ctrl+S` saves it (the first time with the **Save script** dialog of the library), **Save as…** always uses
   the file dialog. A tab never saved, or whose tiles were moved, resized or unfolded since, asks **Save** or **Discard**
-  (or cancel) when you close it or quit. A tab never saved is not restored.
+  (or cancel) when you close it. Quitting asks nothing: like an unsaved script, the tab has an autosave copy (in
+  `scripts\actions\`) and comes back at the next start, still unsaved, without its results. It asks at quit only when
+  that copy cannot be written.
 - The library lists these files; **Open script file...**, recent files, reopen closed tab and session restore open them as
   action tabs. Opening one runs nothing.
 - A connection is found by its id, else by its name when exactly one saved connection has that name. A card whose
