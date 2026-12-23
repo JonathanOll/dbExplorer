@@ -1,0 +1,276 @@
+using DbExplorer.App.ViewModels;
+using DbExplorer.Core.Claude;
+using DbExplorer.Core.Model;
+using DbExplorer.Core.Scripting;
+
+namespace DbExplorer.App.Tests;
+
+public sealed class ActionTabTests : IDisposable
+{
+    private readonly ScriptTabFixture _fx = new();
+    private readonly ScriptTabFixture _other = new();
+    private readonly ConnectionTreeViewModel _tree;
+    private readonly MainViewModel _main;
+    private readonly FakeProductionDialogs _production = new();
+    private readonly ConnectionConfig _data, _second, _readOnly, _prod;
+
+    private const string Insert = "INSERT INTO t VALUES (10, 'ten')";
+    private const string Count = "SELECT COUNT(*) AS n FROM t";
+
+    public ActionTabTests()
+    {
+        _data = TreeFixture.Conn("data", database: _fx.DbFile);
+        _second = TreeFixture.Conn("second", database: _other.DbFile);
+        _readOnly = TreeFixture.Conn("locked", database: _fx.DbFile) with { ReadOnly = true };
+        _prod = TreeFixture.Conn("prod", database: _fx.DbFile) with { Environment = DbEnvironment.Production };
+        var config = AppConfig.Empty();
+        config.Connections.AddRange([_data, _second, _readOnly, _prod]);
+        config.Claude = new ClaudeSettings
+        {
+            Enabled = true,
+            Connections = { [_data.Id] = ClaudeAccess.SchemaAndData, [_second.Id] = ClaudeAccess.Schema, [_prod.Id] = ClaudeAccess.SchemaAndData },
+        };
+        _tree = _fx.Fx.CreateTree(config);
+        _main = new MainViewModel(_tree, _fx.Status);
+        _main.UseScriptTabs(_fx.Files, _fx.Store);
+        _main.UseProductionDialogs(_production);
+        _main.UseClaude(new ClaudeHooks(
+            @"C:\app\DbExplorer.exe", _fx.Fx.Dir, Path.Combine(_fx.Fx.Dir, "claude", "mcp.json"), Path.Combine(_fx.Fx.Dir, "library"),
+            new ClaudeActivityLog(Path.Combine(_fx.Fx.Dir, "activity.jsonl")), () => null, _ => { }, _fx.Fx.Dialogs));
+    }
+
+    public void Dispose()
+    {
+        foreach (var tab in _main.Tabs.OfType<ActionTabViewModel>()) tab.CancelRuns();
+        foreach (var session in _fx.Fx.Sessions.Open) _fx.Fx.Sessions.Close(session.Config.Id);
+        _fx.Fx.Dispose();
+        _other.Dispose();
+    }
+
+    private static ActionCard Card(ConnectionConfig c, string sql, string label = "Do") => new(label, null, c.Id, c.Name, sql);
+
+    private ActionTabViewModel Open(params ActionCard[] cards) => _main.OpenActionSheet(new ActionSheet("Demo", cards), null)!;
+
+    private FakeDialogs Dialogs => _fx.Fx.Dialogs;
+
+    [Fact]
+    public void Opening_RunsAndConnectsNothing()
+    {
+        var tab = Open(Card(_data, Insert), Card(_data, Count));
+
+        Assert.Same(tab, _main.ActiveTab);
+        Assert.Equal(2, tab.Cards.Count);
+        Assert.All(tab.Cards, c => Assert.False(c.IsRunning));
+        Assert.All(tab.Cards, c => Assert.Empty(c.Results));
+        Assert.Null(_tree.FindSession(_data.Id));
+        Assert.Equal(3, _fx.Scalar(Count));
+        Assert.Empty(Dialogs.ConfirmRequests);
+    }
+
+    [Fact]
+    public async Task ReadCard_RunsWithoutAsking_AndFillsResults()
+    {
+        var card = Open(Card(_data, Count)).Cards[0];
+
+        await card.RunCommand.ExecuteAsync(null);
+
+        Assert.Empty(Dialogs.ConfirmRequests);
+        Assert.Equal(3L, Assert.Single(card.Results).Sets[0].Rows[0][0]);
+        Assert.StartsWith("1 row", card.StatusText);
+        Assert.False(card.IsRunning);
+        Assert.Null(card.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task WriteCard_Asks_AndRefusalRunsNothing()
+    {
+        var card = Open(Card(_data, Insert, "Add ten")).Cards[0];
+        Dialogs.ConfirmResult = false;
+
+        await card.RunCommand.ExecuteAsync(null);
+
+        var request = Assert.Single(Dialogs.ConfirmRequests);
+        Assert.Contains("Add ten", request.Title);
+        Assert.Contains("data", request.Message);
+        Assert.Contains(Insert, request.Detail);
+        Assert.Equal(DialogTone.Warning, request.Tone);
+        Assert.Equal(3, _fx.Scalar(Count));
+        Assert.Equal("Nothing was run.", card.StatusText);
+
+        Dialogs.ConfirmResult = true;
+        await card.RunCommand.ExecuteAsync(null);
+        Assert.Equal(4, _fx.Scalar(Count));
+        Assert.StartsWith("1 row affected", card.StatusText);
+    }
+
+    [Fact]
+    public async Task DeleteWithoutWhere_IsNamed()
+    {
+        var card = Open(Card(_data, "DELETE FROM t")).Cards[0];
+        Dialogs.ConfirmResult = false;
+
+        await card.RunCommand.ExecuteAsync(null);
+
+        var request = Assert.Single(Dialogs.ConfirmRequests);
+        Assert.Contains("DELETE without WHERE", request.Detail);
+        Assert.Equal(DialogTone.Danger, request.Tone);
+        Assert.Equal(3, _fx.Scalar(Count));
+    }
+
+    [Fact]
+    public async Task Production_GoesThroughTheGuard()
+    {
+        var tab = Open(Card(_data, Count), Card(_prod, Insert));
+        Assert.Equal(DbEnvironment.Production, tab.ConnectionEnvironment);
+        Assert.Equal(_prod.Id, tab.Connection.Id);
+
+        await tab.Cards[1].RunCommand.ExecuteAsync(null);
+        Assert.Single(_production.Requests);
+        Assert.Empty(Dialogs.ConfirmRequests);
+        Assert.Equal(3, _fx.Scalar(Count));
+
+        _production.Confirm = true;
+        await tab.Cards[1].RunCommand.ExecuteAsync(null);
+        Assert.Equal(4, _fx.Scalar(Count));
+    }
+
+    [Fact]
+    public async Task ReadOnlyConnection_RefusesWrites_WithoutAsking()
+    {
+        var card = Open(Card(_readOnly, Insert)).Cards[0];
+
+        await card.RunCommand.ExecuteAsync(null);
+
+        Assert.Empty(Dialogs.ConfirmRequests);
+        Assert.True(Assert.Single(card.Results).IsBlocked);
+        Assert.Equal(3, _fx.Scalar(Count));
+    }
+
+    [Fact]
+    public async Task DeletedConnection_DisablesTheCard()
+    {
+        var card = Open(Card(_data, Count), Card(_second, Count)).Cards[0];
+        _tree.Config.Connections.RemoveAll(c => c.Id == _data.Id);
+
+        await card.RunCommand.ExecuteAsync(null);
+
+        Assert.False(card.CanRun);
+        Assert.Contains("no longer exists", card.DisabledReason);
+        Assert.Empty(card.Results);
+    }
+
+    [Fact]
+    public async Task TwoCards_RunOnTheirOwnDatabases()
+    {
+        var tab = Open(Card(_data, Insert), Card(_second, "DELETE FROM t WHERE id = 1"));
+
+        await tab.Cards[0].RunCommand.ExecuteAsync(null);
+        await tab.Cards[1].RunCommand.ExecuteAsync(null);
+
+        Assert.Equal(4, _fx.Scalar(Count));
+        Assert.Equal(2, _other.Scalar(Count));
+    }
+
+    [Fact]
+    public async Task Card_StopsAtTheFirstError()
+    {
+        var card = Open(Card(_data, "SELECT nope FROM t;\n" + Insert)).Cards[0];
+
+        await card.RunCommand.ExecuteAsync(null);
+
+        Assert.True(Assert.Single(card.Results).HasError);
+        Assert.Equal("Statement 1 failed.", card.StatusText);
+        Assert.Equal(3, _fx.Scalar(Count));
+    }
+
+    [Fact]
+    public async Task OpenTransaction_IsRolledBack_AndSaid()
+    {
+        var card = Open(Card(_data, "BEGIN;\n" + Insert)).Cards[0];
+
+        await card.RunCommand.ExecuteAsync(null);
+
+        Assert.Contains("rolled back", card.StatusText);
+        Assert.Equal(3, _fx.Scalar(Count));
+    }
+
+    [Fact]
+    public async Task Stop_CancelsTheRun_AndCloseCancelsToo()
+    {
+        var tab = Open(Card(_data, ScriptTabFixture.Endless));
+        var card = tab.Cards[0];
+        var run = card.RunCommand.ExecuteAsync(null);
+        Assert.True(card.IsRunning);
+        var second = card.RunCommand.ExecuteAsync(null);   // a double click: ignored
+
+        card.StopCommand.Execute(null);
+        await run.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.False(card.IsRunning);
+        Assert.Equal("Cancelled.", card.StatusText);
+        Assert.True(second.IsCompleted);
+    }
+
+    [Fact]
+    public void OpenInScript_OpensTheSqlOnTheCardsConnection()
+    {
+        var tab = Open(Card(_data, Count), Card(_second, Insert, "Add"));
+
+        tab.Cards[1].OpenInScriptCommand.Execute(null);
+
+        var script = Assert.IsType<ScriptTabViewModel>(_main.ActiveTab);
+        Assert.Equal(_second.Id, script.Connection.Id);
+        Assert.Equal(Insert, script.Text);
+        Assert.Contains("Add", script.Title);
+    }
+
+    [Fact]
+    public void Connections_AreFoundByName_WhenTheIdIsUnknown()
+    {
+        var tab = Open(new ActionCard("a", null, Guid.NewGuid(), "second", Count), new ActionCard("b", null, Guid.Empty, "gone", Count));
+
+        Assert.True(tab.Cards[0].CanRun);
+        Assert.False(tab.Cards[1].CanRun);
+        Assert.Null(_main.OpenActionSheet(new ActionSheet("x", [new ActionCard("b", null, Guid.Empty, "gone", Count)]), null));
+        Assert.True(_fx.Status.IsError);
+    }
+
+    // ---- Claude ----
+
+    private ClaudeAppReply Ask(params ClaudeAction[] actions) =>
+        _main.HandleClaudeRequest(new ClaudeAppRequest(ClaudeAppRequest.OpenActions, Title: "seed\u202E data", Actions: actions));
+
+    [Fact]
+    public void ClaudeRequest_OpensTheTab_WithCleanedText()
+    {
+        Assert.True(Ask(
+            new ClaudeAction(_data.Id, "in\nsert", "d\u200B", "select 1 -- a\rdelete from t"),
+            new ClaudeAction(_second.Id, "check", null, Count)).Ok);
+
+        var tab = Assert.IsType<ActionTabViewModel>(_main.ActiveTab);
+        Assert.Contains("Claude: seed data", tab.Title);
+        Assert.Equal("in sert", tab.Cards[0].Label);
+        Assert.Equal("d", tab.Cards[0].Description);
+        Assert.Equal("select 1 -- a\ndelete from t", tab.Cards[0].Sql);
+        Assert.Null(_tree.FindSession(_data.Id));
+        Assert.Equal(3, _fx.Scalar(Count));
+    }
+
+    [Fact]
+    public void ClaudeRequest_IsCheckedAgain()
+    {
+        var ok = new ClaudeAction(_data.Id, "a", null, Count);
+        Assert.False(Ask().Ok);
+        Assert.False(Ask(Enumerable.Repeat(ok, 21).ToArray()).Ok);
+        Assert.False(Ask(ok, ok with { ConnectionId = _prod.Id }).Ok);
+        Assert.False(Ask(ok with { ConnectionId = _readOnly.Id }).Ok);   // not allowed to Claude
+        Assert.False(Ask(ok with { Sql = " " }).Ok);
+        Assert.False(Ask(ok with { Label = "\u200B" }).Ok);
+        Assert.Empty(_main.Tabs);
+        for (var i = 0; i < MainViewModel.MaxProposedTabs; i++) Assert.True(Ask(ok).Ok);
+        Assert.False(Ask(ok).Ok);
+        Assert.False(_main.HandleClaudeRequest(new ClaudeAppRequest(ClaudeAppRequest.OpenScript, _data.Id, Sql: Count)).Ok);
+        _tree.Config.Claude.Enabled = false;
+        Assert.Equal(ClaudePolicy.Disabled, Ask(ok).Message);
+    }
+}

@@ -320,6 +320,12 @@ current-cell frame: 2 px accent, inside the cell).
   name that can be gone to is underlined in `DbxLink` with a hand cursor; `Ctrl+click` opens the data of a table or view, `F12` and
   the menu's "Go to definition" (disabled with the reason) open the table, the column's table, a view's or routine's
   definition, or select an alias's or CTE's declaration (`Ctrl+click` goes there too for all but views). Scene: `script-hover`.
+- **Action tab** (`ActionTabView`): a one-line header (title, "Nothing runs until you press Run."), then one `card` per action:
+  label and, right, colour chip, engine icon, connection name, environment and read-only badges; the description; the SQL in a
+  selectable mono well (180 high at most); Run (accent, one per card), Stop (only while running), "Open in script" and the
+  status line; then a warning band (why Run is off), an error band, and the results (grids 260 high at most: never give a
+  `ResultGrid` an unbounded height inside the scroll viewer). A card on a production connection adds the `banner error` line
+  of the tab. Scene: `action-tab`.
 - **Claude panel** (`ClaudePanelView`, right of the editor and results: 400 px, resized with its splitter down to 300,
   the width saved with the window, double-click resets; 380 in the Upgrade dialog; only while the integration is on): chrome
   background with cards on content colour; a header with an accent-soft icon tile, title and access level, close; the request box (Generate), or what will be sent with its exact text
@@ -387,7 +393,7 @@ dotnet run --project tools/UiShots -- <outDir> [scene,scene...|all] [light|dark]
 dotnet run --project tools/UiShots -- --scroll 3        # scroll benchmark of a 200 x 20 grid, prints ms per frame
 ```
 
-Scenes: `er-diagram`, `er-diagram-focus`, `er-diagram-hover`, `er-diagram-large`, `er-diagram-export`, `empty`, `main-table`, `table-edit`, `table-where`, `table-structure`, `table-structure-wide`, `table-structure-filter`, `table-structure-nomatch`, `script`, `script-error`, `script-empty`, `script-hover`, `script-write-check`, `quick-open`, `quick-open-extended`, `quick-open-words`, `connection-dialog`, `connection-dialog-entra`, `connection-dialog-ssh`, `connection-dialog-tls`, `connection-dialog-dynamodb`, `connection-dialog-role`, `host-key-dialog`,
+Scenes: `er-diagram`, `er-diagram-focus`, `er-diagram-hover`, `er-diagram-large`, `er-diagram-export`, `empty`, `main-table`, `table-edit`, `table-where`, `table-structure`, `table-structure-wide`, `table-structure-filter`, `table-structure-nomatch`, `script`, `script-error`, `script-empty`, `script-hover`, `script-write-check`, `action-tab`, `quick-open`, `quick-open-extended`, `quick-open-words`, `connection-dialog`, `connection-dialog-entra`, `connection-dialog-ssh`, `connection-dialog-tls`, `connection-dialog-dynamodb`, `connection-dialog-role`, `host-key-dialog`,
 `sql-preview`, `virtual-key`, `history` (the Query history window), `search`, `search-data`, `format-sql`, `confirm-dialog`, `live-theme-switch` (flips the theme while the window shows),
 `main-table-125` (1024x640 DIP, the 1280x800 window at 125 percent scaling), the Settings dialog (`settings-appearance`,
 `settings-editor`, `settings-results`, `settings-history`, `settings-format`, `settings-shortcuts`, `settings-shortcuts-capture`, `settings-shortcuts-presets`, `settings-upgrade`, `settings-search`, `settings-appearance-125`, `settings-shortcuts-125`), `settings-claude`, `settings-claude-activity`, `script-claude`,

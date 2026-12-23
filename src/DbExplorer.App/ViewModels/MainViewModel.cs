@@ -37,7 +37,11 @@ public partial class MainViewModel : ObservableObject
         Tree.Nodes.CollectionChanged += (_, e) =>
         {
             if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset)
-                foreach (var tab in Tabs) tab.NotifyGroupsChanged();
+                foreach (var tab in Tabs)
+                {
+                    if (tab is ActionTabViewModel actions) actions.Refresh();
+                    else tab.NotifyGroupsChanged();
+                }
         };
         Tree.PropertyChanged += (_, e) =>
         {
@@ -1142,6 +1146,7 @@ public partial class MainViewModel : ObservableObject
             if (index < 0) return;
             RememberClosed(tab);
             (tab as ScriptTabViewModel)?.Close();
+            (tab as ActionTabViewModel)?.CancelRuns();
             (tab as DiagramTabViewModel)?.Close();
             (tab as CompareTabViewModel)?.Close();
             (tab as TableTabViewModel)?.Close();

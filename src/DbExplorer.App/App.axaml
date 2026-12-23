@@ -34,6 +34,9 @@
     <DataTemplate DataType="vm:TableTabViewModel">
       <views:TableTabView />
     </DataTemplate>
+    <DataTemplate DataType="vm:ActionTabViewModel">
+      <views:ActionTabView />
+    </DataTemplate>
     <DataTemplate DataType="vm:ScriptTabViewModel">
       <views:ScriptTabView />
     </DataTemplate>

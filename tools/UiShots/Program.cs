@@ -352,6 +352,7 @@ internal static partial class Scenes
         ("script-empty", ScriptEmpty),
         ("script-result-sets", ScriptResultSets),
         ("script-write-check", ScriptWriteCheck),
+        ("action-tab", ActionTab),
         ("script-parameters", ScriptParametersScene),
         ("script-multicursor", ScriptMultiCursor),
         ("script-signature", ScriptSignature),
@@ -679,6 +680,26 @@ internal static partial class Scenes
         await Settle();
         await Task.Delay(100);
         Pump();
+        return null;
+    }
+
+    // A tab of action buttons: a read card that ran, and a write card on another database.
+    private static async Task<Window?> ActionTab(Demo d)
+    {
+        await Open(d);
+        var connections = d.Tree.Config.Connections;
+        connections[connections.FindIndex(c => c.Id == d.Scratch.Id)] = d.Scratch with { Environment = DbEnvironment.Test };
+        var tab = d.Main.OpenActionSheet(new ActionSheet("Loyalty test data",
+        [
+            new ActionCard("Check best customers", "Who would get the VIP flag, by credit.", d.Shop.Id, d.Shop.Name,
+                "SELECT id, name, country, credit\nFROM customers\nWHERE credit > 600\nORDER BY credit DESC\nLIMIT 6;"),
+            new ActionCard("Insert test notes", null, d.Scratch.Id, d.Scratch.Name,
+                "INSERT INTO notes (title, body)\nVALUES ('loyalty', 'test row'),\n       ('loyalty', 'second test row');"),
+        ]), null)!;
+        d.Window.Show();
+        Pump();
+        await tab.Cards[0].RunCommand.ExecuteAsync(null);
+        await Settle();
         return null;
     }
 

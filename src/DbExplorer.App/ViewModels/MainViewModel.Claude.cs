@@ -1,9 +1,9 @@
 using System.Diagnostics;
-using System.Text;
 using CommunityToolkit.Mvvm.Input;
 using DbExplorer.Core.Claude;
 using DbExplorer.Core.Claude.Assist;
 using DbExplorer.Core.Model;
+using DbExplorer.Core.Scripting;
 
 namespace DbExplorer.App.ViewModels;
 
@@ -92,6 +92,7 @@ public partial class MainViewModel
         return request.Op switch
         {
             ClaudeAppRequest.OpenScript => OpenProposedScript(request),
+            ClaudeAppRequest.OpenActions => OpenProposedActions(request),
             ClaudeAppRequest.ActiveTab => ReadActiveTab(),
             _ => new ClaudeAppReply(false, "Unknown request."),
         };
@@ -104,9 +105,7 @@ public partial class MainViewModel
         if (ClaudePolicy.For(Tree.Config, connection) is { Allowed: false } refused) return new ClaudeAppReply(false, refused.Refusal);
         if (string.IsNullOrWhiteSpace(request.Sql) || request.Sql.Length > 100_000) return new ClaudeAppReply(false, "The SQL is empty or too long.");
 
-        _proposedTabs.IntersectWith(Tabs.OfType<ScriptTabViewModel>().Select(t => t.Id));
-        if (_proposedTabs.Count >= MaxProposedTabs)
-            return new ClaudeAppReply(false, $"{MaxProposedTabs} proposed tabs are open already: the user has to close some.");
+        if (TooManyProposals() is { } full) return full;
 
         var title = Visible(request.Title ?? "", keepLines: false).Trim();
         if (title.Length > 60) title = title[..60];
@@ -122,25 +121,52 @@ public partial class MainViewModel
         return new ClaudeAppReply(true);
     }
 
-    /// <summary>
-    /// What the editor shows is what would run: line breaks the engines do not see become real ones, and characters that
-    /// hide or reorder text are removed.
-    /// </summary>
-    internal static string Visible(string text, bool keepLines)
+    private ClaudeAppReply? TooManyProposals()
     {
-        text = text.ReplaceLineEndings("\n");
-        var clean = new StringBuilder(text.Length);
-        foreach (var c in text)
-        {
-            if (c is '\n' or '\u2028' or '\u2029' or '\u0085') clean.Append(keepLines ? '\n' : ' ');
-            else if (c == '\t') clean.Append(c);
-            else if (char.IsControl(c)) clean.Append(' ');
-            // Bidirectional controls and invisible characters ("Trojan source").
-            else if (c is not (>= '\u200B' and <= '\u200F' or >= '\u202A' and <= '\u202E' or >= '\u2060' and <= '\u2069' or '\u061C' or '\uFEFF'))
-                clean.Append(c);
-        }
-        return clean.ToString();
+        _proposedTabs.IntersectWith(Tabs.OfType<ScriptTabViewModel>().Select(t => t.Id)
+            .Concat(Tabs.OfType<ActionTabViewModel>().Select(t => t.Id)));
+        return _proposedTabs.Count < MaxProposedTabs ? null
+            : new ClaudeAppReply(false, $"{MaxProposedTabs} proposed tabs are open already: the user has to close some.");
     }
+
+    private ClaudeAppReply OpenProposedActions(ClaudeAppRequest request)
+    {
+        if (request.Actions is not { Count: > 0 and <= ActionSheetFile.MaxActions } actions)
+            return new ClaudeAppReply(false, $"An action tab needs 1 to {ActionSheetFile.MaxActions} actions.");
+
+        var cards = new List<ActionCard>();
+        foreach (var action in actions)
+        {
+            var connection = Tree.Config.Connections.FirstOrDefault(c => c.Id == action.ConnectionId);
+            if (connection is null) return new ClaudeAppReply(false, "This connection no longer exists.");
+            if (ClaudePolicy.For(Tree.Config, connection) is { Allowed: false } refused) return new ClaudeAppReply(false, refused.Refusal);
+            if (EngineCapabilities.For(connection.Kind).IsDocument)
+                return new ClaudeAppReply(false, ClaudePolicy.CannotConnectUnattended(connection));
+            if (string.IsNullOrWhiteSpace(action.Sql) || action.Sql.Length > 100_000)
+                return new ClaudeAppReply(false, "The SQL of an action is empty or too long.");
+            var label = Visible(action.Label ?? "", keepLines: false).Trim();
+            if (label.Length is 0 or > 80) return new ClaudeAppReply(false, "An action needs a label of at most 80 characters.");
+            var description = Visible(action.Description ?? "", keepLines: true).Trim();
+            if (description.Length > 500) description = description[..500];
+            cards.Add(new ActionCard(label, description.Length == 0 ? null : description, connection.Id, connection.Name,
+                Visible(action.Sql, keepLines: true)));
+        }
+        if (TooManyProposals() is { } full) return full;
+
+        var title = Visible(request.Title ?? "", keepLines: false).Trim();
+        if (title.Length > 60) title = title[..60];
+        if (CreateActionTab(new ActionSheet(title, cards), fromClaude: true) is not { } tab)
+            return new ClaudeAppReply(false, "These connections no longer exist.");
+        _proposedTabs.Add(tab.Id);
+        Tabs.Add(tab);
+        ActiveTab = tab;
+        _claude?.BringToFront?.Invoke();
+        Status.Info($"Claude Code opened a tab of {cards.Count} action(s). Nothing was executed.");
+        return new ClaudeAppReply(true);
+    }
+
+    /// <summary>What is shown is what would run: see <see cref="VisibleText.Clean"/>.</summary>
+    internal static string Visible(string text, bool keepLines) => VisibleText.Clean(text, keepLines);
 
     private ClaudeAppReply ReadActiveTab()
     {

@@ -1,0 +1,88 @@
+using System.Collections.ObjectModel;
+using DbExplorer.Core.Model;
+using DbExplorer.Core.Scripting;
+using DbExplorer.Core.Sessions;
+
+namespace DbExplorer.App.ViewModels;
+
+/// <summary>What an action tab needs from the shell.</summary>
+/// <param name="GetConfig">The saved connections, read again at each click.</param>
+/// <param name="ResolveSession">The live session of a connection (connecting it through the tree), null when deleted.</param>
+/// <param name="Guard">The confirmation of writes on production.</param>
+/// <param name="Confirm">The confirmation of writes elsewhere.</param>
+/// <param name="OpenInScript">Opens a script tab on a connection, named and filled.</param>
+public sealed record ActionTabHooks(
+    Func<AppConfig> GetConfig,
+    Func<Guid, CancellationToken, Task<Session?>> ResolveSession,
+    ProductionGuard Guard,
+    IDialogService Confirm,
+    Action<ConnectionConfig, string, string> OpenInScript,
+    StatusModel Status,
+    QueryHistory? History = null,
+    Func<Guid, CancellationToken, Task>? RefreshSchema = null);
+
+/// <summary>
+/// A tab of buttons, each running its SQL on its own connection. Nothing runs by itself. The tab's colour and badges are those
+/// of the card with the highest environment.
+/// </summary>
+public sealed class ActionTabViewModel : TabViewModel
+{
+    private readonly ActionTabHooks _hooks;
+    private readonly string _sheetTitle;
+
+    /// <param name="connection">Stands for the tab until <see cref="Refresh"/> picks the card with the highest environment.</param>
+    public ActionTabViewModel(ActionSheet sheet, ConnectionConfig connection, ActionTabHooks hooks, bool fromClaude = false)
+        : base(connection)
+    {
+        _hooks = hooks;
+        _sheetTitle = sheet.Title;
+        FromClaude = fromClaude;
+        Cards = new(sheet.Actions.Select(a => new ActionCardViewModel(a, Resolve(hooks.GetConfig(), a), hooks)));
+        Refresh();
+    }
+
+    public Guid Id { get; } = Guid.NewGuid();
+
+    public ObservableCollection<ActionCardViewModel> Cards { get; }
+
+    /// <summary>Claude Code proposed the buttons: the tab says to read the SQL first.</summary>
+    public bool FromClaude { get; }
+
+    private string Name => _sheetTitle.Length == 0 ? "Actions" : _sheetTitle;
+
+    public override string Title => FromClaude ? "Claude: " + Name : Name;
+
+    /// <summary>The line at the top of the tab.</summary>
+    public string Heading => Name;
+
+    public string Hint => FromClaude
+        ? "Proposed by Claude Code. Read the SQL before you press Run: nothing was executed."
+        : "Nothing runs until you press Run.";
+
+    public override string IconKey => "IconPlayAll";
+
+    /// <summary>What a file holds: the actions, never their results.</summary>
+    public ActionSheet ToSheet() => new(_sheetTitle, Cards.Select(c => c.ToAction()).ToList());
+
+    /// <summary>Stops every run (the tab is closing).</summary>
+    public void CancelRuns()
+    {
+        foreach (var card in Cards) card.Close();
+    }
+
+    /// <summary>The connections were edited: the cards and the tab's colour follow.</summary>
+    public void Refresh()
+    {
+        foreach (var card in Cards) card.Refresh();
+        if (Cards.Select(c => c.Connection).OfType<ConnectionConfig>().MaxBy(c => c.Environment) is { } highest) Connection = highest;
+        NotifyGroupsChanged();
+    }
+
+    /// <summary>The saved connection of an action: by id, else by name when exactly one has it (files shared between machines).</summary>
+    internal static ConnectionConfig? Resolve(AppConfig config, ActionCard action)
+    {
+        if (config.Connections.FirstOrDefault(c => c.Id == action.ConnectionId) is { } byId) return byId;
+        var named = config.Connections.Where(c => string.Equals(c.Name, action.ConnectionName, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+        return named.Count == 1 ? named[0] : null;
+    }
+}
