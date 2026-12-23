@@ -86,7 +86,8 @@ layout a punctuation key keeps its place in the shortcut but prints another char
 | `Ctrl+W` | anywhere | Close the active tab |
 | `Alt+Left` / `Alt+Up`, `Alt+Right` / `Alt+Down` | action tab, a tile focused | Move the tile one place back / forward |
 | `Shift+Alt+Left` / `Shift+Alt+Right` | action tab, a tile focused | Make the tile narrower / wider |
-| `Esc` | action tab | Cancel a tile drag, or leave the enlarged tile |
+| `Shift+Alt+Up` / `Shift+Alt+Down` | action tab, a tile focused | Make the tile shorter / taller |
+| `Esc` | action tab | Cancel a tile drag or resize, or leave the enlarged tile |
 | `Ctrl+Tab` | anywhere | The tab used before this one (back and forth between two tabs); keep Ctrl held and press Tab again for the one before that, and so on, like Visual Studio / VS Code. The tabs passed through do not count as used |
 | `Ctrl+Shift+Tab` | anywhere | The least recently used tab; with Ctrl held, each further press goes back towards the most recent one |
 | `Ctrl+Alt+PageDown` | table / script tab on a connection in a group | Switch the tab to the next database of the group (wraps around) |

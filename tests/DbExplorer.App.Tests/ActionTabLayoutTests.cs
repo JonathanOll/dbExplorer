@@ -14,7 +14,7 @@ using DbExplorer.Core.Scripting;
 namespace DbExplorer.App.Tests;
 
 /// <summary>The tiles of an action tab: order, width, folded SQL, the file, and moving them.</summary>
-public sealed class ActionTabLayoutTests : IDisposable
+public sealed partial class ActionTabLayoutTests : IDisposable
 {
     private readonly ScriptTabFixture _fx = new();
     private readonly MainViewModel _main;

@@ -437,9 +437,9 @@ public sealed class ClaudeTools(
                 ["id"] = action.Id.ToString(),
                 ["label"] = Scrub(action.Label),
                 ["connection"] = connection.Name,
-                ["width"] = action.Width,
                 ["sql"] = action.Sql,
             };
+            if (action.Width is { } size) item["width"] = size;   // none for a size the user chose with the mouse
             if (action.Description is { } description) item["description"] = Scrub(description);
             if (action.SqlCut) item["sql_cut"] = true;
             list.Add((JsonNode)item);

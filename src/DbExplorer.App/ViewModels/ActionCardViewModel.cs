@@ -26,6 +26,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
         Guid? boundId = null)
     {
         _width = width;
+        _tileHeight = action.Height;
         _isSqlVisible = action.ShowSql;
         _action = action;
         _hooks = hooks;
@@ -75,6 +76,26 @@ public sealed partial class ActionCardViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsThird), nameof(IsHalf), nameof(IsTwoThirds), nameof(IsFull))]
     private TileWidth _width;
+
+    public const int MinTileHeight = TileWidths.MinHeight;
+
+    partial void OnWidthChanged(TileWidth value)
+    {
+        var columns = Math.Clamp((int)value, TileWidths.MinColumns, TileWidths.Columns);
+        if (columns != (int)value) Width = (TileWidth)columns;
+    }
+
+    /// <summary>The height the user gave the tile; null when the content decides.</summary>
+    [ObservableProperty] private int? _tileHeight;
+
+    partial void OnTileHeightChanged(int? value)
+    {
+        if (value is { } height && Math.Clamp(height, TileWidths.MinHeight, TileWidths.MaxHeight) is var clamped && clamped != height)
+            TileHeight = clamped;
+    }
+
+    [RelayCommand]
+    private void AutoHeight() => TileHeight = null;
 
     public bool IsThird => Width == TileWidth.Third;
 
@@ -139,7 +160,9 @@ public sealed partial class ActionCardViewModel : ObservableObject
     public void StepWidth(int delta)
     {
         TileWidth[] sizes = [TileWidth.Third, TileWidth.Half, TileWidth.TwoThirds, TileWidth.Full];
-        Width = sizes[Math.Clamp(Array.IndexOf(sizes, Width) + delta, 0, sizes.Length - 1)];
+        // From a width set with the mouse, the first step goes to the nearest preset that way.
+        for (; delta > 0; delta--) Width = sizes.FirstOrDefault(s => s > Width, TileWidth.Full);
+        for (; delta < 0; delta++) Width = sizes.LastOrDefault(s => s < Width, TileWidth.Third);
     }
 
     [RelayCommand]
@@ -229,7 +252,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
     internal ActionCard ToAction()
     {
         var action = Connection is { } c && c.Id == _action.ConnectionId ? _action with { ConnectionName = c.Name } : _action;
-        return action with { Width = Width, ShowSql = IsSqlVisible };
+        return action with { Width = Width, ShowSql = IsSqlVisible, Height = TileHeight };
     }
 
     /// <summary>Reads the connection from the saved configuration again.</summary>

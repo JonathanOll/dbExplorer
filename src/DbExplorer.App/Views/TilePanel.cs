@@ -11,7 +11,7 @@ namespace DbExplorer.App.Views;
 public sealed class TilePanel : Panel
 {
     public const double Gap = 10;
-    private const double MinTileWidth = 270;
+    public const double MinTileWidth = 270;
 
     public static readonly AttachedProperty<int> SpanProperty = AvaloniaProperty.RegisterAttached<TilePanel, Control, int>("Span", 12);
     public static readonly AttachedProperty<bool> IsExpandedProperty = AvaloniaProperty.RegisterAttached<TilePanel, Control, bool>("IsExpanded");

@@ -11,8 +11,19 @@ namespace DbExplorer.Core.Scripting;
 public sealed record ActionCard(string Label, string? Description, Guid ConnectionId, string ConnectionName, string Sql)
 {
     /// <summary>The tile's width; null lets the tab choose from the number of actions.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonIgnore]
     public TileWidth? Width { get; init; }
+
+    // Written by name when it is a preset (older builds read those), else as a number of columns.
+    [JsonPropertyName("width"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WidthName => Width is { } w && TileWidths.IsPreset(w) ? TileWidths.Name(w) : null;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Columns => Width is { } w && !TileWidths.IsPreset(w) ? (int)w : null;
+
+    /// <summary>The height the user gave the tile, in pixels; null lets the content decide.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Height { get; init; }
 
     /// <summary>The tile shows its SQL; folded by default.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -43,7 +54,6 @@ public static class ActionSheetFile
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = true,
         NewLine = "\n",
-        Converters = { new JsonStringEnumConverter<TileWidth>(JsonNamingPolicy.SnakeCaseLower) },
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,   // readable diffs: the file is meant to be shared
     };
 
@@ -93,7 +103,8 @@ public static class ActionSheetFile
             Required(card, "connectionName", MaxName, keepLines: false),
             Required(card, "sql", MaxSql, keepLines: true))
         {
-            Width = Width(card),
+            Width = Number(card, "columns", TileWidths.MinColumns, TileWidths.Columns) is { } columns ? (TileWidth)columns : Width(card),
+            Height = Number(card, "height", TileWidths.MinHeight, TileWidths.MaxHeight),
             ShowSql = Flag(card, "showSql"),
         };
     }
@@ -101,6 +112,14 @@ public static class ActionSheetFile
     private static TileWidth? Width(JsonElement card) =>
         Text(card, "width", MaxName, keepLines: false) is not { } name ? null
         : TileWidths.Parse(name) ?? throw new FormatException("An action has an unknown 'width'.");
+
+    private static int? Number(JsonElement owner, string name, int min, int max)
+    {
+        if (!owner.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) return null;
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) && number >= min && number <= max
+            ? number
+            : throw new FormatException($"'{name}' must be a whole number from {min} to {max}.");
+    }
 
     private static bool Flag(JsonElement owner, string name)
     {

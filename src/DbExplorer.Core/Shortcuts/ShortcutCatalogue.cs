@@ -326,6 +326,8 @@ public static class ShortcutCatalogue
         X(ShortcutScope.ActionTab, "Action tab", "action.move-later", "Move tile forward", "Move the focused tile one place forward", "Alt+Right", "Alt+Down"),
         X(ShortcutScope.ActionTab, "Action tab", "action.narrower", "Narrower tile", "Make the focused tile narrower", "Shift+Alt+Left"),
         X(ShortcutScope.ActionTab, "Action tab", "action.wider", "Wider tile", "Make the focused tile wider", "Shift+Alt+Right"),
+        X(ShortcutScope.ActionTab, "Action tab", "action.shorter", "Shorter tile", "Make the focused tile shorter", "Shift+Alt+Up"),
+        X(ShortcutScope.ActionTab, "Action tab", "action.taller", "Taller tile", "Make the focused tile taller", "Shift+Alt+Down"),
         T(ShortcutScope.ActionTab, "Action tab", "action.restore", "Back to all tiles", "Esc (tile)", "Cancel a drag, or leave the enlarged tile"),
     ];
 

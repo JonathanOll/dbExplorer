@@ -26,6 +26,13 @@
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
+    <Style Selector="Border.resize">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Path.corner">
+      <Setter Property="Stroke" Value="{DynamicResource DbxBorderStrong}" />
+      <Setter Property="StrokeThickness" Value="1" />
+    </Style>
     <Style Selector="Border.sqlwell">
       <Setter Property="Background" Value="{DynamicResource DbxWindowBg}" />
       <Setter Property="BorderBrush" Value="{DynamicResource DbxBorderSubtle}" />
@@ -87,80 +94,131 @@
     </Style>
   </UserControl.Styles>
 
-  <Border Classes="tile">
-    <DockPanel Name="Body">
-      <!-- bottom part: the buttons stay at the bottom when a row stretches the tile -->
-      <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0">
-        <Border Classes="banner warn compact" IsVisible="{Binding IsBlocked}">
-          <TextBlock Classes="small" Text="{Binding DisabledReason}" TextWrapping="Wrap" />
-        </Border>
-
-        <Grid ColumnDefinitions="Auto,*,Auto">
-          <StackPanel Orientation="Horizontal" Spacing="4">
-            <Button Theme="{StaticResource DbxToolButton}" Classes="runtile run" Classes.writes="{Binding Writes}"
-                    Classes.destroys="{Binding IsDestructive}" Tag="{StaticResource IconPlay}" Content="Run"
-                    Command="{Binding RunCommand}" IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True"
-                    ToolTip.Tip="{Binding RunTip}" AutomationProperties.Name="{Binding RunName}" />
-            <Button Theme="{StaticResource DbxToolButton}" Classes="runtile stop" Tag="{StaticResource IconStop}" Content="Stop"
-                    Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}"
-                    ToolTip.Tip="Stop this action" AutomationProperties.Name="{Binding StopName}" />
-          </StackPanel>
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="1">
-            <Button Theme="{StaticResource DbxToolButton}" Classes="mini" Classes.on="{Binding IsSqlVisible}"
-                    Tag="{StaticResource IconCode}" Command="{Binding ToggleSqlCommand}"
-                    ToolTip.Tip="{Binding SqlTip}" AutomationProperties.Name="{Binding SqlName}" />
-            <Button Theme="{StaticResource DbxToolButton}" Classes="mini" Tag="{StaticResource IconWidth}"
-                    ToolTip.Tip="Width of the tile (Shift+Alt+Left / Right)" AutomationProperties.Name="{Binding WidthName}">
-              <Button.Flyout>
-                <MenuFlyout Placement="BottomEdgeAlignedRight">
-                  <MenuItem Header="One third" Command="{Binding SetWidthCommand}" CommandParameter="{x:Static s:TileWidth.Third}">
-                    <MenuItem.Icon><PathIcon Data="{StaticResource IconCheck}" IsVisible="{Binding IsThird}" /></MenuItem.Icon>
-                  </MenuItem>
-                  <MenuItem Header="Half" Command="{Binding SetWidthCommand}" CommandParameter="{x:Static s:TileWidth.Half}">
-                    <MenuItem.Icon><PathIcon Data="{StaticResource IconCheck}" IsVisible="{Binding IsHalf}" /></MenuItem.Icon>
-                  </MenuItem>
-                  <MenuItem Header="Two thirds" Command="{Binding SetWidthCommand}" CommandParameter="{x:Static s:TileWidth.TwoThirds}">
-                    <MenuItem.Icon><PathIcon Data="{StaticResource IconCheck}" IsVisible="{Binding IsTwoThirds}" /></MenuItem.Icon>
-                  </MenuItem>
-                  <MenuItem Header="Full width" Command="{Binding SetWidthCommand}" CommandParameter="{x:Static s:TileWidth.Full}">
-                    <MenuItem.Icon><PathIcon Data="{StaticResource IconCheck}" IsVisible="{Binding IsFull}" /></MenuItem.Icon>
-                  </MenuItem>
-                </MenuFlyout>
-              </Button.Flyout>
-            </Button>
-            <Button Theme="{StaticResource DbxToolButton}" Classes="mini" Tag="{StaticResource IconScript}"
-                    Command="{Binding OpenInScriptCommand}" IsEnabled="{Binding !IsBlocked}" ToolTip.ShowOnDisabled="True"
-                    ToolTip.Tip="{Binding OpenTip}" AutomationProperties.Name="{Binding OpenName}" />
-            <Button Theme="{StaticResource DbxToolButton}" Classes="mini" Tag="{StaticResource IconExpand}" IsVisible="{Binding !IsEnlarged}"
-                    Command="{Binding ToggleEnlargedCommand}" ToolTip.Tip="{Binding EnlargeTip}" AutomationProperties.Name="{Binding EnlargeName}" />
-            <Button Theme="{StaticResource DbxToolButton}" Classes="mini on" Tag="{StaticResource IconShrink}" IsVisible="{Binding IsEnlarged}"
-                    Command="{Binding ToggleEnlargedCommand}" ToolTip.Tip="{Binding EnlargeTip}" AutomationProperties.Name="{Binding EnlargeName}" />
-          </StackPanel>
-        </Grid>
-
-        <!-- always there, so the tiles of a row have the same height and their buttons line up -->
-        <Grid ColumnDefinitions="Auto,*,Auto,Auto" MinHeight="26">
-          <PathIcon Classes="spin" Data="{StaticResource IconRefresh}" Width="12" Height="12" Margin="0,0,6,0" IsVisible="{Binding IsRunning}" />
-          <TextBlock Grid.Column="1" Classes="dim small" Text="{Binding StatusText}" ToolTip.Tip="{Binding StatusText}"
-                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-          <TextBlock Grid.Column="1" Classes="faint small" Text="Not run yet" VerticalAlignment="Center" IsVisible="{Binding !HasFooter}" />
-          <Button Grid.Column="2" Theme="{StaticResource DbxToolButton}" Classes="mini" IsVisible="{Binding HasResults}"
-                  Command="{Binding ToggleResultsCommand}" ToolTip.Tip="{Binding ResultsTip}" AutomationProperties.Name="{Binding ResultsName}">
-            <Panel>
-              <PathIcon Classes="dim" Data="{StaticResource IconChevronRight}" Width="12" Height="12" IsVisible="{Binding IsResultsCollapsed}" />
-              <PathIcon Classes="dim" Data="{StaticResource IconChevronDown}" Width="12" Height="12" IsVisible="{Binding !IsResultsCollapsed}" />
+  <Panel>
+    <Border Classes="tile">
+      <!-- header, SQL, buttons and status, results: with a height of its own the SQL and the results share what is left -->
+      <Grid Name="Body" RowDefinitions="Auto,*,Auto,Auto">
+        <StackPanel Name="TopPart" Spacing="4" VerticalAlignment="Top">
+          <Grid Name="Header" Classes="header" ColumnDefinitions="Auto,*,Auto" Height="22" ToolTip.Tip="Drag to move (Alt+arrows)">
+            <PathIcon Classes="dim" Data="{StaticResource IconGrip}" Width="12" Height="12" Margin="-3,0,4,0" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Classes="title" Text="{Binding Label}" ToolTip.Tip="{Binding Label}"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <Panel Grid.Column="2" Margin="6,0,0,0" VerticalAlignment="Center">
+              <Border Classes="badge warn" IsVisible="{Binding Writes}" ToolTip.Tip="This action changes data.">
+                <TextBlock Text="Writes" />
+              </Border>
+              <Border Classes="badge error" IsVisible="{Binding IsDestructive}" ToolTip.Tip="This action deletes or drops.">
+                <TextBlock Text="Destructive" />
+              </Border>
             </Panel>
-          </Button>
-          <Button Grid.Column="3" Theme="{StaticResource DbxToolButton}" Classes="mini tiny" Tag="{StaticResource IconClose}"
-                  Command="{Binding ClearResultsCommand}" IsVisible="{Binding CanClear}"
-                  ToolTip.Tip="Clear the result" AutomationProperties.Name="{Binding ClearName}" />
-        </Grid>
+          </Grid>
+          <!-- as wide as its content, so the badge follows the name; a long name is trimmed -->
+          <!-- the change mark has the end of this line: beside the label it would trim it -->
+          <Grid ColumnDefinitions="*,Auto">
+            <DockPanel HorizontalAlignment="Left" Height="20">
+              <Border DockPanel.Dock="Left" Width="3" Height="12" CornerRadius="{DynamicResource DbxRadiusXs}" Background="{Binding ChipColor}" />
+              <views:EngineIcon DockPanel.Dock="Left" Kind="{Binding Kind}" Width="11" Height="11" Margin="6,0,5,0" />
+              <PathIcon DockPanel.Dock="Right" Classes="dim" Data="{StaticResource IconLock}" Width="11" Height="11" Margin="6,0,0,0"
+                        IsVisible="{Binding IsReadOnly}" ToolTip.Tip="Read-only: this connection refuses writes."
+                        AutomationProperties.Name="Read-only connection" />
+              <views:EnvironmentBadge DockPanel.Dock="Right" Environment="{Binding Environment}" Margin="6,0,0,0" />
+              <TextBlock Classes="dim small" Text="{Binding ConnectionName}" ToolTip.Tip="{Binding ConnectionName}"
+                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            </DockPanel>
+            <Button Grid.Column="1" Classes="mark" Margin="6,0,0,0" IsVisible="{Binding ChangeMark, Converter={x:Static ObjectConverters.IsNotNull}}"
+                    Command="{Binding DismissMarkCommand}" ToolTip.Tip="Changed since you last saw it. Click to dismiss."
+                    AutomationProperties.Name="{Binding DismissName}">
+              <Border Classes="badge info">
+                <TextBlock Text="{Binding ChangeMark}" />
+              </Border>
+            </Button>
+          </Grid>
+          <TextBlock Classes="small" Text="{Binding Description}" ToolTip.Tip="{Binding Description}" TextWrapping="Wrap" MaxLines="2"
+                     TextTrimming="CharacterEllipsis"
+                     IsVisible="{Binding Description, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
 
-        <Border Classes="banner error compact" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <SelectableTextBlock Classes="small" Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+        <Border Grid.Row="1" Classes="sqlwell" IsVisible="{Binding IsSqlVisible}" Margin="0,8,0,0">
+          <ScrollViewer MaxHeight="{Binding $parent[views:ActionTileView].SqlMaxHeight}" HorizontalScrollBarVisibility="Auto"
+                        VerticalScrollBarVisibility="Auto">
+            <SelectableTextBlock Text="{Binding Sql}" Margin="8,6" Background="Transparent" FontFamily="{DynamicResource DbxMonoFont}"
+                                 FontSize="{DynamicResource DbxMonoFontSize}" />
+          </ScrollViewer>
         </Border>
 
-        <ScrollViewer Name="ResultsScroll" IsVisible="{Binding ShowsResults}" MaxHeight="{Binding $parent[views:ActionTileView].ResultsMaxHeight}"
+        <StackPanel Name="ActionsPart" Grid.Row="2" Spacing="6" Margin="0,8,0,0">
+          <Border Classes="banner warn compact" IsVisible="{Binding IsBlocked}">
+            <TextBlock Classes="small" Text="{Binding DisabledReason}" TextWrapping="Wrap" />
+          </Border>
+
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <Button Theme="{StaticResource DbxToolButton}" Classes="runtile run" Classes.writes="{Binding Writes}"
+                      Classes.destroys="{Binding IsDestructive}" Tag="{StaticResource IconPlay}" Content="Run"
+                      Command="{Binding RunCommand}" IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True"
+                      ToolTip.Tip="{Binding RunTip}" AutomationProperties.Name="{Binding RunName}" />
+              <Button Theme="{StaticResource DbxToolButton}" Classes="runtile stop" Tag="{StaticResource IconStop}" Content="Stop"
+                      Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}"
+                      ToolTip.Tip="Stop this action" AutomationProperties.Name="{Binding StopName}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="1">
+              <Button Theme="{StaticResource DbxToolButton}" Classes="mini" Classes.on="{Binding IsSqlVisible}"
+                      Tag="{StaticResource IconCode}" Command="{Binding ToggleSqlCommand}"
+                      ToolTip.Tip="{Binding SqlTip}" AutomationProperties.Name="{Binding SqlName}" />
+              <Button Theme="{StaticResource DbxToolButton}" Classes="mini" Tag="{StaticResource IconWidth}"
+                      ToolTip.Tip="Size of the tile (Shift+Alt+arrows)" AutomationProperties.Name="{Binding WidthName}">
+                <Button.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedRight">
+                    <MenuItem Header="One third" Command="{Binding SetWidthCommand}" CommandParameter="{x:Static s:TileWidth.Third}">
+                      <MenuItem.Icon><PathIcon Data="{StaticResource IconCheck}" IsVisible="{Binding IsThird}" /></MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem Header="Half" Command="{Binding SetWidthCommand}" CommandParameter="{x:Static s:TileWidth.Half}">
+                      <MenuItem.Icon><PathIcon Data="{StaticResource IconCheck}" IsVisible="{Binding IsHalf}" /></MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem Header="Two thirds" Command="{Binding SetWidthCommand}" CommandParameter="{x:Static s:TileWidth.TwoThirds}">
+                      <MenuItem.Icon><PathIcon Data="{StaticResource IconCheck}" IsVisible="{Binding IsTwoThirds}" /></MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem Header="Full width" Command="{Binding SetWidthCommand}" CommandParameter="{x:Static s:TileWidth.Full}">
+                      <MenuItem.Icon><PathIcon Data="{StaticResource IconCheck}" IsVisible="{Binding IsFull}" /></MenuItem.Icon>
+                    </MenuItem>
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
+              <Button Theme="{StaticResource DbxToolButton}" Classes="mini" Tag="{StaticResource IconScript}"
+                      Command="{Binding OpenInScriptCommand}" IsEnabled="{Binding !IsBlocked}" ToolTip.ShowOnDisabled="True"
+                      ToolTip.Tip="{Binding OpenTip}" AutomationProperties.Name="{Binding OpenName}" />
+              <Button Theme="{StaticResource DbxToolButton}" Classes="mini" Tag="{StaticResource IconExpand}" IsVisible="{Binding !IsEnlarged}"
+                      Command="{Binding ToggleEnlargedCommand}" ToolTip.Tip="{Binding EnlargeTip}" AutomationProperties.Name="{Binding EnlargeName}" />
+              <Button Theme="{StaticResource DbxToolButton}" Classes="mini on" Tag="{StaticResource IconShrink}" IsVisible="{Binding IsEnlarged}"
+                      Command="{Binding ToggleEnlargedCommand}" ToolTip.Tip="{Binding EnlargeTip}" AutomationProperties.Name="{Binding EnlargeName}" />
+            </StackPanel>
+          </Grid>
+
+          <!-- always there, so the tiles of a row have the same height and their buttons line up -->
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto" MinHeight="26">
+            <PathIcon Classes="spin" Data="{StaticResource IconRefresh}" Width="12" Height="12" Margin="0,0,6,0" IsVisible="{Binding IsRunning}" />
+            <TextBlock Grid.Column="1" Classes="dim small" Text="{Binding StatusText}" ToolTip.Tip="{Binding StatusText}"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Classes="faint small" Text="Not run yet" VerticalAlignment="Center" IsVisible="{Binding !HasFooter}" />
+            <Button Grid.Column="2" Theme="{StaticResource DbxToolButton}" Classes="mini" IsVisible="{Binding HasResults}"
+                    Command="{Binding ToggleResultsCommand}" ToolTip.Tip="{Binding ResultsTip}" AutomationProperties.Name="{Binding ResultsName}">
+              <Panel>
+                <PathIcon Classes="dim" Data="{StaticResource IconChevronRight}" Width="12" Height="12" IsVisible="{Binding IsResultsCollapsed}" />
+                <PathIcon Classes="dim" Data="{StaticResource IconChevronDown}" Width="12" Height="12" IsVisible="{Binding !IsResultsCollapsed}" />
+              </Panel>
+            </Button>
+            <Button Grid.Column="3" Theme="{StaticResource DbxToolButton}" Classes="mini tiny" Tag="{StaticResource IconClose}"
+                    Command="{Binding ClearResultsCommand}" IsVisible="{Binding CanClear}"
+                    ToolTip.Tip="Clear the result" AutomationProperties.Name="{Binding ClearName}" />
+          </Grid>
+
+          <Border Classes="banner error compact" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <SelectableTextBlock Classes="small" Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+          </Border>
+
+        </StackPanel>
+
+        <ScrollViewer Name="ResultsScroll" Grid.Row="3" Margin="0,6,0,0" IsVisible="{Binding ShowsResults}" MaxHeight="{Binding $parent[views:ActionTileView].ResultsMaxHeight}"
                       HorizontalScrollBarVisibility="Disabled">
           <StackPanel Spacing="6">
             <ItemsControl ItemsSource="{Binding Results}">
@@ -211,54 +269,17 @@
                        IsVisible="{Binding MoreResultsText, Converter={x:Static ObjectConverters.IsNotNull}}" />
           </StackPanel>
         </ScrollViewer>
-      </StackPanel>
-
-      <StackPanel Spacing="4" VerticalAlignment="Top">
-        <Grid Name="Header" Classes="header" ColumnDefinitions="Auto,*,Auto" Height="22" ToolTip.Tip="Drag to move (Alt+arrows)">
-          <PathIcon Classes="dim" Data="{StaticResource IconGrip}" Width="12" Height="12" Margin="-3,0,4,0" VerticalAlignment="Center" />
-          <TextBlock Grid.Column="1" Classes="title" Text="{Binding Label}" ToolTip.Tip="{Binding Label}"
-                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-          <Panel Grid.Column="2" Margin="6,0,0,0" VerticalAlignment="Center">
-            <Border Classes="badge warn" IsVisible="{Binding Writes}" ToolTip.Tip="This action changes data.">
-              <TextBlock Text="Writes" />
-            </Border>
-            <Border Classes="badge error" IsVisible="{Binding IsDestructive}" ToolTip.Tip="This action deletes or drops.">
-              <TextBlock Text="Destructive" />
-            </Border>
-          </Panel>
-        </Grid>
-        <!-- as wide as its content, so the badge follows the name; a long name is trimmed -->
-        <!-- the change mark has the end of this line: beside the label it would trim it -->
-        <Grid ColumnDefinitions="*,Auto">
-          <DockPanel HorizontalAlignment="Left" Height="20">
-            <Border DockPanel.Dock="Left" Width="3" Height="12" CornerRadius="{DynamicResource DbxRadiusXs}" Background="{Binding ChipColor}" />
-            <views:EngineIcon DockPanel.Dock="Left" Kind="{Binding Kind}" Width="11" Height="11" Margin="6,0,5,0" />
-            <PathIcon DockPanel.Dock="Right" Classes="dim" Data="{StaticResource IconLock}" Width="11" Height="11" Margin="6,0,0,0"
-                      IsVisible="{Binding IsReadOnly}" ToolTip.Tip="Read-only: this connection refuses writes."
-                      AutomationProperties.Name="Read-only connection" />
-            <views:EnvironmentBadge DockPanel.Dock="Right" Environment="{Binding Environment}" Margin="6,0,0,0" />
-            <TextBlock Classes="dim small" Text="{Binding ConnectionName}" ToolTip.Tip="{Binding ConnectionName}"
-                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-          </DockPanel>
-          <Button Grid.Column="1" Classes="mark" Margin="6,0,0,0" IsVisible="{Binding ChangeMark, Converter={x:Static ObjectConverters.IsNotNull}}"
-                  Command="{Binding DismissMarkCommand}" ToolTip.Tip="Changed since you last saw it. Click to dismiss."
-                  AutomationProperties.Name="{Binding DismissName}">
-            <Border Classes="badge info">
-              <TextBlock Text="{Binding ChangeMark}" />
-            </Border>
-          </Button>
-        </Grid>
-        <TextBlock Classes="small" Text="{Binding Description}" ToolTip.Tip="{Binding Description}" TextWrapping="Wrap" MaxLines="2"
-                   TextTrimming="CharacterEllipsis"
-                   IsVisible="{Binding Description, Converter={x:Static ObjectConverters.IsNotNull}}" />
-        <Border Classes="sqlwell" IsVisible="{Binding IsSqlVisible}" Margin="0,4,0,0">
-          <ScrollViewer MaxHeight="{Binding $parent[views:ActionTileView].SqlMaxHeight}" HorizontalScrollBarVisibility="Auto"
-                        VerticalScrollBarVisibility="Auto">
-            <SelectableTextBlock Text="{Binding Sql}" Margin="8,6" Background="Transparent" FontFamily="{DynamicResource DbxMonoFont}"
-                                 FontSize="{DynamicResource DbxMonoFontSize}" />
-          </ScrollViewer>
-        </Border>
-      </StackPanel>
-    </DockPanel>
-  </Border>
+      </Grid>
+    </Border>
+    <!-- in the tile's padding, clear of the grid's scroll bar and of the text -->
+    <Border Name="ResizeRight" Classes="resize" Tag="x" HorizontalAlignment="Right" Width="7" Margin="0,8,0,12"
+            Cursor="SizeWestEast" IsVisible="{Binding !IsEnlarged}" />
+    <Border Name="ResizeBottom" Classes="resize" Tag="y" VerticalAlignment="Bottom" Height="6" Margin="8,0,14,0"
+            Cursor="SizeNorthSouth" IsVisible="{Binding !IsEnlarged}" />
+    <Border Name="ResizeCorner" Classes="resize" Tag="xy" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="12" Height="12"
+            Cursor="BottomRightCorner" IsVisible="{Binding !IsEnlarged}"
+            ToolTip.Tip="Drag to resize (Shift+Alt+arrows). Double-click: automatic size">
+      <Path Classes="corner" Data="M 7,0 L 0,7 M 7,4 L 4,7" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,3,3" />
+    </Border>
+  </Panel>
 </UserControl>

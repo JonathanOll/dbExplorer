@@ -27,7 +27,13 @@ public partial class ActionTabView
         AddHandler(PointerPressedEvent, OnDragPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerMovedEvent, OnDragMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, OnDragReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
-        PointerCaptureLost += (_, _) => CancelDrag();
+        PointerCaptureLost += (_, e) =>
+        {
+            // A child losing it to us (a resize handle) bubbles here too.
+            if (e.Source != this) return;
+            CancelDrag();
+            CancelResize();
+        };
     }
 
     private void OnDragPressed(object? sender, PointerPressedEventArgs e)

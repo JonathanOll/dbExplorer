@@ -52,7 +52,7 @@ public sealed record ClaudeActionTab(Guid TabId, string Title, IReadOnlyList<Cla
 }
 
 public sealed record ClaudeActionInfo(Guid Id, Guid ConnectionId, string ConnectionName, string Label, string? Description,
-    string Sql, string Width, bool SqlCut = false);
+    string Sql, string? Width, bool SqlCut = false);
 
 /// <summary>The script tab in front of the user.</summary>
 /// <param name="LastError">The error of the tab's last run; null when there is none or it may not be shared.</param>

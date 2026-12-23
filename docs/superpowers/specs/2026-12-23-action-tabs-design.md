@@ -23,6 +23,10 @@ environment badge and read-only lock; the description (two lines, full text as t
 (green, amber when it writes, red when it deletes or drops) / **Stop** and the icons SQL, width, **Open in script** and
 enlarge; the status line (with collapse and clear); errors and result grids of bounded height.
 
+- Tiles are resized with their right edge, bottom edge and corner (in the tile's padding, clear of the grid and the
+  text). Width snaps to any count of 3 to 12 columns, never one the panel would widen by itself; the height is free, never
+  under what the buttons and lines need; SQL and result share it and scroll. Live; `Esc` puts the size back, a double
+  click is automatic again. Keyboard: `Shift+Alt+arrows`.
 - The SQL is folded by default, per tile; **Show all SQL** / **Hide all SQL** on the toolbar.
 - A tile is moved by dragging its header (insertion line, the list scrolls near the edges, `Esc` cancels) or with
   `Alt+arrows`; `Shift+Alt+Left` / `Right` change its width. Moving keeps results and runs.
@@ -73,8 +77,9 @@ clicks it.
 ## Files
 
 - Extension `.dbxactions`, UTF-8 JSON: `{ "version": 1, "title", "actions": [{ "label", "description",
-  "connectionId", "connectionName", "sql", "width", "showSql" }] }`. No secrets, no results. `width` and `showSql` are
-  optional (files without them still load, the version stays 1); the order of `actions` is the order of the tiles.
+  "connectionId", "connectionName", "sql", "width", "columns", "height", "showSql" }] }`. No secrets, no results. `width` and `showSql` are
+  optional (files without them still load, the version stays 1); a width that is no preset is written as `columns`,
+  which an older build ignores, as `height`; the order of `actions` is the order of the tiles.
 - A connection is found by id, else by name when exactly one saved connection has that name (files shared by Git).
 - `Ctrl+S` saves (first time: the library "Save script" dialog), **Save as** works too. A tab from Claude is unsaved
   until then: closing it asks Save / Discard. A saved tab is dirty while its layout (order, widths, unfolded SQL) differs

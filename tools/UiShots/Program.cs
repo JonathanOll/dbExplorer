@@ -356,6 +356,7 @@ internal static partial class Scenes
         ("action-tab-narrow", ActionTabNarrow),
         ("action-tab-enlarged", ActionTabEnlarged),
         ("action-tab-claude", ActionTabChangedByClaude),
+        ("action-tab-resized", ActionTabResized),
         ("script-parameters", ScriptParametersScene),
         ("script-multicursor", ScriptMultiCursor),
         ("script-signature", ScriptSignature),
@@ -746,6 +747,20 @@ internal static partial class Scenes
                 "SELECT COUNT(*) AS vips FROM customers WHERE vip = 1;", "third"),
         ]));
         if (!reply.Ok) throw new InvalidOperationException(reply.Message);
+        await Settle();
+        return null;
+    }
+
+    // Tiles sized with the mouse: any column count, a tall one whose result and SQL share the room.
+    private static async Task<Window?> ActionTabResized(Demo d)
+    {
+        await ActionTab(d);
+        var tab = (ActionTabViewModel)d.Main.ActiveTab!;
+        (tab.Cards[0].Width, tab.Cards[1].Width, tab.Cards[2].Width) = ((TileWidth)3, (TileWidth)4, (TileWidth)5);
+        (tab.Cards[3].Width, tab.Cards[4].Width) = ((TileWidth)7, (TileWidth)5);
+        tab.Cards[3].IsSqlVisible = true;
+        tab.Cards[3].TileHeight = 440;
+        tab.Cards[4].TileHeight = 440;
         await Settle();
         return null;
     }

@@ -94,8 +94,15 @@ to use (never production, never DynamoDB). Query parameters are not supported: t
 
 - **SQL** is folded: the `< >` button of a tile shows it, **Show all SQL** shows them all. **Open in script** opens it in a
   script tab, to edit it.
-- **Move** a tile by dragging its title, or with `Alt+arrows` when it has the focus; **width** with its button or
-  `Shift+Alt+Left` / `Right`. In a narrow window the tiles widen by themselves.
+- **Move** a tile by dragging its title, or with `Alt+arrows` when it has the focus.
+- **Resize** a tile by dragging its right edge, bottom edge or corner: the width snaps to 12 columns, the height is free,
+  and the SQL and the result take the room (they scroll inside). `Esc` cancels a resize in progress; a double click on the
+  edge makes that size automatic again. With the keyboard: `Shift+Alt+Left` / `Right` steps through third, half, two thirds
+  and full, `Shift+Alt+Up` / `Down` changes the height; the size button has **Automatic height**. In a narrow window the
+  tiles widen by themselves.
+
+![Resized tiles](ui/after/action-tab-resized-light.png)
+
 - **Enlarge** a tile to read a large result (`Esc` goes back). A result can be folded or cleared under its status line.
 
 - Nothing runs when the tab opens, or when a saved one is opened.
@@ -107,7 +114,7 @@ to use (never production, never DynamoDB). Query parameters are not supported: t
 - Each run has its own connection, statements autocommit and the first error stops the tile. A transaction the SQL leaves
   open is rolled back.
 - The result shows in the tile (at most 20 statements, errors and result sets first) and is not sent to Claude.
-- The tab, with its order, widths and unfolded SQL, can be [saved to a file](scripts.md#action-files) with **Save** or
+- The tab, with its order, tile sizes and unfolded SQL, can be [saved to a file](scripts.md#action-files) with **Save** or
   **Save as…**. Saved or not, it is still there after closing and reopening dbExplorer.
 
 ### Changing an open action tab

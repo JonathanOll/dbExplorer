@@ -214,7 +214,7 @@ public partial class MainViewModel
         if (!MayShare(tab)) return new ClaudeAppReply(false, ClaudePolicy.ActionTabUnavailable);
         // Cut here already so the reply fits the pipe even for a large file; no result, status or error is part of it.
         var actions = tab.Cards.Select(c => new ClaudeActionInfo(c.Id, c.Connection!.Id, c.ConnectionName, c.Label, c.Description,
-            c.Sql, TileWidths.Name(c.Width))).ToList();
+            c.Sql, TileWidths.IsPreset(c.Width) ? TileWidths.Name(c.Width) : null)).ToList();
         return new ClaudeAppReply(true) { ActionTab = new ClaudeActionTab(tab.Id, tab.SheetTitle, actions).Cut(120_000) };
     }
 

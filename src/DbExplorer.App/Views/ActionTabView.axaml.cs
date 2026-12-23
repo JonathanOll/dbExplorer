@@ -21,6 +21,7 @@ public partial class ActionTabView : UserControl
         InitializeComponent();
         AddHandler(KeyDownEvent, OnTileKeyDown, RoutingStrategies.Tunnel);
         HookDrag();
+        HookResize();
         Scroller.SizeChanged += (_, _) => Sync();
     }
 
@@ -41,6 +42,7 @@ public partial class ActionTabView : UserControl
     {
         base.OnDetachedFromVisualTree(e);
         CancelDrag();
+        CancelResize();
         Build(null);
     }
 
@@ -92,7 +94,8 @@ public partial class ActionTabView : UserControl
     {
         if (e.PropertyName is nameof(ActionCardViewModel.Width) or nameof(ActionCardViewModel.IsSqlVisible)
             or nameof(ActionCardViewModel.IsEnlarged) or nameof(ActionCardViewModel.ShowsResults)
-            or nameof(ActionCardViewModel.ErrorMessage))
+            or nameof(ActionCardViewModel.ErrorMessage) or nameof(ActionCardViewModel.TileHeight)
+            or nameof(ActionCardViewModel.DisabledReason))
             Sync();
     }
 
@@ -107,20 +110,22 @@ public partial class ActionTabView : UserControl
             var isEnlarged = card == enlarged;
             tile.IsVisible = enlarged is null || isEnlarged;
             TilePanel.SetSpan(tile, isEnlarged ? 12 : (int)card.Width);
-            TilePanel.SetIsExpanded(tile, card.IsSqlVisible || card.ShowsResults || card.ErrorMessage is not null);
+            TilePanel.SetIsExpanded(tile,
+                card.IsSqlVisible || card.ShowsResults || card.ErrorMessage is not null || card.TileHeight is not null);
             var room = Scroller.Bounds.Height - 24;
-            tile.Fit(isEnlarged && room > 0 ? room : null);
+            tile.Fit(isEnlarged && room > 0 ? room : null, isEnlarged ? null : card.TileHeight, card.IsSqlVisible, card.ShowsResults);
         }
         Tiles.InvalidateMeasure();
     }
 
-    // Alt+arrows move the focused tile, Shift+Alt+Left / Right resize it, Escape cancels a drag or leaves the enlarged tile.
+    // Alt+arrows move the focused tile, Shift+Alt+arrows resize it, Escape cancels a drag or a resize, or leaves the
+    // enlarged tile.
     private void OnTileKeyDown(object? sender, KeyEventArgs e)
     {
         if (_tab is null) return;
         if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
         {
-            if (CancelDrag()) e.Handled = true;
+            if (CancelDrag() || CancelResize()) e.Handled = true;
             else if (_tab.Enlarged is not null)
             {
                 _tab.RestoreTiles();
@@ -143,9 +148,12 @@ public partial class ActionTabView : UserControl
             tile.BringIntoView();
             e.Handled = true;
         }
-        else if (e.KeyModifiers == (KeyModifiers.Alt | KeyModifiers.Shift) && e.Key is Key.Left or Key.Right)
+        else if (e.KeyModifiers == (KeyModifiers.Alt | KeyModifiers.Shift))
         {
-            card.StepWidth(step);
+            if (e.Key is Key.Left or Key.Right) card.StepWidth(step);
+            else if (_tab.Enlarged is null) card.TileHeight = (card.TileHeight ?? (int)Math.Round(tile.Bounds.Height)) + step * HeightStep;
+            Tiles.UpdateLayout();
+            tile.BringIntoView();
             e.Handled = true;
         }
     }

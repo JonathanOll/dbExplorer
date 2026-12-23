@@ -105,6 +105,28 @@ public sealed class ActionSheetTests
         new string(' ', ActionSheetFile.MaxFileBytes + 1),
     };
 
+    [Fact]
+    public void ACustomSize_IsKept_AndAPresetStaysReadableByOlderBuilds()
+    {
+        var sheet = new ActionSheet("t", [Card() with { Width = (TileWidth)5, Height = 320 }]);
+        var json = ActionSheetFile.Serialize(sheet);
+        Assert.Contains("\"columns\": 5", json);
+        Assert.Contains("\"height\": 320", json);
+        Assert.DoesNotContain("\"width\"", json);
+        Assert.Equal(sheet.Actions, ActionSheetFile.Parse(json).Actions);
+        Assert.DoesNotContain("columns", ActionSheetFile.Serialize(new ActionSheet("t", [Card() with { Width = TileWidth.Half }])));
+    }
+
+    [Theory]
+    [InlineData("\"columns\":2")]
+    [InlineData("\"columns\":13")]
+    [InlineData("\"columns\":\"5\"")]
+    [InlineData("\"height\":10")]
+    [InlineData("\"height\":100000")]
+    [InlineData("\"height\":200.5")]
+    public void Parse_RefusesASizeOutOfRange(string size) => Assert.Throws<FormatException>(() => ActionSheetFile.Parse(
+        "{\"version\":1,\"actions\":[{\"label\":\"a\",\"connectionName\":\"shop\",\"sql\":\"select 1\"," + size + "}]}"));
+
     [Theory]
     [MemberData(nameof(Broken), DisableDiscoveryEnumeration = true)]
     public void Parse_RefusesWhatIsNotASheet_WithAReason(string json) =>
