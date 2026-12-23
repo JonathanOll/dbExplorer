@@ -42,7 +42,7 @@ public sealed record ActionRestore(Guid Id, IReadOnlyList<Guid?>? Bound, ActionS
 public sealed partial class ActionTabViewModel : TabViewModel
 {
     private readonly ActionTabHooks _hooks;
-    private readonly string _sheetTitle;
+    private string _sheetTitle;
 
     /// <param name="connection">Stands for the tab until <see cref="Refresh"/> picks the card with the highest environment.</param>
     public ActionTabViewModel(ActionSheet sheet, ConnectionConfig connection, ActionTabHooks hooks, bool fromClaude = false,
@@ -73,7 +73,10 @@ public sealed partial class ActionTabViewModel : TabViewModel
     public ObservableCollection<ActionCardViewModel> Cards { get; }
 
     /// <summary>Claude Code proposed the buttons: the tab says to read the SQL first.</summary>
-    public bool FromClaude { get; }
+    public bool FromClaude { get; private set; }
+
+    /// <summary>The title of the sheet, without what the tab strip adds.</summary>
+    internal string SheetTitle => _sheetTitle;
 
     private string Name => _sheetTitle.Length == 0 ? "Actions" : _sheetTitle;
 

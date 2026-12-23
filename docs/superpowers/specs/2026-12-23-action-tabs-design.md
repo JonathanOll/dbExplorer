@@ -48,7 +48,24 @@ New MCP tool `open_action_tab(title?, actions[1..20])`, each action `{label, con
 (label ≤ 80, description ≤ 500, sql ≤ 100,000 each, the whole call must fit the pipe message). Same rules as
 `open_script_tab`: connection allowed (production never), no document engine, app started when closed, the 20 proposed
 tabs cap, text normalised with `Visible`, logged in the activity log. Claude does not receive the results.
-`get_active_tab` keeps answering for script tabs only.
+`get_active_tab` also answers for an action tab in front: tab id, title and, per action, id, label, description,
+connection name, SQL and width. Never results, statuses or errors. SQL too long for the reply is cut and marked
+`sql_cut`. `open_action_tab` answers with the tab and action ids.
+
+## Changing an open tab
+
+`update_action_tab(tab, title?, actions)`: `actions` is the new list in display order, the fields of `open_action_tab`
+plus `id` for an action that stays. For such an action a left-out `sql`, `description` or `width` stays as it is.
+
+- Access: the integration on and **every** connection of the tab allowed (same for reading); one neutral refusal for a
+  missing tab and a tab that may not be seen. New connections are checked like `open_action_tab`. Files count the same.
+  The app is not started.
+- Unchanged actions keep their tile (results, run, SQL fold). New and changed ones are marked until run or dismissed;
+  left-out ones are removed and named in the banner. A running action (confirmation open included) is never changed or
+  removed: the whole update is refused and names it. Nothing runs.
+- One step back: **Undo Claude's changes** restores order, widths, title and the previous tiles; refused while a tile it
+  would drop runs. **Keep** accepts. Marks and undo are not saved; ids are random and do not survive a restart.
+- A saved tab whose content differs from its file is dirty, like a changed layout.
 
 The promise in `docs/claude-code.md` changes: nothing runs by itself, but a button runs Claude's SQL when the user
 clicks it.

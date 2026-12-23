@@ -7,7 +7,7 @@ using DbExplorer.Core.Scripting;
 
 namespace DbExplorer.App.Tests;
 
-public sealed class ActionTabTests : IDisposable
+public sealed partial class ActionTabTests : IDisposable
 {
     private readonly ScriptTabFixture _fx = new();
     private readonly ScriptTabFixture _other = new();

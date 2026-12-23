@@ -11,15 +11,48 @@ namespace DbExplorer.Core.Claude;
 
 /// <summary>What the MCP server asks of the running app.</summary>
 public sealed record ClaudeAppRequest(string Op, Guid? ConnectionId = null, string? Title = null, string? Sql = null,
-    IReadOnlyList<ClaudeAction>? Actions = null)
+    IReadOnlyList<ClaudeAction>? Actions = null, Guid? TabId = null)
 {
     public const string OpenActions = "open_actions";
     public const string OpenScript = "open_script";
     public const string ActiveTab = "get_active_tab";
+    public const string UpdateActions = "update_actions";
 }
 
 /// <summary>One button Claude proposes: the SQL it runs and on which connection.</summary>
-public sealed record ClaudeAction(Guid ConnectionId, string Label, string? Description, string Sql, string? Width = null);
+/// <param name="Id">In an update, the action of the tab this one is; null for a new one. What an existing action leaves null
+/// (description, SQL, width) stays as it is.</param>
+public sealed record ClaudeAction(Guid ConnectionId, string Label, string? Description, string? Sql, string? Width = null,
+    Guid? Id = null);
+
+/// <summary>The action tab in front of the user, without any result.</summary>
+public sealed record ClaudeActionTab(Guid TabId, string Title, IReadOnlyList<ClaudeActionInfo> Actions)
+{
+    /// <summary>
+    /// The same tab with at most <paramref name="budget"/> characters of SQL, shared fairly: what a short action leaves goes
+    /// to the longer ones. A cut one says so.
+    /// </summary>
+    public ClaudeActionTab Cut(int budget)
+    {
+        var kept = new int[Actions.Count];
+        var left = budget;
+        var rank = 0;
+        foreach (var (sql, i) in Actions.Select((a, i) => (a.Sql, i)).OrderBy(x => x.Sql.Length))
+        {
+            var take = Math.Min(sql.Length, left / (Actions.Count - rank++));
+            if (take > 0 && take < sql.Length && char.IsHighSurrogate(sql[take - 1])) take--;
+            kept[i] = take;
+            left -= take;
+        }
+        return this with
+        {
+            Actions = Actions.Select((a, i) => kept[i] < a.Sql.Length ? a with { Sql = a.Sql[..kept[i]], SqlCut = true } : a).ToList(),
+        };
+    }
+}
+
+public sealed record ClaudeActionInfo(Guid Id, Guid ConnectionId, string ConnectionName, string Label, string? Description,
+    string Sql, string Width, bool SqlCut = false);
 
 /// <summary>The script tab in front of the user.</summary>
 /// <param name="LastError">The error of the tab's last run; null when there is none or it may not be shared.</param>
@@ -27,7 +60,16 @@ public sealed record ClaudeAction(Guid ConnectionId, string Label, string? Descr
 public sealed record ClaudeActiveTab(Guid ConnectionId, string ConnectionName, string Title, string Sql, string? LastError, string? Note);
 
 /// <summary>The app's answer; <see cref="Message"/> says why when <see cref="Ok"/> is false.</summary>
-public sealed record ClaudeAppReply(bool Ok, string? Message = null, ClaudeActiveTab? Tab = null);
+public sealed record ClaudeAppReply(bool Ok, string? Message = null, ClaudeActiveTab? Tab = null)
+{
+    /// <summary>Set instead of <see cref="Tab"/> when the tab in front is an action tab.</summary>
+    public ClaudeActionTab? ActionTab { get; init; }
+
+    /// <summary>The action tab that was opened or updated, and its actions in order.</summary>
+    public Guid? TabId { get; init; }
+
+    public IReadOnlyList<Guid>? ActionIds { get; init; }
+}
 
 /// <summary>The running app as the MCP server sees it.</summary>
 public interface IClaudeApp

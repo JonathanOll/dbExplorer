@@ -93,6 +93,7 @@ public partial class MainViewModel
         {
             ClaudeAppRequest.OpenScript => OpenProposedScript(request),
             ClaudeAppRequest.OpenActions => OpenProposedActions(request),
+            ClaudeAppRequest.UpdateActions => UpdateProposedActions(request),
             ClaudeAppRequest.ActiveTab => ReadActiveTab(),
             _ => new ClaudeAppReply(false, "Unknown request."),
         };
@@ -131,10 +132,54 @@ public partial class MainViewModel
 
     private ClaudeAppReply OpenProposedActions(ClaudeAppRequest request)
     {
+        if (ReadProposals(request, updating: false, out var proposals) is { } refusal) return refusal;
+        if (TooManyProposals() is { } full) return full;
+
+        var cards = proposals.Select(p => new ActionCard(p.Label, p.Description is { Length: > 0 } d ? d : null,
+            p.Connection.Id, p.Connection.Name, p.Sql!) { Width = p.Width }).ToList();
+        if (CreateActionTab(new ActionSheet(ProposedTitle(request) ?? "", cards), fromClaude: true) is not { } tab)
+            return new ClaudeAppReply(false, "These connections no longer exist.");
+        _proposedTabs.Add(tab.Id);
+        Tabs.Add(tab);
+        ActiveTab = tab;
+        _claude?.BringToFront?.Invoke();
+        Status.Info($"Claude Code opened a tab of {cards.Count} action(s). Nothing was executed.");
+        return Done(tab);
+    }
+
+    private ClaudeAppReply UpdateProposedActions(ClaudeAppRequest request)
+    {
+        var tab = Tabs.OfType<ActionTabViewModel>().FirstOrDefault(t => t.Id == request.TabId);
+        if (tab is null || !MayShare(tab)) return new ClaudeAppReply(false, ClaudePolicy.ActionTabUnavailable);
+        // A Save / Discard question is about the tab as it is.
+        if (_closingTab || _confirmingExit) return new ClaudeAppReply(false, "dbExplorer is waiting for the user's answer: try again.");
+        if (ReadProposals(request, updating: true, out var proposals) is { } refusal) return refusal;
+        if (tab.ApplyClaudeUpdate(ProposedTitle(request), proposals) is { } why) return new ClaudeAppReply(false, why);
+
+        ActiveTab = tab;
+        _claude?.BringToFront?.Invoke();
+        Status.Info("Claude Code changed an action tab. Nothing was executed.");
+        return Done(tab);
+    }
+
+    private static ClaudeAppReply Done(ActionTabViewModel tab) =>
+        new(true) { TabId = tab.Id, ActionIds = tab.Cards.Select(c => c.Id).ToList() };
+
+    // Null when none was given (or nothing visible is left of it).
+    private static string? ProposedTitle(ClaudeAppRequest request)
+    {
+        var title = Visible(request.Title ?? "", keepLines: false).Trim();
+        if (title.Length > 60) title = title[..60];
+        return title.Length == 0 ? null : title;
+    }
+
+    // The same checks for a new tab and an update; only an action of the tab may come without SQL.
+    private ClaudeAppReply? ReadProposals(ClaudeAppRequest request, bool updating, out List<ProposedAction> proposals)
+    {
+        proposals = [];
         if (request.Actions is not { Count: > 0 and <= ActionSheetFile.MaxActions } actions)
             return new ClaudeAppReply(false, $"An action tab needs 1 to {ActionSheetFile.MaxActions} actions.");
 
-        var cards = new List<ActionCard>();
         foreach (var action in actions)
         {
             var connection = Tree.Config.Connections.FirstOrDefault(c => c.Id == action.ConnectionId);
@@ -142,29 +187,35 @@ public partial class MainViewModel
             if (ClaudePolicy.For(Tree.Config, connection) is { Allowed: false } refused) return new ClaudeAppReply(false, refused.Refusal);
             if (EngineCapabilities.For(connection.Kind).IsDocument)
                 return new ClaudeAppReply(false, ClaudePolicy.CannotConnectUnattended(connection));
-            if (string.IsNullOrWhiteSpace(action.Sql) || action.Sql.Length > 100_000)
+            var id = updating ? action.Id : null;
+            if (action.Sql is null ? id is null : string.IsNullOrWhiteSpace(action.Sql) || action.Sql.Length > 100_000)
                 return new ClaudeAppReply(false, "The SQL of an action is empty or too long.");
             var label = Visible(action.Label ?? "", keepLines: false).Trim();
             if (label.Length is 0 or > 80) return new ClaudeAppReply(false, "An action needs a label of at most 80 characters.");
-            var description = Visible(action.Description ?? "", keepLines: true).Trim();
-            if (description.Length > 500) description = description[..500];
+            var description = action.Description is null ? null : Visible(action.Description, keepLines: true).Trim();
+            if (description is { Length: > 500 }) description = description[..500];
             if (action.Width is not null && TileWidths.Parse(action.Width) is null)
                 return new ClaudeAppReply(false, "An action has an unknown width.");
-            cards.Add(new ActionCard(label, description.Length == 0 ? null : description, connection.Id, connection.Name,
-                Visible(action.Sql, keepLines: true)) { Width = TileWidths.Parse(action.Width) });
+            proposals.Add(new ProposedAction(id, connection, label, description,
+                action.Sql is null ? null : Visible(action.Sql, keepLines: true), TileWidths.Parse(action.Width)));
         }
-        if (TooManyProposals() is { } full) return full;
+        return null;
+    }
 
-        var title = Visible(request.Title ?? "", keepLines: false).Trim();
-        if (title.Length > 60) title = title[..60];
-        if (CreateActionTab(new ActionSheet(title, cards), fromClaude: true) is not { } tab)
-            return new ClaudeAppReply(false, "These connections no longer exist.");
-        _proposedTabs.Add(tab.Id);
-        Tabs.Add(tab);
-        ActiveTab = tab;
-        _claude?.BringToFront?.Invoke();
-        Status.Info($"Claude Code opened a tab of {cards.Count} action(s). Nothing was executed.");
-        return new ClaudeAppReply(true);
+    // Every button must be on a connection Claude may use: one that is not, or is off, hides the whole tab.
+    private bool MayShare(ActionTabViewModel tab)
+    {
+        tab.Refresh();
+        return tab.Cards.All(c => c is { IsBlocked: false, Connection: { } connection } && ClaudePolicy.For(Tree.Config, connection).Allowed);
+    }
+
+    private ClaudeAppReply ReadActionTab(ActionTabViewModel tab)
+    {
+        if (!MayShare(tab)) return new ClaudeAppReply(false, ClaudePolicy.ActionTabUnavailable);
+        // Cut here already so the reply fits the pipe even for a large file; no result, status or error is part of it.
+        var actions = tab.Cards.Select(c => new ClaudeActionInfo(c.Id, c.Connection!.Id, c.ConnectionName, c.Label, c.Description,
+            c.Sql, TileWidths.Name(c.Width))).ToList();
+        return new ClaudeAppReply(true) { ActionTab = new ClaudeActionTab(tab.Id, tab.SheetTitle, actions).Cut(120_000) };
     }
 
     /// <summary>What is shown is what would run: see <see cref="VisibleText.Clean"/>.</summary>
@@ -175,7 +226,8 @@ public partial class MainViewModel
         // A document table is not offered to Claude Code yet; the reply names neither its connection nor its table.
         if (ActiveTab is DocumentTabViewModel { Connection: var document })
             return new ClaudeAppReply(false, $"The active tab is a {document.Kind.ShortName()} table: reading it is not available to Claude Code yet.");
-        if (ActiveTab is not ScriptTabViewModel tab) return new ClaudeAppReply(false, "The active tab is not a script tab.");
+        if (ActiveTab is ActionTabViewModel actions) return ReadActionTab(actions);
+        if (ActiveTab is not ScriptTabViewModel tab) return new ClaudeAppReply(false, "The active tab is not a script or action tab.");
         var connection = Tree.Config.Connections.FirstOrDefault(c => c.Id == tab.Connection.Id);
         if (connection is null) return new ClaudeAppReply(false, "The connection of the active tab no longer exists.");
         var grant = ClaudePolicy.For(Tree.Config, connection);

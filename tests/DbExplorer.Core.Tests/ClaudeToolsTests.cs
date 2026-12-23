@@ -11,7 +11,7 @@ using ModelContextProtocol.Protocol;
 namespace DbExplorer.Core.Tests;
 
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-public sealed class ClaudeToolsTests : IDisposable
+public sealed partial class ClaudeToolsTests : IDisposable
 {
     private const string Password = "s3cret-Pa55word";
 

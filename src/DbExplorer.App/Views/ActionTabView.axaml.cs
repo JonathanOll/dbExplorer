@@ -68,7 +68,24 @@ public partial class ActionTabView : UserControl
 
     private void OnCardsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (e.Action == NotifyCollectionChangedAction.Move) Tiles.Children.Move(e.OldStartingIndex, e.NewStartingIndex);
+        switch (e.Action)
+        {
+            case NotifyCollectionChangedAction.Move:
+                Tiles.Children.Move(e.OldStartingIndex, e.NewStartingIndex);
+                return;
+            case NotifyCollectionChangedAction.Remove:
+                CancelDrag();
+                ((ActionCardViewModel)e.OldItems![0]!).PropertyChanged -= OnCardChanged;
+                Tiles.Children.RemoveAt(e.OldStartingIndex);
+                break;
+            case NotifyCollectionChangedAction.Add:
+                CancelDrag();
+                var card = (ActionCardViewModel)e.NewItems![0]!;
+                Tiles.Children.Insert(e.NewStartingIndex, new ActionTileView { DataContext = card });
+                card.PropertyChanged += OnCardChanged;
+                break;
+        }
+        Sync();
     }
 
     private void OnCardChanged(object? sender, PropertyChangedEventArgs e)

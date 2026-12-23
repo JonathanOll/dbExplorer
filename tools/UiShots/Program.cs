@@ -355,6 +355,7 @@ internal static partial class Scenes
         ("action-tab", ActionTab),
         ("action-tab-narrow", ActionTabNarrow),
         ("action-tab-enlarged", ActionTabEnlarged),
+        ("action-tab-claude", ActionTabChangedByClaude),
         ("script-parameters", ScriptParametersScene),
         ("script-multicursor", ScriptMultiCursor),
         ("script-signature", ScriptSignature),
@@ -722,6 +723,31 @@ internal static partial class Scenes
         d.Window.Width = 900;
         d.Window.Height = 760;
         return await ActionTab(d);
+    }
+
+    // Claude changed the open tab: a changed tile, a new one, a removed one named in the banner with the undo.
+    private static async Task<Window?> ActionTabChangedByClaude(Demo d)
+    {
+        await ActionTab(d);
+        var claude = d.Tree.Config.Claude;
+        claude.Enabled = true;
+        claude.Connections[d.Scratch.Id] = claude.Connections[d.Shop.Id] = ClaudeAccess.SchemaAndData;
+        var tab = (ActionTabViewModel)d.Main.ActiveTab!;
+        ClaudeAction Keep(ActionCardViewModel c) => new(c.Connection!.Id, c.Label, null, null, null, c.Id);
+        var reply = d.Main.HandleClaudeRequest(new ClaudeAppRequest(ClaudeAppRequest.UpdateActions, TabId: tab.Id, Actions:
+        [
+            Keep(tab.Cards[0]), Keep(tab.Cards[1]),
+            Keep(tab.Cards[2]) with
+            {
+                Sql = "DELETE FROM notes\nWHERE title = 'loyalty' AND body LIKE '%test row';", Label = "Delete the test notes",
+            },
+            Keep(tab.Cards[3]),
+            new ClaudeAction(d.Shop.Id, "Check VIP customers", "Who has the flag now.",
+                "SELECT COUNT(*) AS vips FROM customers WHERE vip = 1;", "third"),
+        ]));
+        if (!reply.Ok) throw new InvalidOperationException(reply.Message);
+        await Settle();
+        return null;
     }
 
     // One tile taking the whole tab to read its result.

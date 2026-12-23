@@ -66,12 +66,13 @@ Remove it with `claude mcp remove dbexplorer`. dbExplorer never edits Claude Cod
 | `query` | Runs one `SELECT` / `WITH` / `VALUES` and returns rows | data |
 | `open_script_tab` | Opens proposed SQL in a new tab of the app, which is started when it is closed. Never executed | schema |
 | `open_action_tab` | Opens a tab with one button per proposed action, up to 20; the app is started when it is closed. Nothing runs until you click | schema |
-| `get_active_tab` | SQL of the script tab in front, and its last error | schema (error: data), app running |
+| `update_action_tab` | Changes an action tab that is already open: adds, fixes, reorders or removes buttons. Nothing runs, and you can undo it | schema on every connection of the tab, app running |
+| `get_active_tab` | The tab in front: the SQL of a script tab and its last error, or the buttons of an action tab (never their results) | schema (error: data), app running |
 
 The server is a process of its own, started by Claude Code: the first six tools work whether or not the app is open.
-Only `open_script_tab`, `open_action_tab` and `get_active_tab` talk to the app. When the app is closed, the two `open_` tools
+Only `open_script_tab`, `open_action_tab`, `update_action_tab` and `get_active_tab` talk to the app. When the app is closed, the two `open_` tools
 start it (same data folder), wait up to 40 seconds for it to come up, then open the tab. Several calls in a row, or several Claude Code
-sessions, start one app. `get_active_tab` never starts it: a freshly started app has no tab in front to read. The app is
+sessions, start one app. `get_active_tab` and `update_action_tab` never start it: a freshly started app has no tab in front to read or change. The app is
 only started for a connection that is allowed, with the integration on: a refused call opens no window.
 
 Limits of `query`: 100 rows by default, 1,000 at most; values cut at 2,000 characters; about 40,000 characters per result;
@@ -108,6 +109,21 @@ to use (never production, never DynamoDB). Query parameters are not supported: t
 - The result shows in the tile (at most 20 statements, errors and result sets first) and is not sent to Claude.
 - The tab, with its order, widths and unfolded SQL, can be [saved to a file](scripts.md#action-files) with **Save** or
   **Save as…**. Saved or not, it is still there after closing and reopening dbExplorer.
+
+### Changing an open action tab
+
+"Add a button that counts the orders", "change the delete script": Claude Code reads the tab in front (`get_active_tab`)
+and changes it (`update_action_tab`) instead of opening another one. It can do so only when **every** connection of the
+tab is allowed: with one button on a production, unshared or deleted connection, the tab is neither read nor changed.
+
+![A tab changed by Claude](ui/after/action-tab-claude-light.png)
+
+- Buttons whose content did not change keep their results, runs and unfolded SQL. The others are marked **New** or
+  **Changed by Claude** until you run them or click the mark. A banner names the removed ones.
+- **Undo Claude's changes** brings back the tab as it was before the last change (one step), with its results. **Keep**
+  accepts the changes and clears the marks.
+- A running button (or one waiting for your confirmation) is never changed or removed: the change is refused.
+- A saved tab becomes unsaved; its file changes only when you save.
 
 ## Ask Claude from dbExplorer
 

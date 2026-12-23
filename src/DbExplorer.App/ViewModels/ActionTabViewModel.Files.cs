@@ -6,8 +6,8 @@ using DbExplorer.Core.Scripting;
 namespace DbExplorer.App.ViewModels;
 
 /// <summary>
-/// The file of an action tab. The SQL cannot be edited, so a tab is unsaved until it has a file, then only when its layout
-/// (order, widths, folded SQL) differs from the file.
+/// The file of an action tab. The user cannot edit the SQL, so a tab is unsaved until it has a file, then only when it
+/// differs from the file: its layout (order, widths, folded SQL), or what Claude changed in it.
 /// </summary>
 public sealed partial class ActionTabViewModel
 {
@@ -35,7 +35,7 @@ public sealed partial class ActionTabViewModel
             return false;
         }
         var (title, question) = FilePath is { } file
-            ? ("Unsaved layout", $"The layout of {Path.GetFileName(file)} has changed. Save it?")
+            ? ("Unsaved changes", $"{Path.GetFileName(file)} has changed. Save it?")
             : ("Unsaved actions", $"The actions \"{Name}\" are not saved. Save them first?");
         switch (await dialogs.AskSaveDiscardAsync(title, question))
         {
@@ -141,9 +141,11 @@ public sealed partial class ActionTabViewModel
         }
         var temp = path + ".tmp";
         var written = Layout();   // a tile moved while writing leaves the tab dirty
+        var title = _sheetTitle;
         await File.WriteAllTextAsync(temp, ActionSheetFile.Serialize(ToSheet()), new UTF8Encoding(false));
         File.Move(temp, path, overwrite: true);   // a failed write never truncates the file there was
         _savedLayout = written;
+        _savedTitle = title;
         FilePath = path;
         OnLayoutChanged();
         FlushPersist();   // a saved tab keeps no copy

@@ -38,6 +38,17 @@ public sealed partial class ActionCardViewModel : ObservableObject
         Refresh();
     }
 
+    /// <summary>How Claude names this button; an update keeps it for the action it changes.</summary>
+    public Guid Id { get; init; } = Guid.NewGuid();
+
+    /// <summary>"New" or "Changed by Claude" after an update, until the tile is run or the mark dismissed.</summary>
+    [ObservableProperty] private string? _changeMark;
+
+    [RelayCommand]
+    private void DismissMark() => ChangeMark = null;
+
+    public string DismissName => $"Dismiss the change mark of {Label}";
+
     public string Label => _action.Label;
 
     public string? Description => _action.Description;
@@ -300,6 +311,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
             }
 
             StatusText = "Running…";
+            ChangeMark = null;
             if (_winding is { IsCompleted: false } winding) await winding.WaitAsync(ct);
             var session = await _hooks.ResolveSession(config.Id, ct).WaitAsync(ct);
             if (session is null)

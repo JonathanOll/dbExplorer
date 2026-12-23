@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DbExplorer.Core.Scripting;
@@ -10,8 +11,10 @@ public sealed partial class ActionTabViewModel
     // What the file holds; null for a tab without a file.
     private List<(ActionCard Action, TileWidth Width, bool Sql)>? _savedLayout;
 
-    /// <summary>The tiles differ from the file.</summary>
-    public bool IsLayoutDirty => _savedLayout is { } saved && !saved.SequenceEqual(Layout());
+    private string _savedTitle = "";
+
+    /// <summary>The tiles differ from the file: their layout, or what Claude changed in them.</summary>
+    public bool IsLayoutDirty => _savedLayout is { } saved && (_savedTitle != _sheetTitle || !saved.SequenceEqual(Layout()));
 
     public bool AllSqlShown => Cards.All(c => c.IsSqlVisible);
 
@@ -55,11 +58,20 @@ public sealed partial class ActionTabViewModel
         {
             // A restored tab is compared with the file as it is now; an unreadable file leaves it unsaved.
             var width = TileWidths.Default(restore?.Saved?.Actions.Count ?? 0);
+            _savedTitle = restore is null ? _sheetTitle : restore.Saved?.Title ?? "";
             _savedLayout = restore is null ? Layout()
                 : restore.Saved?.Actions.Select(a => (Key(a), a.Width ?? width, a.ShowSql)).ToList() ?? [];
         }
         foreach (var card in Cards) card.PropertyChanged += OnCardChanged;
-        Cards.CollectionChanged += (_, _) => OnLayoutChanged();
+        Cards.CollectionChanged += (_, e) =>
+        {
+            if (e.Action != NotifyCollectionChangedAction.Move)
+            {
+                foreach (ActionCardViewModel card in e.OldItems ?? Array.Empty<object>()) card.PropertyChanged -= OnCardChanged;
+                foreach (ActionCardViewModel card in e.NewItems ?? Array.Empty<object>()) card.PropertyChanged += OnCardChanged;
+            }
+            OnLayoutChanged();
+        };
     }
 
     private void OnCardChanged(object? sender, PropertyChangedEventArgs e)

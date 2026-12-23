@@ -18,6 +18,14 @@
     <Style Selector="UserControl Border.badge">
       <Setter Property="Padding" Value="7,1" />
     </Style>
+    <!-- the change mark is the badge itself, clickable -->
+    <Style Selector="Button.mark">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
     <Style Selector="Border.sqlwell">
       <Setter Property="Background" Value="{DynamicResource DbxWindowBg}" />
       <Setter Property="BorderBrush" Value="{DynamicResource DbxBorderSubtle}" />
@@ -220,16 +228,26 @@
           </Panel>
         </Grid>
         <!-- as wide as its content, so the badge follows the name; a long name is trimmed -->
-        <DockPanel HorizontalAlignment="Left" Height="20">
-          <Border DockPanel.Dock="Left" Width="3" Height="12" CornerRadius="{DynamicResource DbxRadiusXs}" Background="{Binding ChipColor}" />
-          <views:EngineIcon DockPanel.Dock="Left" Kind="{Binding Kind}" Width="11" Height="11" Margin="6,0,5,0" />
-          <PathIcon DockPanel.Dock="Right" Classes="dim" Data="{StaticResource IconLock}" Width="11" Height="11" Margin="6,0,0,0"
-                    IsVisible="{Binding IsReadOnly}" ToolTip.Tip="Read-only: this connection refuses writes."
-                    AutomationProperties.Name="Read-only connection" />
-          <views:EnvironmentBadge DockPanel.Dock="Right" Environment="{Binding Environment}" Margin="6,0,0,0" />
-          <TextBlock Classes="dim small" Text="{Binding ConnectionName}" ToolTip.Tip="{Binding ConnectionName}"
-                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-        </DockPanel>
+        <!-- the change mark has the end of this line: beside the label it would trim it -->
+        <Grid ColumnDefinitions="*,Auto">
+          <DockPanel HorizontalAlignment="Left" Height="20">
+            <Border DockPanel.Dock="Left" Width="3" Height="12" CornerRadius="{DynamicResource DbxRadiusXs}" Background="{Binding ChipColor}" />
+            <views:EngineIcon DockPanel.Dock="Left" Kind="{Binding Kind}" Width="11" Height="11" Margin="6,0,5,0" />
+            <PathIcon DockPanel.Dock="Right" Classes="dim" Data="{StaticResource IconLock}" Width="11" Height="11" Margin="6,0,0,0"
+                      IsVisible="{Binding IsReadOnly}" ToolTip.Tip="Read-only: this connection refuses writes."
+                      AutomationProperties.Name="Read-only connection" />
+            <views:EnvironmentBadge DockPanel.Dock="Right" Environment="{Binding Environment}" Margin="6,0,0,0" />
+            <TextBlock Classes="dim small" Text="{Binding ConnectionName}" ToolTip.Tip="{Binding ConnectionName}"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          </DockPanel>
+          <Button Grid.Column="1" Classes="mark" Margin="6,0,0,0" IsVisible="{Binding ChangeMark, Converter={x:Static ObjectConverters.IsNotNull}}"
+                  Command="{Binding DismissMarkCommand}" ToolTip.Tip="Changed since you last saw it. Click to dismiss."
+                  AutomationProperties.Name="{Binding DismissName}">
+            <Border Classes="badge info">
+              <TextBlock Text="{Binding ChangeMark}" />
+            </Border>
+          </Button>
+        </Grid>
         <TextBlock Classes="small" Text="{Binding Description}" ToolTip.Tip="{Binding Description}" TextWrapping="Wrap" MaxLines="2"
                    TextTrimming="CharacterEllipsis"
                    IsVisible="{Binding Description, Converter={x:Static ObjectConverters.IsNotNull}}" />

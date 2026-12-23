@@ -30,6 +30,21 @@
       </Grid>
     </Border>
 
+    <Border DockPanel.Dock="Top" Classes="banner info" IsVisible="{Binding CanUndoClaude}">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <PathIcon Classes="bi" Data="{StaticResource IconInfo}" Margin="0,0,8,0" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding ClaudeChangeSummary}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0">
+          <Button Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconUndo}" Content="Undo Claude's changes"
+                  Command="{Binding UndoClaudeChangesCommand}" ToolTip.Tip="Put the tab back as it was before Claude changed it"
+                  AutomationProperties.Name="Undo Claude's changes" />
+          <Button Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconCheck}" Content="Keep"
+                  Command="{Binding KeepClaudeChangesCommand}" ToolTip.Tip="Accept the changes and clear the marks"
+                  AutomationProperties.Name="Keep Claude's changes" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
     <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled">
       <Panel Margin="12">
         <views:TilePanel x:Name="Tiles" />

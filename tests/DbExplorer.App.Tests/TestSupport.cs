@@ -35,10 +35,13 @@ internal sealed class FakeDialogs : IDialogService
     /// <summary>Every confirmation asked through the request form, in order.</summary>
     public List<ConfirmRequest> ConfirmRequests { get; } = [];
 
+    /// <summary>Answers instead of <see cref="ConfirmResult"/>, to keep a confirmation open.</summary>
+    public Func<ConfirmRequest, Task<bool>>? OnConfirm { get; set; }
+
     public Task<bool> ConfirmAsync(ConfirmRequest request)
     {
         lock (ConfirmRequests) ConfirmRequests.Add(request);
-        return Task.FromResult(ConfirmResult);
+        return OnConfirm?.Invoke(request) ?? Task.FromResult(ConfirmResult);
     }
 
     // ---- groups ----

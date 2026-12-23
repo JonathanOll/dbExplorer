@@ -18,6 +18,10 @@ public static class ClaudePolicy
 {
     public const string Disabled = "The Claude Code integration is turned off in dbExplorer (Settings, Claude Code).";
 
+    /// <summary>One answer for a tab that is not there and one that may not be seen, so nothing tells them apart.</summary>
+    public const string ActionTabUnavailable =
+        "This action tab cannot be read or changed: it is not open, or one of its connections is not allowed for Claude Code.";
+
     public static ClaudeGrant For(AppConfig config, ConnectionConfig connection)
     {
         if (!config.Claude.Enabled) return Refuse(Disabled);

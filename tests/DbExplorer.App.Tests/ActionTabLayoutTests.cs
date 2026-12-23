@@ -193,7 +193,7 @@ public sealed class ActionTabLayoutTests : IDisposable
 
         await _main.CloseTabCommand.ExecuteAsync(tab);   // Cancel
         Assert.Contains(tab, _main.Tabs);
-        Assert.Contains("layout", _edits.LastAskMessage);
+        Assert.Contains("has changed", _edits.LastAskMessage);
         var asked = _edits.AskCount;
         Assert.True(await _main.ConfirmExitAsync());
         Assert.Equal(asked, _edits.AskCount);

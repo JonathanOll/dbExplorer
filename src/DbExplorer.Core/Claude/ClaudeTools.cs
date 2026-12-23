@@ -105,6 +105,7 @@ public sealed class ClaudeTools(
             ClaudeToolCatalog.Explain => RunAsync(config, args, call, PlanMode.Estimated, ct),
             ClaudeToolCatalog.OpenScript => OpenScriptAsync(config, args, call, ct),
             ClaudeToolCatalog.OpenActions => OpenActionsAsync(config, args, call, ct),
+            ClaudeToolCatalog.UpdateActions => UpdateActionsAsync(config, args, call, ct),
             ClaudeToolCatalog.ActiveTab => ActiveTabAsync(config, call, ct),
             _ => throw new ClaudeRefusedException("Unknown tool."),
         };
@@ -353,39 +354,103 @@ public sealed class ClaudeTools(
     private async Task<string> OpenActionsAsync(AppConfig config, ClaudeArguments args, Call call, CancellationToken ct)
     {
         var title = args.Optional("title", 60);
+        var actions = ReadActions(config, args, call, updating: false);
+        var reply = await SendActionsAsync(new ClaudeAppRequest(ClaudeAppRequest.OpenActions, Title: title, Actions: actions), ct)
+            .ConfigureAwait(false);
+        return "The action tab is open in dbExplorer. Nothing was run; the user runs each button, and you do not receive the results."
+            + Ids(reply);
+    }
+
+    private async Task<string> UpdateActionsAsync(AppConfig config, ClaudeArguments args, Call call, CancellationToken ct)
+    {
+        if (!Guid.TryParse(args.Required("tab", 100), out var tab)) throw new ClaudeRefusedException(ClaudePolicy.ActionTabUnavailable);
+        var title = args.Optional("title", 60);
+        var actions = ReadActions(config, args, call, updating: true);
+        var reply = await SendActionsAsync(
+            new ClaudeAppRequest(ClaudeAppRequest.UpdateActions, Title: title, Actions: actions, TabId: tab), ct).ConfigureAwait(false);
+        return "The action tab was updated; the user sees what changed and can undo it. Nothing was run, and you do not receive the results."
+            + Ids(reply);
+    }
+
+    private static List<ClaudeAction> ReadActions(AppConfig config, ClaudeArguments args, Call call, bool updating)
+    {
         var actions = new List<ClaudeAction>();
         var names = new List<string>();
         foreach (var item in args.Objects("actions", ActionSheetFile.MaxActions))
         {
             var connection = ResolveForSql(config, item, call);
             var label = item.Required("label", 80);
-            var sql = item.Required("sql", 100_000);
-            if (string.IsNullOrWhiteSpace(label) || string.IsNullOrWhiteSpace(sql))
+            Guid? id = null;
+            if (updating && item.Optional("id", 100) is { } written)
+                id = Guid.TryParse(written, out var parsed) ? parsed
+                    : throw new ClaudeRefusedException("An action id is one that get_active_tab gave.");
+            // An action of the tab may leave its SQL out: it stays as it is.
+            var sql = id is null ? item.Required("sql", 100_000) : item.Optional("sql", 100_000);
+            if (string.IsNullOrWhiteSpace(label) || sql is not null && string.IsNullOrWhiteSpace(sql))
                 throw new ClaudeRefusedException("Each action needs a label and SQL.");
             var width = item.Optional("width");
             if (width is not null && TileWidths.Parse(width) is null)
                 throw new ClaudeRefusedException($"The argument 'width' is one of: {string.Join(", ", TileWidths.Names)}.");
-            actions.Add(new ClaudeAction(connection.Id, label, item.Optional("description"), sql, width));
+            actions.Add(new ClaudeAction(connection.Id, label, item.Optional("description"), sql, width, id));
             if (!names.Contains(connection.Name)) names.Add(connection.Name);
-            call.Detail = string.Join("\n", actions.Select(a => $"{a.Label}: {a.Sql}"));
+            call.Detail = string.Join("\n", actions.Select(a => $"{a.Label}: {a.Sql ?? "(SQL unchanged)"}"));
         }
         call.Connection = string.Join(", ", names);
+        return actions;
+    }
 
-        var request = new ClaudeAppRequest(ClaudeAppRequest.OpenActions, Title: title, Actions: actions);
+    private async Task<ClaudeAppReply> SendActionsAsync(ClaudeAppRequest request, CancellationToken ct)
+    {
         // Serialized as the bridge will send it, plus its line end: the pipe would drop a longer one without saying why.
         if (JsonSerializer.SerializeToUtf8Bytes(request).Length + 1 > ClaudeBridge.MaxMessageBytes)
             throw new ClaudeRefusedException(
                 "These actions are too large to send together (about 1 MB at most): shorten the SQL or open several tabs.");
 
         var reply = await app.SendAsync(request, ct).ConfigureAwait(false);
-        return reply.Ok
-            ? "The action tab is open in dbExplorer. Nothing was run; the user runs each button, and you do not receive the results."
-            : throw new ClaudeRefusedException(reply.Message ?? "dbExplorer refused.");
+        return reply.Ok ? reply : throw new ClaudeRefusedException(reply.Message ?? "dbExplorer refused.");
+    }
+
+    private static string Ids(ClaudeAppReply reply) => reply.TabId is not { } tab ? ""
+        : $" Tab id: {tab}. Action ids, in order: {string.Join(", ", reply.ActionIds ?? [])}.";
+
+    // Every connection of the tab, checked here too against the stored settings.
+    private string ActionTabJson(AppConfig config, ClaudeActionTab tab, Call call)
+    {
+        var connections = new List<ConnectionConfig>();
+        foreach (var action in tab.Actions)
+        {
+            var connection = config.Connections.FirstOrDefault(c => c.Id == action.ConnectionId);
+            if (connection is null || !ClaudePolicy.For(config, connection).Allowed || EngineCapabilities.For(connection.Kind).IsDocument)
+                throw new ClaudeRefusedException(ClaudePolicy.ActionTabUnavailable);
+            connections.Add(connection);
+        }
+        call.Connection = string.Join(", ", connections.Select(c => c.Name).Distinct());
+
+        // Scrubbed before it is cut, so no part of a secret survives at an edge.
+        string Scrub(string text) => SecretScrubber.Scrub(text, config, protector);
+        var cut = (tab with { Actions = tab.Actions.Select(a => a with { Sql = Scrub(a.Sql) }).ToList() }).Cut(ClaudeText.MaxOutput);
+        var list = new JsonArray();
+        foreach (var (action, connection) in cut.Actions.Zip(connections))
+        {
+            var item = new JsonObject
+            {
+                ["id"] = action.Id.ToString(),
+                ["label"] = Scrub(action.Label),
+                ["connection"] = connection.Name,
+                ["width"] = action.Width,
+                ["sql"] = action.Sql,
+            };
+            if (action.Description is { } description) item["description"] = Scrub(description);
+            if (action.SqlCut) item["sql_cut"] = true;
+            list.Add((JsonNode)item);
+        }
+        return ClaudeText.Json(new JsonObject { ["tab"] = tab.TabId.ToString(), ["title"] = Scrub(tab.Title), ["actions"] = list });
     }
 
     private async Task<string> ActiveTabAsync(AppConfig config, Call call, CancellationToken ct)
     {
         var reply = await app.SendAsync(new ClaudeAppRequest(ClaudeAppRequest.ActiveTab), ct).ConfigureAwait(false);
+        if (reply is { Ok: true, ActionTab: { } actions }) return ActionTabJson(config, actions, call);
         if (!reply.Ok || reply.Tab is not { } tab) throw new ClaudeRefusedException(reply.Message ?? "There is no script tab to read.");
 
         // Checked here too, against the stored settings.
