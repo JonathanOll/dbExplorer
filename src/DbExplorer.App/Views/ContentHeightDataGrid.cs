@@ -13,6 +13,8 @@ public sealed class ContentHeightDataGrid : DataGrid
     // Each row is followed by its 1 px horizontal grid line.
     private const double GridLine = 1;
 
+    public ContentHeightDataGrid() => ColumnEdgeResizer.Attach(this);
+
     protected override Type StyleKeyOverride => typeof(DataGrid);
 
     protected override Size MeasureOverride(Size availableSize)

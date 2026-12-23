@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -23,7 +24,10 @@ internal sealed class ColumnEdgeResizer
     private DataGridColumn? _dragged;
     private double _startX;
     private double _startWidth;
-    private bool _cursorSet;
+    private InputElement? _cursorTarget;
+    private IDisposable? _cursorOverride;
+
+    private static Cursor? _resizeCursor;
 
     private ColumnEdgeResizer(DataGrid grid) => _grid = grid;
 
@@ -34,6 +38,7 @@ internal sealed class ColumnEdgeResizer
         grid.AddHandler(InputElement.PointerMovedEvent, resizer.OnMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
         grid.AddHandler(InputElement.PointerReleasedEvent, resizer.OnReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
         grid.AddHandler(InputElement.PointerCaptureLostEvent, (_, _) => resizer.End(), RoutingStrategies.Direct);
+        grid.PointerExited += (_, _) => { if (resizer._dragged is null) resizer.HideCursor(); };
     }
 
     /// <summary>
@@ -86,6 +91,7 @@ internal sealed class ColumnEdgeResizer
         _startX = e.GetPosition(_grid).X;
         _startWidth = column.ActualWidth;
         e.Pointer.Capture(_grid);
+        ShowCursor(_grid);
     }
 
     private void OnMoved(object? sender, PointerEventArgs e)
@@ -96,17 +102,26 @@ internal sealed class ColumnEdgeResizer
             e.Handled = true;
             return;
         }
-        var over = e.Source is Visual && e.Pointer.Type == PointerType.Mouse && ColumnAt(e) is not null;
-        if (over && !_cursorSet)
-        {
-            _grid.Cursor = new Cursor(StandardCursorType.SizeWestEast);
-            _cursorSet = true;
-        }
-        else if (!over && _cursorSet)
-        {
-            _grid.ClearValue(InputElement.CursorProperty);
-            _cursorSet = false;
-        }
+        if (e.Source is InputElement under && e.Pointer.Type == PointerType.Mouse && ColumnAt(e) is not null) ShowCursor(under);
+        else HideCursor();
+    }
+
+    // The name band (hand) and the filter box (I-beam) have their own cursor, which hides one set on the grid: the resize
+    // cursor goes on the element under the pointer itself, above its local value, and is taken back when the pointer leaves.
+    private void ShowCursor(InputElement target)
+    {
+        if (ReferenceEquals(target, _cursorTarget)) return;
+        HideCursor();
+        _cursorTarget = target;
+        _cursorOverride = target.SetValue(InputElement.CursorProperty,
+            _resizeCursor ??= new Cursor(StandardCursorType.SizeWestEast), BindingPriority.Animation);
+    }
+
+    private void HideCursor()
+    {
+        _cursorOverride?.Dispose();
+        _cursorOverride = null;
+        _cursorTarget = null;
     }
 
     private void OnReleased(object? sender, PointerReleasedEventArgs e)
@@ -119,8 +134,6 @@ internal sealed class ColumnEdgeResizer
     private void End()
     {
         _dragged = null;
-        if (!_cursorSet) return;
-        _grid.ClearValue(InputElement.CursorProperty);
-        _cursorSet = false;
+        HideCursor();
     }
 }
