@@ -38,6 +38,10 @@ public sealed record ActionCard(string Label, string? Description, Guid Connecti
     /// <summary>The tile shows its SQL; folded by default.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ShowSql { get; init; }
+
+    /// <summary>The tile is reduced to its header.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Minimised { get; init; }
 }
 
 /// <summary>The content of an action tab. It holds no secret and no result.</summary>
@@ -116,6 +120,7 @@ public static class ActionSheetFile
             Width = Number(card, "columns", TileWidths.MinColumns, TileWidths.Columns) is { } columns ? (TileWidth)columns : Width(card),
             Height = Number(card, "height", TileWidths.MinHeight, TileWidths.MaxHeight),
             ShowSql = Flag(card, "showSql"),
+            Minimised = Flag(card, "minimised"),
             Checks = ActionChecks.Parse(Element(card, "checks"), Element(card, "expectRows")) is { IsEmpty: false } checks ? checks : null,
         };
     }

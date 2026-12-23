@@ -5,11 +5,11 @@ using DbExplorer.Core.Scripting;
 
 namespace DbExplorer.App.ViewModels;
 
-/// <summary>The tiles of an action tab: their order, size and folded SQL, which the file keeps.</summary>
+/// <summary>The tiles of an action tab: their order, size, folded SQL and minimised state, which the file keeps.</summary>
 public sealed partial class ActionTabViewModel
 {
     // What the file holds; null for a tab without a file.
-    private List<(ActionCard Action, TileWidth Width, bool Sql, int? Height)>? _savedLayout;
+    private List<(ActionCard Action, TileWidth Width, bool Sql, int? Height, bool Minimised)>? _savedLayout;
 
     private string _savedTitle = "";
 
@@ -46,8 +46,19 @@ public sealed partial class ActionTabViewModel
         foreach (var card in Cards) card.IsSqlVisible = show;
     }
 
-    private List<(ActionCard Action, TileWidth Width, bool Sql, int? Height)> Layout() =>
-        Cards.Select(c => (Key(c.Source), c.Width, c.IsSqlVisible, c.TileHeight)).ToList();
+    public bool AllMinimised => Cards.All(c => c.IsMinimised);
+
+    public string MinimiseToggleText => AllMinimised ? "Restore all" : "Minimise all";
+
+    [RelayCommand]
+    private void ToggleAllMinimised()
+    {
+        var minimise = !AllMinimised;
+        foreach (var card in Cards) card.IsMinimised = minimise;
+    }
+
+    private List<(ActionCard Action, TileWidth Width, bool Sql, int? Height, bool Minimised)> Layout() =>
+        Cards.Select(c => (Key(c.Source), c.Width, c.IsSqlVisible, c.TileHeight, c.IsMinimised)).ToList();
 
     /// <summary>Back to automatic: the width chosen from the number of tiles, the height from the content.</summary>
     public void ResetSize(ActionCardViewModel card, bool width, bool height)
@@ -57,7 +68,7 @@ public sealed partial class ActionTabViewModel
     }
 
     // What makes two tiles the same one: a connection renamed since the file was written is not a layout change.
-    private static ActionCard Key(ActionCard action) => action with { ConnectionName = "", Width = null, ShowSql = false, Height = null };
+    private static ActionCard Key(ActionCard action) => action with { ConnectionName = "", Width = null, ShowSql = false, Height = null, Minimised = false };
 
     private void WatchLayout(ActionRestore? restore)
     {
@@ -67,7 +78,7 @@ public sealed partial class ActionTabViewModel
             var width = TileWidths.Default(restore?.Saved?.Actions.Count ?? 0);
             _savedTitle = restore is null ? _sheetTitle : restore.Saved?.Title ?? "";
             _savedLayout = restore is null ? Layout()
-                : restore.Saved?.Actions.Select(a => (Key(a), a.Width ?? width, a.ShowSql, a.Height)).ToList() ?? [];
+                : restore.Saved?.Actions.Select(a => (Key(a), a.Width ?? width, a.ShowSql, a.Height, a.Minimised)).ToList() ?? [];
         }
         foreach (var card in Cards) card.PropertyChanged += OnCardChanged;
         Cards.CollectionChanged += (_, e) =>
@@ -85,7 +96,8 @@ public sealed partial class ActionTabViewModel
     {
         switch (e.PropertyName)
         {
-            case nameof(ActionCardViewModel.Width) or nameof(ActionCardViewModel.IsSqlVisible) or nameof(ActionCardViewModel.TileHeight):
+            case nameof(ActionCardViewModel.Width) or nameof(ActionCardViewModel.IsSqlVisible) or nameof(ActionCardViewModel.TileHeight)
+                or nameof(ActionCardViewModel.IsMinimised):
                 OnLayoutChanged();
                 break;
             case nameof(ActionCardViewModel.IsEnlarged):
@@ -102,6 +114,8 @@ public sealed partial class ActionTabViewModel
         OnPropertyChanged(nameof(HasUnsavedWork));
         OnPropertyChanged(nameof(AllSqlShown));
         OnPropertyChanged(nameof(SqlToggleText));
+        OnPropertyChanged(nameof(AllMinimised));
+        OnPropertyChanged(nameof(MinimiseToggleText));
         SchedulePersist();
     }
 }

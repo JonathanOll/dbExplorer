@@ -17,6 +17,15 @@
           <Button Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconCode}" Content="{Binding SqlToggleText}"
                   Command="{Binding ToggleAllSqlCommand}" ToolTip.Tip="Show or hide the SQL of every tile"
                   AutomationProperties.Name="Show or hide the SQL of every tile" />
+          <!-- icon only: the hint beside the title needs the room -->
+          <Button Theme="{StaticResource DbxToolButton}" Command="{Binding ToggleAllMinimisedCommand}"
+                  ToolTip.Tip="{Binding MinimiseToggleText, StringFormat='{}{0} (Shift+Alt+M)'}"
+                  AutomationProperties.Name="{Binding MinimiseToggleText}">
+            <Panel>
+              <PathIcon Width="14" Height="14" Data="{StaticResource IconCollapseAll}" IsVisible="{Binding !AllMinimised}" />
+              <PathIcon Width="14" Height="14" Data="{StaticResource IconExpand}" IsVisible="{Binding AllMinimised}" />
+            </Panel>
+          </Button>
           <Border Classes="vsep" Margin="4,4" />
           <Button Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconSave}" Content="Save" Command="{Binding SaveCommand}"
                   ToolTip.Tip="{views:ShortcutText 'Save the actions to a file', file.save-script}" AutomationProperties.Name="Save the actions to a file" />

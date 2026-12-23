@@ -67,6 +67,12 @@
     <Style Selector="Button.mini.on /template/ Border#Bd">
       <Setter Property="Background" Value="{DynamicResource DbxAccentSoft}" />
     </Style>
+    <!-- in the header: no taller than its line, and not part of the drag -->
+    <Style Selector="Button.mini.head">
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Cursor" Value="Arrow" />
+    </Style>
     <!-- a quiet outlined button: several tiles, no wall of accent -->
     <Style Selector="Button.runtile /template/ Border#Bd">
       <Setter Property="Background" Value="{DynamicResource DbxButtonBg}" />
@@ -105,7 +111,8 @@
       <!-- header, SQL, buttons and status, results: with a height of its own the SQL and the results share what is left -->
       <Grid Name="Body" RowDefinitions="Auto,*,Auto,Auto">
         <StackPanel Name="TopPart" Spacing="4" VerticalAlignment="Top">
-          <Grid Name="Header" Classes="header" ColumnDefinitions="Auto,*,Auto" Height="22" ToolTip.Tip="Drag to move (Alt+arrows)">
+          <Grid Name="Header" Classes="header" ColumnDefinitions="Auto,*,Auto,Auto,Auto" Height="22"
+                ToolTip.Tip="Drag to move (Alt+arrows). Double-click: minimise or restore">
             <PathIcon Classes="dim" Data="{StaticResource IconGrip}" Width="12" Height="12" Margin="-3,0,4,0" VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" Classes="title" Text="{Binding Label}" ToolTip.Tip="{Binding Label}"
                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
@@ -117,10 +124,27 @@
                 <TextBlock Text="Destructive" />
               </Border>
             </Panel>
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="1" Margin="6,0,0,0" IsVisible="{Binding IsMinimised}">
+              <Button Theme="{StaticResource DbxToolButton}" Classes="mini head" Classes.writes="{Binding Writes}"
+                      Classes.destroys="{Binding IsDestructive}" Tag="{StaticResource IconPlay}"
+                      Command="{Binding RunCommand}" IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True"
+                      ToolTip.Tip="{Binding RunTip}" AutomationProperties.Name="{Binding RunName}" />
+              <Button Theme="{StaticResource DbxToolButton}" Classes="mini head" Tag="{StaticResource IconStop}"
+                      Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}"
+                      ToolTip.Tip="Stop this action" AutomationProperties.Name="{Binding StopName}" />
+            </StackPanel>
+            <Button Grid.Column="4" Name="Minimise" Theme="{StaticResource DbxToolButton}" Classes="mini head" Margin="2,0,-4,0"
+                    Command="{Binding ToggleMinimisedCommand}" ToolTip.Tip="{Binding MinimiseTip}"
+                    AutomationProperties.Name="{Binding MinimiseName}">
+              <Panel>
+                <PathIcon Classes="dim" Data="{StaticResource IconChevronRight}" Width="12" Height="12" IsVisible="{Binding IsMinimised}" />
+                <PathIcon Classes="dim" Data="{StaticResource IconChevronDown}" Width="12" Height="12" IsVisible="{Binding !IsMinimised}" />
+              </Panel>
+            </Button>
           </Grid>
           <!-- as wide as its content, so the badge follows the name; a long name is trimmed -->
           <!-- the change mark has the end of this line: beside the label it would trim it -->
-          <Grid ColumnDefinitions="*,Auto">
+          <Grid ColumnDefinitions="*,Auto,Auto" MinHeight="22">
             <DockPanel HorizontalAlignment="Left" Height="20">
               <Border DockPanel.Dock="Left" Width="3" Height="12" CornerRadius="{DynamicResource DbxRadiusXs}" Background="{Binding ChipColor}" />
               <views:EngineIcon DockPanel.Dock="Left" Kind="{Binding Kind}" Width="11" Height="11" Margin="6,0,5,0" />
@@ -131,7 +155,32 @@
               <TextBlock Classes="dim small" Text="{Binding ConnectionName}" ToolTip.Tip="{Binding ConnectionName}"
                          TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
             </DockPanel>
-            <Button Grid.Column="1" Classes="mark" Margin="6,0,0,0" IsVisible="{Binding ChangeMark, Converter={x:Static ObjectConverters.IsNotNull}}"
+            <!-- minimised: how the action went, in place of the status lines -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" Margin="6,0,0,0" IsVisible="{Binding IsMinimised}">
+              <PathIcon Classes="spin" Data="{StaticResource IconRefresh}" Width="12" Height="12" IsVisible="{Binding IsRunning}" />
+              <PathIcon Width="12" Height="12" Data="{StaticResource IconWarning}" Foreground="{DynamicResource DbxWarn}"
+                        Background="Transparent" IsVisible="{Binding ShowsBlockedInHeader}" ToolTip.Tip="{Binding DisabledReason}"
+                        AutomationProperties.Name="{Binding DisabledReason}" />
+              <Border Classes="badge error" IsVisible="{Binding ShowsFailureInHeader}" ToolTip.Tip="{Binding FailureText}"
+                      AutomationProperties.Name="{Binding FailureText}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Width="11" Height="11" Data="{StaticResource IconError}" />
+                  <TextBlock Text="Failed" />
+                </StackPanel>
+              </Border>
+              <Border Classes="badge verdict" Classes.success="{Binding VerdictPassed}" Classes.error="{Binding VerdictFailed}"
+                      Classes.warn="{Binding VerdictWarns}" IsVisible="{Binding ShowsVerdictInHeader}" ToolTip.Tip="{Binding VerdictTip}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Width="11" Height="11" Data="{StaticResource IconCheck}" IsVisible="{Binding VerdictPassed}" />
+                  <PathIcon Width="11" Height="11" Data="{StaticResource IconError}" IsVisible="{Binding VerdictFailed}" />
+                  <PathIcon Width="11" Height="11" Data="{StaticResource IconWarning}" IsVisible="{Binding VerdictWarns}" />
+                  <TextBlock Text="{Binding VerdictText}" TextTrimming="CharacterEllipsis" MaxWidth="120" />
+                </StackPanel>
+              </Border>
+              <TextBlock Classes="dim small" Text="{Binding StatusText}" ToolTip.Tip="{Binding StatusText}" MaxWidth="140"
+                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding ShowsStatusInHeader}" />
+            </StackPanel>
+            <Button Grid.Column="2" Classes="mark" Margin="6,0,0,0" IsVisible="{Binding ChangeMark, Converter={x:Static ObjectConverters.IsNotNull}}"
                     Command="{Binding DismissMarkCommand}" ToolTip.Tip="Changed since you last saw it. Click to dismiss."
                     AutomationProperties.Name="{Binding DismissName}">
               <Border Classes="badge info">
@@ -140,11 +189,10 @@
             </Button>
           </Grid>
           <TextBlock Classes="small" Text="{Binding Description}" ToolTip.Tip="{Binding Description}" TextWrapping="Wrap" MaxLines="2"
-                     TextTrimming="CharacterEllipsis"
-                     IsVisible="{Binding Description, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                     TextTrimming="CharacterEllipsis" IsVisible="{Binding ShowsDescription}" />
         </StackPanel>
 
-        <Border Grid.Row="1" Classes="sqlwell" IsVisible="{Binding IsSqlVisible}" Margin="0,8,0,0">
+        <Border Grid.Row="1" Classes="sqlwell" IsVisible="{Binding ShowsSql}" Margin="0,8,0,0">
           <ScrollViewer MaxHeight="{Binding $parent[views:ActionTileView].SqlMaxHeight}" HorizontalScrollBarVisibility="Auto"
                         VerticalScrollBarVisibility="Auto">
             <SelectableTextBlock Text="{Binding Sql}" Margin="8,6" Background="Transparent" FontFamily="{DynamicResource DbxMonoFont}"
@@ -152,7 +200,7 @@
           </ScrollViewer>
         </Border>
 
-        <StackPanel Name="ActionsPart" Grid.Row="2" Spacing="6" Margin="0,8,0,0">
+        <StackPanel Name="ActionsPart" Grid.Row="2" Spacing="6" Margin="0,8,0,0" IsVisible="{Binding !IsMinimised}">
           <Border Classes="banner warn compact" IsVisible="{Binding IsBlocked}">
             <TextBlock Classes="small" Text="{Binding DisabledReason}" TextWrapping="Wrap" />
           </Border>
@@ -305,9 +353,9 @@
     <Border Name="ResizeRight" Classes="resize" Tag="x" HorizontalAlignment="Right" Width="7" Margin="0,8,0,12"
             Cursor="SizeWestEast" IsVisible="{Binding !IsEnlarged}" />
     <Border Name="ResizeBottom" Classes="resize" Tag="y" VerticalAlignment="Bottom" Height="6" Margin="8,0,14,0"
-            Cursor="SizeNorthSouth" IsVisible="{Binding !IsEnlarged}" />
+            Cursor="SizeNorthSouth" IsVisible="{Binding CanResizeHeight}" />
     <Border Name="ResizeCorner" Classes="resize" Tag="xy" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="12" Height="12"
-            Cursor="BottomRightCorner" IsVisible="{Binding !IsEnlarged}"
+            Cursor="BottomRightCorner" IsVisible="{Binding CanResizeHeight}"
             ToolTip.Tip="Drag to resize (Shift+Alt+arrows). Double-click: automatic size">
       <Path Classes="corner" Data="M 7,0 L 0,7 M 7,4 L 4,7" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,3,3" />
     </Border>

@@ -49,7 +49,7 @@ public sealed partial class ActionTabViewModel
         {
             if (action.Id is null)
             {
-                var card = NewCard(action, Guid.NewGuid(), action.Description, action.Sql!, action.Width ?? width, showSql: false, height: null, action.Checks);
+                var card = NewCard(action, Guid.NewGuid(), action.Description, action.Sql!, action.Width ?? width, showSql: false, height: null, minimised: false, action.Checks);
                 target.Add((card, card.Width, NewMark));
                 added++;
                 continue;
@@ -79,7 +79,7 @@ public sealed partial class ActionTabViewModel
             if (sql.Length < old.Sql.Length && old.Sql.Length > 1_000 && old.Sql.StartsWith(sql.TrimEnd(), StringComparison.Ordinal))
                 return $"The SQL of \"{old.Label}\" is only the start of the one there is: leave 'sql' out to keep it.";
             var replacement = NewCard(action, old.Id, description, sql, action.Width ?? old.Width, old.IsSqlVisible, old.TileHeight,
-                checks);
+                old.IsMinimised, checks);
             target.Add((replacement, replacement.Width, old.ChangeMark == NewMark ? NewMark : ChangedMark));
             changed++;
         }
@@ -100,12 +100,12 @@ public sealed partial class ActionTabViewModel
         $"\"{card.Label}\" is running: it cannot be changed or removed until it ends. Nothing was changed.";
 
     private ActionCardViewModel NewCard(ProposedAction action, Guid id, string? description, string sql, TileWidth width, bool showSql, int? height,
-        ActionChecks? checks)
+        bool minimised, ActionChecks? checks)
     {
         var card = new ActionCard(action.Label, description is { Length: > 0 } ? description : null,
             action.Connection.Id, action.Connection.Name, sql)
         {
-            Width = width, ShowSql = showSql, Height = height, Checks = checks is { IsEmpty: false } ? checks : null,
+            Width = width, ShowSql = showSql, Height = height, Minimised = minimised, Checks = checks is { IsEmpty: false } ? checks : null,
         };
         return new ActionCardViewModel(card, action.Connection, _hooks, width) { Id = id };
     }

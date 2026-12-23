@@ -48,6 +48,15 @@ public sealed class ActionSheetTests
     }
 
     [Fact]
+    public void Minimised_IsOptional_AndKeptWhenWritten()
+    {
+        Assert.False(ActionSheetFile.Parse(Json(new[] { RawCard() })).Actions[0].Minimised);
+        Assert.DoesNotContain("minimised", ActionSheetFile.Serialize(new ActionSheet("t", [Card()])));
+        var json = ActionSheetFile.Serialize(new ActionSheet("t", [Card() with { Minimised = true }]));
+        Assert.True(ActionSheetFile.Parse(json).Actions[0].Minimised);
+    }
+
+    [Fact]
     public void Layout_IsOptional_AndKeptWhenWritten()
     {
         var old = ActionSheetFile.Parse(Json(new[] { RawCard() })).Actions[0];

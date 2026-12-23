@@ -30,6 +30,10 @@ enlarge; the status line (with collapse and clear); errors and result grids of b
 - The SQL is folded by default, per tile; **Show all SQL** / **Hide all SQL** on the toolbar.
 - A tile is moved by dragging its header (insertion line, the list scrolls near the edges, `Esc` cancels) or with
   `Alt+arrows`; `Shift+Alt+Left` / `Right` change its width. Moving keeps results and runs.
+- A tile is minimised to its header (chevron, double click on the header, `Alt+M`; all of them from the toolbar or
+  `Shift+Alt+M`): grip, label, badge, connection, Run / Stop, then the verdict, the status or **Failed** (error as
+  tooltip), and the change mark. It keeps its width, size, result and run; running it does not restore it. No height
+  resize while minimised. Saved in the file, a layout change like the others.
 - An enlarged tile takes the whole tab to read its result (`Esc` returns); it is not saved.
 
 - Nothing runs when the tab opens or when a file is opened.
@@ -87,12 +91,12 @@ back, never a verdict or a result.
 ## Files
 
 - Extension `.dbxactions`, UTF-8 JSON: `{ "version": 1, "title", "actions": [{ "label", "description",
-  "connectionId", "connectionName", "sql", "width", "columns", "height", "showSql" }] }`. No secrets, no results. `width` and `showSql` are
+  "connectionId", "connectionName", "sql", "width", "columns", "height", "showSql", "minimised" }] }`. No secrets, no results. `width`, `showSql` and `minimised` are
   optional (files without them still load, the version stays 1); a width that is no preset is written as `columns`,
   which an older build ignores, as `height`; the order of `actions` is the order of the tiles.
 - A connection is found by id, else by name when exactly one saved connection has that name (files shared by Git).
 - `Ctrl+S` saves (first time: the library "Save script" dialog), **Save as** works too. A tab from Claude is unsaved
-  until then: closing it asks Save / Discard. A saved tab is dirty while its layout (order, widths, unfolded SQL) differs
+  until then: closing it asks Save / Discard. A saved tab is dirty while its layout (order, widths, unfolded SQL, minimised) differs
   from the file, and asks the same way; putting the layout back makes it clean.
 - The script library lists `.dbxactions` files; **Open script file…**, the tree, recent files, reopen closed tab and
   session restore open them as action tabs.

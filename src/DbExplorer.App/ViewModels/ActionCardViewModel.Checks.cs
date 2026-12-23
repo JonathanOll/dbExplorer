@@ -20,7 +20,8 @@ public sealed partial class ActionCardViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasVerdict), nameof(VerdictText), nameof(VerdictPassed), nameof(VerdictFailed),
         nameof(VerdictWarns), nameof(VerdictTip), nameof(VerdictErrors), nameof(HasFilter), nameof(AllText), nameof(FailuresText),
-        nameof(OkText))]
+        nameof(OkText),
+        nameof(ShowsVerdictInHeader), nameof(ShowsStatusInHeader))]
     private CheckReport? _verdict;
 
     public bool HasVerdict => Verdict is not null;

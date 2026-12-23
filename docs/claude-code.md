@@ -103,6 +103,13 @@ to use (never production, never DynamoDB). Query parameters are not supported: t
 
 ![Resized tiles](ui/after/action-tab-resized-light.png)
 
+- **Minimise** a tile with the chevron in its header, a double click on the header or `Alt+M`: only the header stays,
+  with **Run** / **Stop** and how the last run went (verdict, status or **Failed**, with the error in its tooltip). It
+  keeps its width, its result and its size, and running it does not open it. **Minimise all** / **Restore all** on the
+  toolbar (`Shift+Alt+M`) does every tile.
+
+![Minimised tiles](ui/after/action-tab-minimised-light.png)
+
 - **Enlarge** a tile to read a large result (`Esc` goes back). A result can be folded or cleared under its status line.
 
 - Nothing runs when the tab opens, or when a saved one is opened.
@@ -114,7 +121,7 @@ to use (never production, never DynamoDB). Query parameters are not supported: t
 - Each run has its own connection, statements autocommit and the first error stops the tile. A transaction the SQL leaves
   open is rolled back.
 - The result shows in the tile (at most 20 statements, errors and result sets first) and is not sent to Claude.
-- The tab, with its order, tile sizes and unfolded SQL, can be [saved to a file](scripts.md#action-files) with **Save** or
+- The tab, with its order, tile sizes, unfolded SQL and minimised tiles, can be [saved to a file](scripts.md#action-files) with **Save** or
   **Save as…**. Saved or not, it is still there after closing and reopening dbExplorer.
 
 ### Checks: green or red

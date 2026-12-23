@@ -18,6 +18,7 @@ public partial class ActionTabView
 
     private (ActionTileView Tile, Point Start)? _press;
     private bool _dragging;
+    private bool _dragged;   // the last press became a drag: the next one is not the second half of a double click
     private TileDrop? _drop;
     private Point _pointer;   // relative to the scroll viewer
     private DispatcherTimer? _scrollTimer;
@@ -39,10 +40,21 @@ public partial class ActionTabView
     private void OnDragPressed(object? sender, PointerPressedEventArgs e)
     {
         CancelDrag();
+        var afterDrag = _dragged;
+        _dragged = false;
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || e.KeyModifiers != KeyModifiers.None) return;
         var source = e.Source as Visual;
         var header = source?.GetSelfAndVisualAncestors().OfType<Grid>().FirstOrDefault(g => g.Name == "Header");
         if (header?.FindAncestorOfType<ActionTileView>() is not { } tile) return;
+        // The header's buttons are clicked, not dragged.
+        if (source!.FindAncestorOfType<Button>(includeSelf: true) is not null) return;
+        if (e.ClickCount == 2 && !afterDrag && tile.DataContext is ActionCardViewModel card)
+        {
+            tile.Focus(NavigationMethod.Pointer);
+            card.ToggleMinimisedCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
         tile.Focus(NavigationMethod.Pointer);   // so that Escape and Alt+arrows reach it
         if (_tab is { Enlarged: null }) _press = (tile, e.GetPosition(Tiles));
     }
@@ -55,7 +67,7 @@ public partial class ActionTabView
         if (!_dragging)
         {
             if (Math.Abs(at.X - press.Start.X) < DragThreshold && Math.Abs(at.Y - press.Start.Y) < DragThreshold) return;
-            _dragging = true;
+            _dragging = _dragged = true;
             press.Tile.Opacity = 0.5;
             e.Pointer.Capture(this);
             _scrollTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(30), DispatcherPriority.Normal, (_, _) => AutoScroll());

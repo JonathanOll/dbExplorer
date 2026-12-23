@@ -358,6 +358,7 @@ internal static partial class Scenes
         ("action-tab-claude", ActionTabChangedByClaude),
         ("action-tab-resized", ActionTabResized),
         ("action-tab-checks", ActionTabChecks),
+        ("action-tab-minimised", ActionTabMinimised),
         ("script-parameters", ScriptParametersScene),
         ("script-multicursor", ScriptMultiCursor),
         ("script-signature", ScriptSignature),
@@ -791,6 +792,31 @@ internal static partial class Scenes
         d.Window.Show();
         Pump();
         foreach (var card in tab.Cards) await card.RunCommand.ExecuteAsync(null);
+        await Settle();
+        return null;
+    }
+
+    // Minimised tiles (a verdict, a failure, a status, idle) among open ones.
+    private static async Task<Window?> ActionTabMinimised(Demo d)
+    {
+        await ActionTabChecks(d);
+        var tab = (ActionTabViewModel)d.Main.ActiveTab!;
+        tab.Cards[0].IsMinimised = tab.Cards[3].IsMinimised = true;
+        var shop = d.Shop;
+        d.Main.OpenActionSheet(new ActionSheet("Loyalty clean-up",
+        [
+            new("Check VIP flags", "Flag expected from the credit.", shop.Id, shop.Name, "SELECT name, vip AS expected, vip AS actual FROM customers LIMIT 3;")
+                { Width = TileWidth.Third, Minimised = true, Checks = tab.Cards[0].Checks },
+            new("Delete old audit rows", null, shop.Id, shop.Name, "DELETE FROM audit_log WHERE at < '2000-01-01';")
+                { Width = TileWidth.Third, Minimised = true },
+            new("Read a missing table", null, shop.Id, shop.Name, "SELECT * FROM missing_table;") { Width = TileWidth.Third, Minimised = true },
+            new("Count customers", "Stays open next to the minimised ones.", shop.Id, shop.Name, "SELECT COUNT(*) AS n FROM customers;")
+                { Width = TileWidth.Half },
+            new("Count orders", null, shop.Id, shop.Name, "SELECT COUNT(*) AS n FROM orders;") { Width = TileWidth.Half, Minimised = true },
+        ]), null);
+        var second = (ActionTabViewModel)d.Main.ActiveTab!;
+        Pump();
+        foreach (var card in second.Cards.Where(c => !c.IsDestructive)) await card.RunCommand.ExecuteAsync(null);
         await Settle();
         return null;
     }

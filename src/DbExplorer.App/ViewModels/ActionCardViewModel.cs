@@ -28,6 +28,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
         _width = width;
         _tileHeight = action.Height;
         _isSqlVisible = action.ShowSql;
+        _isMinimised = action.Minimised;
         _action = action;
         _hooks = hooks;
         _connectionId = connection?.Id ?? boundId;
@@ -106,14 +107,14 @@ public sealed partial class ActionCardViewModel : ObservableObject
     public bool IsFull => Width == TileWidth.Full;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SqlTip))]
+    [NotifyPropertyChangedFor(nameof(SqlTip), nameof(ShowsSql))]
     private bool _isSqlVisible;
 
     public string SqlTip => IsSqlVisible ? "Hide the SQL" : "Show the SQL";
 
     /// <summary>The tile takes the whole tab, to read its result; not saved.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(EnlargeTip))]
+    [NotifyPropertyChangedFor(nameof(EnlargeTip), nameof(CanResizeHeight))]
     private bool _isEnlarged;
 
     public string EnlargeTip => IsEnlarged ? "Back to all tiles (Esc)" : "Enlarge this tile";
@@ -126,7 +127,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
 
     public bool HasResults => Results.Count > 0 || MoreResultsText is not null;
 
-    public bool ShowsResults => HasResults && !IsResultsCollapsed;
+    public bool ShowsResults => HasResults && !IsResultsCollapsed && !IsMinimised;
 
     public bool CanClear => HasFooter && !IsRunning;
 
@@ -180,6 +181,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
         if (IsRunning) return;
         StatusText = null;
         ErrorMessage = null;
+        FailedStatement = null;
         MoreResultsText = null;
         ClearVerdict();
         Results.Clear();
@@ -203,7 +205,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
 
     /// <summary>Why Run is off; null when it can be pressed.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanRun), nameof(IsBlocked), nameof(RunTip), nameof(OpenTip))]
+    [NotifyPropertyChangedFor(nameof(CanRun), nameof(IsBlocked), nameof(RunTip), nameof(OpenTip), nameof(ShowsBlockedInHeader))]
     private string? _disabledReason;
 
     [ObservableProperty]
@@ -226,12 +228,13 @@ public sealed partial class ActionCardViewModel : ObservableObject
 
     /// <summary>How the last run went, in one line.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFooter), nameof(CanClear))]
+    [NotifyPropertyChangedFor(nameof(HasFooter), nameof(CanClear), nameof(ShowsStatusInHeader))]
     private string? _statusText;
 
     /// <summary>Why the run did not happen (cannot connect...); a failed statement says it in its own result.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFooter), nameof(CanClear))]
+    [NotifyPropertyChangedFor(nameof(HasFooter), nameof(CanClear), nameof(FailureText), nameof(ShowsFailureInHeader),
+        nameof(ShowsVerdictInHeader), nameof(ShowsStatusInHeader))]
     private string? _errorMessage;
 
     /// <summary>The statements of the last run that have something to show.</summary>
@@ -253,7 +256,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
     internal ActionCard ToAction()
     {
         var action = Connection is { } c && c.Id == _action.ConnectionId ? _action with { ConnectionName = c.Name } : _action;
-        return action with { Width = Width, ShowSql = IsSqlVisible, Height = TileHeight };
+        return action with { Width = Width, ShowSql = IsSqlVisible, Height = TileHeight, Minimised = IsMinimised };
     }
 
     /// <summary>Reads the connection from the saved configuration again.</summary>
@@ -305,6 +308,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
         IsResultsCollapsed = false;
         StatusText = null;
         ErrorMessage = null;
+        FailedStatement = null;
         Results.Clear();
         MoreResultsText = null;
         ClearVerdict();
@@ -396,6 +400,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
                 : $"{ran} statements completed · {((long)ms).ToString(CultureInfo.InvariantCulture)} ms";
             if (leftTransaction) StatusText += " · The transaction left open was rolled back.";
             if (failed is null) Judge(shown);
+            else FailedStatement = $"Statement {failed.Index} failed: {failed.Error}";
             if (failed is not null) _hooks.Status.Error($"{Label}: statement {failed.Index} failed: {failed.Error}");
             else _hooks.Status.Info($"{Label}: {StatusText}");
         }
