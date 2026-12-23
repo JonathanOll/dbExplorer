@@ -181,6 +181,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
         StatusText = null;
         ErrorMessage = null;
         MoreResultsText = null;
+        ClearVerdict();
         Results.Clear();
         OnOutputChanged();
     }
@@ -306,6 +307,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
         ErrorMessage = null;
         Results.Clear();
         MoreResultsText = null;
+        ClearVerdict();
         var shown = new List<StatementResultViewModel>();
         using var cts = _cts = new CancellationTokenSource();
         var ct = cts.Token;
@@ -393,6 +395,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
                 : ran == 1 && last is not null ? last.StatusText
                 : $"{ran} statements completed · {((long)ms).ToString(CultureInfo.InvariantCulture)} ms";
             if (leftTransaction) StatusText += " · The transaction left open was rolled back.";
+            if (failed is null) Judge(shown);
             if (failed is not null) _hooks.Status.Error($"{Label}: statement {failed.Index} failed: {failed.Error}");
             else _hooks.Status.Info($"{Label}: {StatusText}");
         }

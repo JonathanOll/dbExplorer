@@ -117,6 +117,25 @@ to use (never production, never DynamoDB). Query parameters are not supported: t
 - The tab, with its order, tile sizes and unfolded SQL, can be [saved to a file](scripts.md#action-files) with **Save** or
   **Save as…**. Saved or not, it is still there after closing and reopening dbExplorer.
 
+### Checks: green or red
+
+A verification step can carry rules that dbExplorer evaluates on its result, on your machine; Claude Code adds them and
+still receives no result. A rule compares a column with another column or a constant (`equals`, `not_equals`, `greater`,
+`greater_or_equal`, `less`, `less_or_equal`, `is_null`, `not_null`); `expect_rows` says how many rows the result must
+have. No expression, no code, at most 10 rules per action.
+
+![Checks](ui/after/action-tab-checks-light.png)
+
+- The rules apply to the **last** result set of the run. Compared cells are green with `✓` or red with `✗`; the tooltip
+  gives the rule and the values. The tile shows the verdict, and **All / Failures / OK** filters the rows (sort, copy and
+  export act on what is shown).
+- Numbers compare by value whatever their type (exactly; a floating point side compares as doubles). Two texts are equal
+  only when identical, and are ordered as numbers when both are numbers. A text compared with a number, date or boolean is
+  read as one. `NULL` equals `NULL` and nothing else, and has no order. What cannot be compared fails and says why.
+- A rule on a column the result does not have, or has twice, is red. No rows is not green unless a row count expects it.
+  A result cut at the row limit is never "all OK": the verdict says it is partial.
+- A failed or cancelled run has no verdict. Rules are saved with the tab.
+
 ### Changing an open action tab
 
 "Add a button that counts the orders", "change the delete script": Claude Code reads the tab in front (`get_active_tab`)

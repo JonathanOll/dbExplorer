@@ -25,6 +25,16 @@ public sealed record ActionCard(string Label, string? Description, Guid Connecti
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Height { get; init; }
 
+    /// <summary>What the result is verified against; null when nothing is.</summary>
+    [JsonIgnore]
+    public ActionChecks? Checks { get; init; }
+
+    [JsonPropertyName("checks"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ActionCheck>? Rules => Checks is { Rules.Count: > 0 } c ? c.Rules : null;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ExpectRows? ExpectRows => Checks?.Rows;
+
     /// <summary>The tile shows its SQL; folded by default.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ShowSql { get; init; }
@@ -106,6 +116,7 @@ public static class ActionSheetFile
             Width = Number(card, "columns", TileWidths.MinColumns, TileWidths.Columns) is { } columns ? (TileWidth)columns : Width(card),
             Height = Number(card, "height", TileWidths.MinHeight, TileWidths.MaxHeight),
             ShowSql = Flag(card, "showSql"),
+            Checks = ActionChecks.Parse(Element(card, "checks"), Element(card, "expectRows")) is { IsEmpty: false } checks ? checks : null,
         };
     }
 
@@ -120,6 +131,8 @@ public static class ActionSheetFile
             ? number
             : throw new FormatException($"'{name}' must be a whole number from {min} to {max}.");
     }
+
+    private static JsonElement? Element(JsonElement owner, string name) => owner.TryGetProperty(name, out var value) ? value : null;
 
     private static bool Flag(JsonElement owner, string name)
     {

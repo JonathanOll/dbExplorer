@@ -74,6 +74,16 @@ plus `id` for an action that stays. For such an action a left-out `sql`, `descri
 The promise in `docs/claude-code.md` changes: nothing runs by itself, but a button runs Claude's SQL when the user
 clicks it.
 
+## Checks
+
+`checks` (at most 10 of `{column, operator, other_column | value, label?}`) and `expect_rows` (`{operator, value}`) on an
+action, in `open_action_tab`, `update_action_tab` and the file (`checks` with `otherColumn`, `expectRows`). Declarative,
+parsed by one strict parser (`ActionChecks.Parse`), evaluated in Core (`CheckEvaluator`, comparison rules in its summary)
+on the last result set of a completed run. Verdicts: passed, failed, partial (cut result), nothing (no rows); a missing or
+ambiguous column, or no result set, is failed. Rows are filtered in place (All / Failures / OK). Left out of an update for
+an existing action (both), they stay; `checks: []` removes them. A change of rules marks the tile. Claude reads the rules
+back, never a verdict or a result.
+
 ## Files
 
 - Extension `.dbxactions`, UTF-8 JSON: `{ "version": 1, "title", "actions": [{ "label", "description",

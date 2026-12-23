@@ -10,8 +10,9 @@ namespace DbExplorer.App.ViewModels;
 /// <param name="Description">Null keeps the one there is; empty removes it.</param>
 /// <param name="Sql">Null keeps the one there is (never for a new action).</param>
 /// <param name="Width">Null keeps the one there is.</param>
+/// <param name="Checks">Null keeps the rules there are; empty removes them.</param>
 internal sealed record ProposedAction(
-    Guid? Id, ConnectionConfig Connection, string Label, string? Description, string? Sql, TileWidth? Width);
+    Guid? Id, ConnectionConfig Connection, string Label, string? Description, string? Sql, TileWidth? Width, ActionChecks? Checks);
 
 /// <summary>What Claude changes in an open tab, and the one step back.</summary>
 public sealed partial class ActionTabViewModel
@@ -45,7 +46,7 @@ public sealed partial class ActionTabViewModel
         {
             if (action.Id is null)
             {
-                var card = NewCard(action, Guid.NewGuid(), action.Description, action.Sql!, action.Width ?? width, showSql: false, height: null);
+                var card = NewCard(action, Guid.NewGuid(), action.Description, action.Sql!, action.Width ?? width, showSql: false, height: null, action.Checks);
                 target.Add((card, card.Width, NewMark));
                 added++;
                 continue;
@@ -54,7 +55,8 @@ public sealed partial class ActionTabViewModel
                 return "An action id is unknown or given twice: read the tab again with get_active_tab.";
             var description = action.Description ?? old.Description;
             var sql = action.Sql ?? old.Sql;
-            var same = action.Label == old.Label && sql == old.Sql && action.Connection.Id == old.BoundId
+            var checks = action.Checks ?? old.Checks ?? ActionChecks.None;
+            var same = checks.Equals(old.Checks ?? ActionChecks.None) && action.Label == old.Label && sql == old.Sql && action.Connection.Id == old.BoundId
                        && (description?.Trim() ?? "") == (old.Description?.Trim() ?? "");
             if (same)
             {
@@ -65,7 +67,8 @@ public sealed partial class ActionTabViewModel
             // A long SQL comes to Claude cut: sending that back would silently drop its end.
             if (sql.Length < old.Sql.Length && old.Sql.Length > 1_000 && old.Sql.StartsWith(sql.TrimEnd(), StringComparison.Ordinal))
                 return $"The SQL of \"{old.Label}\" is only the start of the one there is: leave 'sql' out to keep it.";
-            var replacement = NewCard(action, old.Id, description, sql, action.Width ?? old.Width, old.IsSqlVisible, old.TileHeight);
+            var replacement = NewCard(action, old.Id, description, sql, action.Width ?? old.Width, old.IsSqlVisible, old.TileHeight,
+                checks);
             target.Add((replacement, replacement.Width, old.ChangeMark == NewMark ? NewMark : ChangedMark));
             changed++;
         }
@@ -85,10 +88,14 @@ public sealed partial class ActionTabViewModel
     private static string Running(ActionCardViewModel card) =>
         $"\"{card.Label}\" is running: it cannot be changed or removed until it ends. Nothing was changed.";
 
-    private ActionCardViewModel NewCard(ProposedAction action, Guid id, string? description, string sql, TileWidth width, bool showSql, int? height)
+    private ActionCardViewModel NewCard(ProposedAction action, Guid id, string? description, string sql, TileWidth width, bool showSql, int? height,
+        ActionChecks? checks)
     {
         var card = new ActionCard(action.Label, description is { Length: > 0 } ? description : null,
-            action.Connection.Id, action.Connection.Name, sql) { Width = width, ShowSql = showSql, Height = height };
+            action.Connection.Id, action.Connection.Name, sql)
+        {
+            Width = width, ShowSql = showSql, Height = height, Checks = checks is { IsEmpty: false } ? checks : null,
+        };
         return new ActionCardViewModel(card, action.Connection, _hooks, width) { Id = id };
     }
 

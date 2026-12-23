@@ -2,10 +2,10 @@ using DbExplorer.Core.Comparing;
 
 namespace DbExplorer.App.ViewModels;
 
-/// <summary>How a cell of a comparison is marked (always with text or a text style too, never by colour alone).</summary>
-public enum CellMark { None, Changed, Added, Removed }
+/// <summary>How a cell is marked, by a comparison or a check (always with text or a text style too, never by colour alone).</summary>
+public enum CellMark { None, Changed, Added, Removed, Passed, Failed }
 
-/// <summary>A grid row whose cells carry a comparison mark.</summary>
+/// <summary>A grid row whose cells carry a mark.</summary>
 public interface IMarkedRow
 {
     object?[] Values { get; }

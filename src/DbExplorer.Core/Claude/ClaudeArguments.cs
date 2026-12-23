@@ -42,6 +42,9 @@ internal sealed class ClaudeArguments
             : throw new ClaudeRefusedException($"Each item of '{name}' must be an object.")).ToList();
     }
 
+    /// <summary>A structured argument, for its own parser; null when it is not given.</summary>
+    public JsonElement? Raw(string name) => _values.TryGetValue(name, out var value) ? value : null;
+
     public string Required(string name, int maxLength = 500) =>
         Optional(name, maxLength) is { Length: > 0 } value ? value : throw new ClaudeRefusedException($"The argument '{name}' is required.");
 

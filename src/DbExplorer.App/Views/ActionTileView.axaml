@@ -26,6 +26,12 @@
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
+    <Style Selector="ToggleButton.segment.small">
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="{DynamicResource DbxBadgeFontSize}" />
+    </Style>
     <Style Selector="Border.resize">
       <Setter Property="Background" Value="Transparent" />
     </Style>
@@ -199,7 +205,8 @@
             <PathIcon Classes="spin" Data="{StaticResource IconRefresh}" Width="12" Height="12" Margin="0,0,6,0" IsVisible="{Binding IsRunning}" />
             <TextBlock Grid.Column="1" Classes="dim small" Text="{Binding StatusText}" ToolTip.Tip="{Binding StatusText}"
                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" Classes="faint small" Text="Not run yet" VerticalAlignment="Center" IsVisible="{Binding !HasFooter}" />
+            <TextBlock Grid.Column="1" Classes="faint small" Text="{Binding IdleText}" ToolTip.Tip="{Binding IdleTip}"
+                       VerticalAlignment="Center" HorizontalAlignment="Left" IsVisible="{Binding !HasFooter}" />
             <Button Grid.Column="2" Theme="{StaticResource DbxToolButton}" Classes="mini" IsVisible="{Binding HasResults}"
                     Command="{Binding ToggleResultsCommand}" ToolTip.Tip="{Binding ResultsTip}" AutomationProperties.Name="{Binding ResultsName}">
               <Panel>
@@ -211,6 +218,29 @@
                     Command="{Binding ClearResultsCommand}" IsVisible="{Binding CanClear}"
                     ToolTip.Tip="Clear the result" AutomationProperties.Name="{Binding ClearName}" />
           </Grid>
+
+          <!-- the verdict of the checks: words and an icon, the colour is not the only sign -->
+          <WrapPanel IsVisible="{Binding HasVerdict}" ItemSpacing="8" LineSpacing="4">
+            <Border Classes="badge verdict" Classes.success="{Binding VerdictPassed}" Classes.error="{Binding VerdictFailed}"
+                    Classes.warn="{Binding VerdictWarns}" ToolTip.Tip="{Binding VerdictTip}" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <PathIcon Width="11" Height="11" Data="{StaticResource IconCheck}" IsVisible="{Binding VerdictPassed}" />
+                <PathIcon Width="11" Height="11" Data="{StaticResource IconError}" IsVisible="{Binding VerdictFailed}" />
+                <PathIcon Width="11" Height="11" Data="{StaticResource IconWarning}" IsVisible="{Binding VerdictWarns}" />
+                <TextBlock Text="{Binding VerdictText}" TextWrapping="Wrap" MaxWidth="360" />
+              </StackPanel>
+            </Border>
+            <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding HasFilter}" AutomationProperties.Name="{Binding FilterName}">
+              <ToggleButton Classes="segment small" Content="{Binding AllText}" IsChecked="{Binding IsFilterAll, Mode=OneWay}"
+                            Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:CheckFilter.All}" />
+              <ToggleButton Classes="segment small" Content="{Binding FailuresText}" IsChecked="{Binding IsFilterFailures, Mode=OneWay}"
+                            Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:CheckFilter.Failures}" />
+              <ToggleButton Classes="segment small" Content="{Binding OkText}" IsChecked="{Binding IsFilterOk, Mode=OneWay}"
+                            Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:CheckFilter.Ok}" />
+            </StackPanel>
+          </WrapPanel>
+          <TextBlock Classes="small" Foreground="{DynamicResource DbxError}" Text="{Binding VerdictErrors}" TextWrapping="Wrap"
+                     IsVisible="{Binding VerdictErrors, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
           <Border Classes="banner error compact" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
             <SelectableTextBlock Classes="small" Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
@@ -256,7 +286,7 @@
                         <DataTemplate x:DataType="vm:ResultSetViewModel">
                           <Border Classes="resultframe">
                             <views:ResultGrid MaxHeight="{Binding $parent[views:ActionTileView].GridMaxHeight}"
-                                              Columns="{Binding Columns}" ItemsSource="{Binding Rows}" />
+                                              ClientSort="True" Columns="{Binding Columns}" ItemsSource="{Binding GridRows}" />
                           </Border>
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>

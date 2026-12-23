@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
+using DbExplorer.Core.Scripting;
 
 namespace DbExplorer.Core.Claude;
 
@@ -23,7 +24,11 @@ public sealed record ClaudeAppRequest(string Op, Guid? ConnectionId = null, stri
 /// <param name="Id">In an update, the action of the tab this one is; null for a new one. What an existing action leaves null
 /// (description, SQL, width) stays as it is.</param>
 public sealed record ClaudeAction(Guid ConnectionId, string Label, string? Description, string? Sql, string? Width = null,
-    Guid? Id = null);
+    Guid? Id = null)
+{
+    /// <summary>Rules on the result; null in an update keeps those of the action.</summary>
+    public ActionChecks? Checks { get; init; }
+}
 
 /// <summary>The action tab in front of the user, without any result.</summary>
 public sealed record ClaudeActionTab(Guid TabId, string Title, IReadOnlyList<ClaudeActionInfo> Actions)
@@ -52,7 +57,8 @@ public sealed record ClaudeActionTab(Guid TabId, string Title, IReadOnlyList<Cla
 }
 
 public sealed record ClaudeActionInfo(Guid Id, Guid ConnectionId, string ConnectionName, string Label, string? Description,
-    string Sql, string? Width, bool SqlCut = false);
+    string Sql, string? Width, bool SqlCut = false,
+    ActionChecks? Checks = null);
 
 /// <summary>The script tab in front of the user.</summary>
 /// <param name="LastError">The error of the tab's last run; null when there is none or it may not be shared.</param>

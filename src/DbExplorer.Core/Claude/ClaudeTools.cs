@@ -391,7 +391,10 @@ public sealed class ClaudeTools(
             var width = item.Optional("width");
             if (width is not null && TileWidths.Parse(width) is null)
                 throw new ClaudeRefusedException($"The argument 'width' is one of: {string.Join(", ", TileWidths.Names)}.");
-            actions.Add(new ClaudeAction(connection.Id, label, item.Optional("description"), sql, width, id));
+            ActionChecks? checks;
+            try { checks = ActionChecks.Parse(item.Raw("checks"), item.Raw("expect_rows"), "other_column"); }
+            catch (FormatException e) { throw new ClaudeRefusedException(e.Message); }
+            actions.Add(new ClaudeAction(connection.Id, label, item.Optional("description"), sql, width, id) { Checks = checks });
             if (!names.Contains(connection.Name)) names.Add(connection.Name);
             call.Detail = string.Join("\n", actions.Select(a => $"{a.Label}: {a.Sql ?? "(SQL unchanged)"}"));
         }
@@ -442,9 +445,25 @@ public sealed class ClaudeTools(
             if (action.Width is { } size) item["width"] = size;   // none for a size the user chose with the mouse
             if (action.Description is { } description) item["description"] = Scrub(description);
             if (action.SqlCut) item["sql_cut"] = true;
+            if (action.Checks is { Rules.Count: > 0 } checks)
+                item["checks"] = new JsonArray(checks.Rules.Select(r => (JsonNode?)Rule(r, Scrub)).ToArray());
+            if (action.Checks?.Rows is { } rows)
+                item["expect_rows"] = new JsonObject { ["operator"] = Operator(rows.Operator), ["value"] = rows.Value };
             list.Add((JsonNode)item);
         }
         return ClaudeText.Json(new JsonObject { ["tab"] = tab.TabId.ToString(), ["title"] = Scrub(tab.Title), ["actions"] = list });
+    }
+
+    private static string Operator(CheckOperator op) => JsonNamingPolicy.SnakeCaseLower.ConvertName(op.ToString());
+
+    private static JsonObject Rule(ActionCheck rule, Func<string, string> scrub)
+    {
+        var item = new JsonObject { ["column"] = scrub(rule.Column), ["operator"] = Operator(rule.Operator) };
+        if (rule.OtherColumn is { } other) item["other_column"] = scrub(other);
+        if (rule.Value is { } value)
+            item["value"] = value.Kind == CheckValueKind.Text ? JsonValue.Create(scrub(value.Text)) : JsonNode.Parse(value.Text);
+        if (rule.Label is { } label) item["label"] = scrub(label);
+        return item;
     }
 
     private async Task<string> ActiveTabAsync(AppConfig config, Call call, CancellationToken ct)

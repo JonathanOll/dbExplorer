@@ -21,6 +21,8 @@ internal static class CellBrushes
     public static IBrush Edited => Get("DbxCellEdited");
     public static IBrush NewRow => Get("DbxCellNew");
     public static IBrush Deleted => Get("DbxCellDeleted");
+    public static IBrush Passed => Get("DbxSuccessBg");
+    public static IBrush Failed => Get("DbxErrorBg");
     public static IBrush Link => Get("DbxLink");
     public static IBrush Faint => Get("DbxTextFaint");
 
@@ -145,8 +147,13 @@ public sealed class GridCell : TextBlock
             CellMark.Changed => CellBrushes.Edited,
             CellMark.Added => CellBrushes.NewRow,
             CellMark.Removed => CellBrushes.Deleted,
+            CellMark.Passed => CellBrushes.Passed,
+            CellMark.Failed => CellBrushes.Failed,
             _ => Brushes.Transparent,
         };
+        // Only drawn: copy and export take the values.
+        if (mark is CellMark.Passed or CellMark.Failed) Text = (mark == CellMark.Passed ? "✓ " : "✗ ") + Text;
+        if (mark == CellMark.Failed) FontWeight = FontWeight.SemiBold;
         if (mark == CellMark.Removed) TextDecorations = Strike;
         if (row.TipOf(Index) is { } tip) ToolTip.SetTip(this, tip);
     }

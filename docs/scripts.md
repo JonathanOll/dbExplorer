@@ -30,7 +30,8 @@ names in natural order (`q2` before `q10`).
 
 An [action tab](claude-code.md#action-tabs) (buttons proposed by Claude, each with its SQL and connection) is saved as a
 `.dbxactions` file: UTF-8 JSON with the title and, per button, the label, description, connection (id and name), SQL, and
-the layout of its tile (width, height, SQL shown). The order of the buttons is the order of the tiles.
+the layout of its tile (width, height, SQL shown), and the
+checks on its result when it has any. The order of the buttons is the order of the tiles.
 It holds no connection password and no result, so it can be shared through Git; what is written in the SQL itself is in the
 file as is.
 

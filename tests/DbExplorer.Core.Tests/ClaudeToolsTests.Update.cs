@@ -1,4 +1,5 @@
 using DbExplorer.Core.Claude;
+using DbExplorer.Core.Scripting;
 
 namespace DbExplorer.Core.Tests;
 
@@ -88,6 +89,38 @@ public sealed partial class ClaudeToolsTests
         })
             await Refused("update_action_tab", arguments);
         Assert.Empty(_app.Requests);
+    }
+
+    [Fact]
+    public async Task Checks_AreSent_AndReadBack()
+    {
+        _app.Reply = new ClaudeAppReply(true);
+        var checks = new object[] { new { column = "got", @operator = "equals", other_column = "want" } };
+        var rows = new { @operator = "equals", value = 0 };
+
+        var reply = await Call("open_action_tab", new
+        {
+            actions = new object[] { new { label = "a", connection = "schema", sql = "select 1", checks, expect_rows = rows } },
+        });
+
+        Assert.False(reply.IsError, reply.Text);
+        var sent = Assert.Single(_app.Requests).Actions![0].Checks!;
+        Assert.Equal(new ActionChecks([new ActionCheck("got", CheckOperator.Equals, "want")], new ExpectRows(CheckOperator.Equals, 0)), sent);
+
+        var tab = ActionTab(_data.Id);
+        _app.Reply = new ClaudeAppReply(true) { ActionTab = tab with { Actions = [tab.Actions[0] with { Checks = sent }] } };
+        var action = (await Ok("get_active_tab")).GetProperty("actions")[0];
+        Assert.Equal("want", action.GetProperty("checks")[0].GetProperty("other_column").GetString());
+        Assert.Equal("equals", action.GetProperty("expect_rows").GetProperty("operator").GetString());
+
+        _app.Reply = new ClaudeAppReply(true);
+        Assert.Contains("operator", await Refused("open_action_tab", new
+        {
+            actions = new object[]
+            {
+                new { label = "a", connection = "schema", sql = "select 1", checks = new[] { new { column = "a", @operator = "like", value = 1 } } },
+            },
+        }));
     }
 
     [Fact]

@@ -357,6 +357,7 @@ internal static partial class Scenes
         ("action-tab-enlarged", ActionTabEnlarged),
         ("action-tab-claude", ActionTabChangedByClaude),
         ("action-tab-resized", ActionTabResized),
+        ("action-tab-checks", ActionTabChecks),
         ("script-parameters", ScriptParametersScene),
         ("script-multicursor", ScriptMultiCursor),
         ("script-signature", ScriptSignature),
@@ -761,6 +762,35 @@ internal static partial class Scenes
         tab.Cards[3].IsSqlVisible = true;
         tab.Cards[3].TileHeight = 440;
         tab.Cards[4].TileHeight = 440;
+        await Settle();
+        return null;
+    }
+
+    // Verification steps: a failing comparison filtered on everything, an all-green one, an expected row count that is not met.
+    private static async Task<Window?> ActionTabChecks(Demo d)
+    {
+        await Open(d);
+        var shop = d.Shop;
+        ActionCard Card(string label, string description, TileWidth width, string sql, ActionChecks checks) =>
+            new(label, description, shop.Id, shop.Name, sql) { Width = width, Checks = checks };
+        var tab = d.Main.OpenActionSheet(new ActionSheet("Loyalty checks",
+        [
+            Card("Check VIP flags", "Flag expected from the credit, against the one stored.", TileWidth.TwoThirds,
+                "SELECT name, credit, CASE WHEN credit > 700 THEN 1 ELSE 0 END AS expected, vip AS actual\n" +
+                "FROM customers ORDER BY credit DESC LIMIT 6;",
+                new([new ActionCheck("actual", CheckOperator.Equals, "expected")])),
+            Card("No negative credit", "Lists the wrong rows: none expected.", TileWidth.Third,
+                "SELECT name, credit FROM customers WHERE credit < 0;", new([], new ExpectRows(CheckOperator.Equals, 0))),
+            Card("Top credits are positive", "Every credit above zero.", TileWidth.TwoThirds,
+                "SELECT name, credit FROM customers ORDER BY credit DESC LIMIT 3;",
+                new([new ActionCheck("credit", CheckOperator.Greater, Value: new CheckValue("0", CheckValueKind.Number))])),
+            Card("Check a renamed column", "A rule on a column the result does not have.", TileWidth.Third,
+                "SELECT COUNT(*) AS customers FROM customers;", new([new ActionCheck("total", CheckOperator.NotNull)])),
+        ]), null)!;
+        d.Window.Height = 1000;
+        d.Window.Show();
+        Pump();
+        foreach (var card in tab.Cards) await card.RunCommand.ExecuteAsync(null);
         await Settle();
         return null;
     }

@@ -136,7 +136,8 @@ public partial class MainViewModel
         if (TooManyProposals() is { } full) return full;
 
         var cards = proposals.Select(p => new ActionCard(p.Label, p.Description is { Length: > 0 } d ? d : null,
-            p.Connection.Id, p.Connection.Name, p.Sql!) { Width = p.Width }).ToList();
+            p.Connection.Id, p.Connection.Name, p.Sql!) { Width = p.Width, Checks = p.Checks is { IsEmpty: false } checks ? checks : null })
+            .ToList();
         if (CreateActionTab(new ActionSheet(ProposedTitle(request) ?? "", cards), fromClaude: true) is not { } tab)
             return new ClaudeAppReply(false, "These connections no longer exist.");
         _proposedTabs.Add(tab.Id);
@@ -196,8 +197,11 @@ public partial class MainViewModel
             if (description is { Length: > 500 }) description = description[..500];
             if (action.Width is not null && TileWidths.Parse(action.Width) is null)
                 return new ClaudeAppReply(false, "An action has an unknown width.");
+            ActionChecks? checks;
+            try { checks = action.Checks?.Validated(); }
+            catch (FormatException e) { return new ClaudeAppReply(false, e.Message); }
             proposals.Add(new ProposedAction(id, connection, label, description,
-                action.Sql is null ? null : Visible(action.Sql, keepLines: true), TileWidths.Parse(action.Width)));
+                action.Sql is null ? null : Visible(action.Sql, keepLines: true), TileWidths.Parse(action.Width), checks));
         }
         return null;
     }
@@ -214,7 +218,8 @@ public partial class MainViewModel
         if (!MayShare(tab)) return new ClaudeAppReply(false, ClaudePolicy.ActionTabUnavailable);
         // Cut here already so the reply fits the pipe even for a large file; no result, status or error is part of it.
         var actions = tab.Cards.Select(c => new ClaudeActionInfo(c.Id, c.Connection!.Id, c.ConnectionName, c.Label, c.Description,
-            c.Sql, TileWidths.IsPreset(c.Width) ? TileWidths.Name(c.Width) : null)).ToList();
+            c.Sql, TileWidths.IsPreset(c.Width) ? TileWidths.Name(c.Width) : null,
+            Checks: c.Checks)).ToList();
         return new ClaudeAppReply(true) { ActionTab = new ClaudeActionTab(tab.Id, tab.SheetTitle, actions).Cut(120_000) };
     }
 
