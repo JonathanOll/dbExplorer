@@ -157,6 +157,7 @@ public sealed class ClaudeToolsTests : IDisposable
             ("query", new { connection = wanted, sql = "select 1" }),
             ("explain", new { connection = wanted, sql = "select 1" }),
             ("open_script_tab", new { connection = wanted, sql = "select 1" }),
+            ("open_action_tab", new { actions = new[] { new { label = "a", connection = wanted, sql = "select 1" } } }),
         })
             Assert.StartsWith("No allowed connection", await Refused(tool, args));
         Assert.Empty(_app.Requests);
@@ -359,6 +360,86 @@ public sealed class ClaudeToolsTests : IDisposable
         Assert.Contains("not executed", reply.Text);
         Assert.Equal(new ClaudeAppRequest("open_script", _schema.Id, "cleanup", "delete from customer"), Assert.Single(_app.Requests));
         Assert.Equal(3, (await Ok("query", new { connection = "data", sql = "select id from customer" })).GetProperty("row_count").GetInt32());
+    }
+
+    private static object Action(string connection = "schema", string sql = "select 1", string label = "a") =>
+        new { label, connection, sql };
+
+    [Fact]
+    public async Task OpenActions_SendsEachActionWithItsConnection()
+    {
+        _app.Reply = new ClaudeAppReply(true);
+        var reply = await Call("open_action_tab", new
+        {
+            title = "test data",
+            actions = new object[]
+            {
+                new { label = "Insert", connection = "data", sql = "insert into customer values (9, 'x')", description = "one row" },
+                new { label = "Check", connection = _schema.Id.ToString(), sql = "select * from customer" },
+            },
+        });
+
+        Assert.False(reply.IsError, reply.Text);
+        Assert.Contains("Nothing was run", reply.Text);
+        var request = Assert.Single(_app.Requests);
+        Assert.Equal(ClaudeAppRequest.OpenActions, request.Op);
+        Assert.Equal("test data", request.Title);
+        Assert.Equal(
+        [
+            new ClaudeAction(_data.Id, "Insert", "one row", "insert into customer values (9, 'x')"),
+            new ClaudeAction(_schema.Id, "Check", null, "select * from customer"),
+        ], request.Actions!);
+        Assert.Equal(3, (await Ok("query", new { connection = "data", sql = "select id from customer" })).GetProperty("row_count").GetInt32());
+        var entry = _log.ReadLatest(10).Last();
+        Assert.Equal("data, schema", entry.Connection);
+        Assert.Contains("insert into customer", entry.Detail);
+    }
+
+    [Fact]
+    public async Task OpenActions_TakesItsArgumentsAsHostile()
+    {
+        _app.Reply = new ClaudeAppReply(true);
+        foreach (var arguments in new object[]
+        {
+            new { },
+            new { actions = "select 1" },
+            new { actions = Array.Empty<object>() },
+            new { actions = new object[] { "select 1" } },
+            new { actions = new object?[] { null } },
+            new { actions = Enumerable.Repeat(Action(), 21).ToArray() },
+            new { actions = new object[] { new { label = "a", connection = "schema", sql = "select 1", run = true } } },
+            new { actions = new object[] { new { label = 1, connection = "schema", sql = "select 1" } } },
+            new { actions = new object[] { new { connection = "schema", sql = "select 1" } } },
+            new { actions = new[] { Action(label: "  ") } },
+            new { actions = new[] { Action(sql: "  ") } },
+            new { actions = new[] { Action(label: new string('a', 81)) } },
+            new { actions = new[] { Action(sql: new string('a', 100_001)) } },
+            new { actions = new object[] { new { label = "a", connection = "schema", sql = "select 1", description = new string('a', 501) } } },
+            new { actions = new[] { Action(), Action("prod") } },
+            new { title = new string('a', 61), actions = new[] { Action() } },
+        })
+            await Refused("open_action_tab", arguments);
+
+        AllowDynamo();
+        Assert.Equal("DynamoDB is not supported by Claude Code access yet.",
+            await Refused("open_action_tab", new { actions = new[] { Action("dynamo") } }));
+        Assert.Empty(_app.Requests);
+    }
+
+    [Fact]
+    public async Task OpenActions_TooBigForThePipe_IsRefusedWithAReason()
+    {
+        _app.Reply = new ClaudeAppReply(true);
+        var sql = new string('a', 100_000);
+        Assert.Contains("too large", await Refused("open_action_tab", new { actions = Enumerable.Repeat(Action(sql: sql), 11).ToArray() }));
+        Assert.Empty(_app.Requests);
+    }
+
+    [Fact]
+    public async Task OpenActions_SaysWhyTheAppRefused()
+    {
+        _app.Reply = new ClaudeAppReply(false, "no room");
+        Assert.Equal("no room", await Refused("open_action_tab", new { actions = new[] { Action() } }));
     }
 
     [Fact]

@@ -7,13 +7,39 @@ internal sealed class ClaudeArguments
 {
     private readonly IReadOnlyDictionary<string, JsonElement> _values;
 
+    private readonly JsonElement _known;
+
     public ClaudeArguments(IReadOnlyDictionary<string, JsonElement> values, ClaudeToolDefinition tool)
+        : this(values, Properties(tool)) { }
+
+    private ClaudeArguments(IReadOnlyDictionary<string, JsonElement> values, JsonElement known)
     {
         _values = values;
-        using var schema = JsonDocument.Parse(tool.InputSchema);
-        var known = schema.RootElement.GetProperty("properties");
+        _known = known;
         if (values.Keys.FirstOrDefault(k => !known.TryGetProperty(k, out _)) is { } unknown)
             throw new ClaudeRefusedException($"Unknown argument '{unknown}'.");
+    }
+
+    private static JsonElement Properties(ClaudeToolDefinition tool)
+    {
+        using var schema = JsonDocument.Parse(tool.InputSchema);
+        return schema.RootElement.GetProperty("properties").Clone();
+    }
+
+    /// <summary>A required list of 1 to <paramref name="maxItems"/> objects, each checked like the call itself.</summary>
+    public IReadOnlyList<ClaudeArguments> Objects(string name, int maxItems)
+    {
+        if (!_values.TryGetValue(name, out var value) || value.ValueKind == JsonValueKind.Null)
+            throw new ClaudeRefusedException($"The argument '{name}' is required.");
+        if (value.ValueKind != JsonValueKind.Array) throw new ClaudeRefusedException($"The argument '{name}' must be a list.");
+        var count = value.GetArrayLength();
+        if (count == 0 || count > maxItems) throw new ClaudeRefusedException($"The argument '{name}' takes 1 to {maxItems} items.");
+
+        var known = _known.GetProperty(name).GetProperty("items").GetProperty("properties");
+        return value.EnumerateArray().Select(item => item.ValueKind == JsonValueKind.Object
+            // A repeated name keeps its last value, as for the arguments of the call.
+            ? new ClaudeArguments(item.EnumerateObject().GroupBy(p => p.Name).ToDictionary(g => g.Key, g => g.Last().Value), known)
+            : throw new ClaudeRefusedException($"Each item of '{name}' must be an object.")).ToList();
     }
 
     public string Required(string name, int maxLength = 500) =>

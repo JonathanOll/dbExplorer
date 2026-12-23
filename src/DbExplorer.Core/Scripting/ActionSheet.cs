@@ -1,0 +1,99 @@
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
+namespace DbExplorer.Core.Scripting;
+
+/// <summary>One button of an action tab: SQL and the connection it runs on.</summary>
+/// <param name="ConnectionId">Empty when a file only names the connection.</param>
+/// <param name="ConnectionName">Finds the connection when no saved one has the id (files shared between machines).</param>
+public sealed record ActionCard(string Label, string? Description, Guid ConnectionId, string ConnectionName, string Sql);
+
+/// <summary>The content of an action tab. It holds no secret and no result.</summary>
+public sealed record ActionSheet(string Title, IReadOnlyList<ActionCard> Actions);
+
+/// <summary>
+/// The <c>.dbxactions</c> file format. A file is taken as hostile: what it holds ends up as buttons that run SQL.
+/// </summary>
+public static class ActionSheetFile
+{
+    public const string Extension = ".dbxactions";
+    public const int MaxActions = 20;
+    public const int MaxFileBytes = 4_000_000;
+
+    private const int Version = 1;
+    private const int MaxTitle = 200;
+    private const int MaxLabel = 80;
+    private const int MaxDescription = 500;
+    private const int MaxSql = 100_000;
+    private const int MaxName = 200;
+
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+        NewLine = "\n",
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,   // readable diffs: the file is meant to be shared
+    };
+
+    private sealed record Document(int Version, string Title, IReadOnlyList<ActionCard> Actions);
+
+    public static bool IsActionFile(string path) => path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
+
+    public static string Serialize(ActionSheet s) => JsonSerializer.Serialize(new Document(Version, s.Title, s.Actions), Json) + "\n";
+
+    /// <summary>Reads a file's text. Throws <see cref="FormatException"/>, whose message is for the user.</summary>
+    public static ActionSheet Parse(string json)
+    {
+        if (json.Length > MaxFileBytes || Encoding.UTF8.GetByteCount(json) > MaxFileBytes)
+            throw new FormatException("The action file is too large.");
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) throw new FormatException("This is not an action file.");
+            if (!root.TryGetProperty("version", out var version) || version.ValueKind != JsonValueKind.Number
+                || !version.TryGetInt32(out var number) || number != Version)
+                throw new FormatException("This action file has an unknown version.");
+            var title = Text(root, "title", MaxTitle, keepLines: false) ?? "";
+            if (!root.TryGetProperty("actions", out var actions) || actions.ValueKind != JsonValueKind.Array
+                || actions.GetArrayLength() == 0)
+                throw new FormatException("This action file has no action.");
+            if (actions.GetArrayLength() > MaxActions) throw new FormatException($"An action file holds at most {MaxActions} actions.");
+            return new ActionSheet(title, actions.EnumerateArray().Select(Card).ToList());
+        }
+        // The two last ones: a broken surrogate pair, raw or escaped.
+        catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException)
+        {
+            throw new FormatException("This is not a readable action file.", e);
+        }
+    }
+
+    private static ActionCard Card(JsonElement card)
+    {
+        if (card.ValueKind != JsonValueKind.Object) throw new FormatException("An action of the file is not readable.");
+        var id = Guid.Empty;
+        if (Text(card, "connectionId", MaxName, keepLines: false) is { } written && !Guid.TryParse(written, out id))
+            throw new FormatException("An action has an unreadable 'connectionId'.");
+        return new ActionCard(
+            Required(card, "label", MaxLabel, keepLines: false),
+            Text(card, "description", MaxDescription, keepLines: true) is { Length: > 0 } description ? description : null,
+            id,
+            Required(card, "connectionName", MaxName, keepLines: false),
+            Required(card, "sql", MaxSql, keepLines: true));
+    }
+
+    private static string Required(JsonElement owner, string name, int maxLength, bool keepLines) =>
+        Text(owner, name, maxLength, keepLines) is { } text && !string.IsNullOrWhiteSpace(text)
+            ? text
+            : throw new FormatException($"An action has no '{name}'.");
+
+    private static string? Text(JsonElement owner, string name, int maxLength, bool keepLines)
+    {
+        if (!owner.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) return null;
+        if (value.ValueKind != JsonValueKind.String) throw new FormatException($"'{name}' must be a text.");
+        var text = value.GetString()!;
+        if (text.Length > maxLength) throw new FormatException($"'{name}' is too long.");
+        return VisibleText.Clean(text, keepLines);
+    }
+}

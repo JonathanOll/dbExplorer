@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using DbExplorer.Core.Config;
 using DbExplorer.Core.Model;
 using DbExplorer.Core.Plans;
+using DbExplorer.Core.Scripting;
 using DbExplorer.Core.Sessions;
 
 namespace DbExplorer.Core.Claude;
@@ -103,6 +104,7 @@ public sealed class ClaudeTools(
             ClaudeToolCatalog.Query => RunAsync(config, args, call, PlanMode.None, ct),
             ClaudeToolCatalog.Explain => RunAsync(config, args, call, PlanMode.Estimated, ct),
             ClaudeToolCatalog.OpenScript => OpenScriptAsync(config, args, call, ct),
+            ClaudeToolCatalog.OpenActions => OpenActionsAsync(config, args, call, ct),
             ClaudeToolCatalog.ActiveTab => ActiveTabAsync(config, call, ct),
             _ => throw new ClaudeRefusedException("Unknown tool."),
         };
@@ -328,17 +330,53 @@ public sealed class ClaudeTools(
 
     private async Task<string> OpenScriptAsync(AppConfig config, ClaudeArguments args, Call call, CancellationToken ct)
     {
-        var (connection, _) = Resolve(config, args, call);
-        // This tool opens a script without connecting, so it never reaches the check of ClaudeDatabase; a SQL tab on a
-        // document connection would be a dead end.
-        if (EngineCapabilities.For(connection.Kind).IsDocument)
-            throw new ClaudeRefusedException(ClaudePolicy.CannotConnectUnattended(connection)!);
+        var connection = ResolveForSql(config, args, call);
         var sql = args.Required("sql", 100_000);
         var title = args.Optional("title", 60);
         call.Detail = sql;
         var reply = await app.SendAsync(new ClaudeAppRequest(ClaudeAppRequest.OpenScript, connection.Id, title, sql), ct).ConfigureAwait(false);
         return reply.Ok
             ? "The SQL is open in a new dbExplorer tab. It was not executed; the user decides whether to run it."
+            : throw new ClaudeRefusedException(reply.Message ?? "dbExplorer refused.");
+    }
+
+    // The tools that open a tab do not connect, so they never reach the check of ClaudeDatabase; SQL on a document
+    // connection would be a dead end.
+    private static ConnectionConfig ResolveForSql(AppConfig config, ClaudeArguments args, Call call)
+    {
+        var (connection, _) = Resolve(config, args, call);
+        return EngineCapabilities.For(connection.Kind).IsDocument
+            ? throw new ClaudeRefusedException(ClaudePolicy.CannotConnectUnattended(connection)!)
+            : connection;
+    }
+
+    private async Task<string> OpenActionsAsync(AppConfig config, ClaudeArguments args, Call call, CancellationToken ct)
+    {
+        var title = args.Optional("title", 60);
+        var actions = new List<ClaudeAction>();
+        var names = new List<string>();
+        foreach (var item in args.Objects("actions", ActionSheetFile.MaxActions))
+        {
+            var connection = ResolveForSql(config, item, call);
+            var label = item.Required("label", 80);
+            var sql = item.Required("sql", 100_000);
+            if (string.IsNullOrWhiteSpace(label) || string.IsNullOrWhiteSpace(sql))
+                throw new ClaudeRefusedException("Each action needs a label and SQL.");
+            actions.Add(new ClaudeAction(connection.Id, label, item.Optional("description"), sql));
+            if (!names.Contains(connection.Name)) names.Add(connection.Name);
+            call.Detail = string.Join("\n", actions.Select(a => $"{a.Label}: {a.Sql}"));
+        }
+        call.Connection = string.Join(", ", names);
+
+        var request = new ClaudeAppRequest(ClaudeAppRequest.OpenActions, Title: title, Actions: actions);
+        // Serialized as the bridge will send it, plus its line end: the pipe would drop a longer one without saying why.
+        if (JsonSerializer.SerializeToUtf8Bytes(request).Length + 1 > ClaudeBridge.MaxMessageBytes)
+            throw new ClaudeRefusedException(
+                "These actions are too large to send together (about 1 MB at most): shorten the SQL or open several tabs.");
+
+        var reply = await app.SendAsync(request, ct).ConfigureAwait(false);
+        return reply.Ok
+            ? "The action tab is open in dbExplorer. Nothing was run; the user runs each button, and you do not receive the results."
             : throw new ClaudeRefusedException(reply.Message ?? "dbExplorer refused.");
     }
 

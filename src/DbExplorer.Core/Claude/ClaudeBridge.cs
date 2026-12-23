@@ -10,11 +10,16 @@ using System.Text.Json;
 namespace DbExplorer.Core.Claude;
 
 /// <summary>What the MCP server asks of the running app.</summary>
-public sealed record ClaudeAppRequest(string Op, Guid? ConnectionId = null, string? Title = null, string? Sql = null)
+public sealed record ClaudeAppRequest(string Op, Guid? ConnectionId = null, string? Title = null, string? Sql = null,
+    IReadOnlyList<ClaudeAction>? Actions = null)
 {
+    public const string OpenActions = "open_actions";
     public const string OpenScript = "open_script";
     public const string ActiveTab = "get_active_tab";
 }
+
+/// <summary>One button Claude proposes: the SQL it runs and on which connection.</summary>
+public sealed record ClaudeAction(Guid ConnectionId, string Label, string? Description, string Sql);
 
 /// <summary>The script tab in front of the user.</summary>
 /// <param name="LastError">The error of the tab's last run; null when there is none or it may not be shared.</param>
@@ -138,7 +143,7 @@ public static class ClaudeBridge
     }
 
     /// <summary>
-    /// The client end, used by the MCP server. With <paramref name="startApp"/> a request to open a script starts the app when
+    /// The client end, used by the MCP server. With <paramref name="startApp"/> a request to open a tab starts the app when
     /// it is closed and waits for it (the other requests read what the user sees: with no app there is nothing to read).
     /// </summary>
     public sealed class Client(string pipeName, Action? startApp = null, TimeSpan? startTimeout = null) : IClaudeApp
@@ -149,7 +154,8 @@ public static class ClaudeBridge
         public async Task<ClaudeAppReply> SendAsync(ClaudeAppRequest request, CancellationToken ct)
         {
             var first = await TryAsync(request, ct).ConfigureAwait(false);
-            if (first.Reached || startApp is null || request.Op != ClaudeAppRequest.OpenScript) return first.Reply;
+            if (first.Reached || startApp is null || request.Op is not (ClaudeAppRequest.OpenScript or ClaudeAppRequest.OpenActions))
+                return first.Reply;
             return await StartThenSendAsync(request, ct).ConfigureAwait(false);
         }
 

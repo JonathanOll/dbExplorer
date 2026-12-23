@@ -80,6 +80,32 @@ public sealed class ClaudeBridgeStartTests
     }
 
     [Fact]
+    public async Task OpeningAnActionTab_StartsTheClosedApp_AndCarriesTheActions()
+    {
+        var pipe = NewPipe();
+        IDisposable? listener = null;
+        var starts = 0;
+        var client = new ClaudeBridge.Client(pipe, () =>
+        {
+            starts++;
+            listener = ClaudeBridge.Listen(pipe, (r, _) => Task.FromResult(new ClaudeAppReply(true, r.Actions![0].Sql)));
+        }, TimeSpan.FromSeconds(20));
+
+        try
+        {
+            var request = new ClaudeAppRequest(ClaudeAppRequest.OpenActions, Title: "t",
+                Actions: [new ClaudeAction(Guid.NewGuid(), "a", null, "SELECT 7")]);
+            var reply = await client.SendAsync(request, CancellationToken.None);
+            Assert.Equal("SELECT 7", reply.Message);
+            Assert.Equal(1, starts);
+        }
+        finally
+        {
+            listener?.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task ReadingTheActiveTab_NeverStartsTheApp()
     {
         var starts = 0;

@@ -1,0 +1,91 @@
+using System.Text.Json;
+using DbExplorer.Core.Scripting;
+
+namespace DbExplorer.Core.Tests;
+
+public sealed class ActionSheetTests
+{
+    private static ActionCard Card(string label = "Insert", string sql = "INSERT INTO t VALUES (1);\nSELECT 'é';") =>
+        new(label, "adds a row", Guid.NewGuid(), "shop", sql);
+
+    private static string Json(object? actions, object? version = null, object? title = null) =>
+        JsonSerializer.Serialize(new { version = version ?? 1, title = title ?? "t", actions });
+
+    private static object RawCard(object? label = null, object? sql = null, object? description = null, object? id = null, object? name = null) =>
+        new { label = label ?? "a", description, connectionId = id ?? Guid.NewGuid().ToString(), connectionName = name ?? "shop", sql = sql ?? "select 1" };
+
+    [Fact]
+    public void RoundTrip_KeepsEverything()
+    {
+        var sheet = new ActionSheet("Test data", [Card(), Card("Check", "select 1") with { Description = null }]);
+        var json = ActionSheetFile.Serialize(sheet);
+        var back = ActionSheetFile.Parse(json);
+
+        Assert.Equal(sheet.Title, back.Title);
+        Assert.Equal(sheet.Actions, back.Actions);
+        Assert.DoesNotContain("\r", json);
+        using var document = JsonDocument.Parse(json);
+        Assert.Equal(1, document.RootElement.GetProperty("version").GetInt32());
+        Assert.Equal("shop", document.RootElement.GetProperty("actions")[0].GetProperty("connectionName").GetString());
+    }
+
+    [Fact]
+    public void Parse_AcceptsACardWithoutId_AndAsManyAsTheLimit()
+    {
+        var sheet = ActionSheetFile.Parse(Json(Enumerable.Range(0, ActionSheetFile.MaxActions)
+            .Select(_ => (object)new { label = "a", connectionName = "shop", sql = "select 1" }).ToArray()));
+        Assert.Equal(ActionSheetFile.MaxActions, sheet.Actions.Count);
+        Assert.Equal(Guid.Empty, sheet.Actions[0].ConnectionId);
+    }
+
+    [Fact]
+    public void Parse_RemovesHiddenAndControlCharacters()
+    {
+        var card = ActionSheetFile.Parse(Json(new[] { RawCard("a\nb\u202E", "select\r\n\u200B1\u0001", "x\u2028y") })).Actions[0];
+        Assert.Equal("a b", card.Label);
+        Assert.Equal("select\n1 ", card.Sql);
+        Assert.Equal("x\ny", card.Description);
+    }
+
+    public static TheoryData<string> Broken() => new()
+    {
+        "",
+        "not json",
+        "[]",
+        "null",
+        "{}",
+        Json(new[] { RawCard() }, version: 2),
+        Json(new[] { RawCard() }, version: "1"),
+        Json(new[] { RawCard() }, title: 3),
+        Json(null),
+        Json("x"),
+        Json(Array.Empty<object>()),
+        Json(Enumerable.Range(0, ActionSheetFile.MaxActions + 1).Select(_ => RawCard()).ToArray()),
+        Json(new object?[] { null }),
+        Json(new[] { "card" }),
+        Json(new object[] { new { label = "a", connectionName = "shop" } }),
+        Json(new object[] { new { connectionName = "shop", sql = "select 1" } }),
+        Json(new object[] { new { label = "a", sql = "select 1" } }),
+        Json(new[] { RawCard(sql: "  ") }),
+        Json(new[] { RawCard(sql: 1) }),
+        Json(new[] { RawCard(id: "nope") }),
+        Json(new[] { RawCard(label: new string('a', 81)) }),
+        Json(new[] { RawCard(description: new string('a', 501)) }),
+        Json(new[] { RawCard(sql: new string('a', 100_001)) }),
+        """{"version":1,"title":"t","actions":[{"label":"\ud800","connectionName":"shop","sql":"select 1"}]}""",
+        "{\"version\":1,\"actions\":" + new string('[', 200) + new string(']', 200) + "}",
+        new string(' ', ActionSheetFile.MaxFileBytes + 1),
+    };
+
+    [Theory]
+    [MemberData(nameof(Broken), DisableDiscoveryEnumeration = true)]
+    public void Parse_RefusesWhatIsNotASheet_WithAReason(string json) =>
+        Assert.NotEmpty(Assert.Throws<FormatException>(() => ActionSheetFile.Parse(json)).Message);
+
+    [Theory]
+    [InlineData("a.dbxactions", true)]
+    [InlineData(@"C:\x\A.DBXACTIONS", true)]
+    [InlineData("a.sql", false)]
+    [InlineData("a.dbxactions.sql", false)]
+    public void IsActionFile_LooksAtTheExtension(string path, bool expected) => Assert.Equal(expected, ActionSheetFile.IsActionFile(path));
+}
