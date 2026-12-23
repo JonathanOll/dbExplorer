@@ -152,7 +152,7 @@ public static class ShortcutCatalogue
             R(S, "Script", "script.zoom-in", "Larger editor font", "Larger editor font (Ctrl+wheel and the numpad + too)", "Ctrl+OemPlus", "Ctrl+Add", "Ctrl+Shift+OemPlus"),
             R(S, "Script", "script.zoom-out", "Smaller editor font", "Smaller editor font (Ctrl+wheel and the numpad - too)", "Ctrl+OemMinus", "Ctrl+Subtract"),
             R(S, "Script", "script.zoom-reset", "Default editor font size", "Default editor font size", "Ctrl+D0", "Ctrl+NumPad0", "Ctrl+Shift+D0"),
-            R(S, "Script", "file.save-script", "Save script", "Save the script", "Ctrl+S"),
+            R(S, "Script", "file.save-script", "Save script", "Save the script or the action tab", "Ctrl+S"),
             R(S, "Script", "script.stop", "Stop the run", "Stop the run (Esc too, while it runs)", "Ctrl+Pause", "Ctrl+Cancel"),
             R(S, "Script", "script.switch-pane", "Switch between editor and results", "Move between the editor and the results", "F6"),
         ];

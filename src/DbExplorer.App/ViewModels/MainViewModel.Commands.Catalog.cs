@@ -111,8 +111,11 @@ public partial class MainViewModel
             none, "maximum rows");
         yield return Entry("script.reconnect", "Script", "Reconnect this script", "IconRefresh", () => s!.ReconnectAsync(),
             none ?? (s!.NeedsReconnect ? null : "The connection was not lost"));
-        yield return Entry("file.save-script", "Script", "Save script", "IconSave", () => s!.SaveAsync(), none, "write file");
-        yield return Entry("file.save-script-as", "Script", "Save script as…", "IconSave", () => s!.SaveAsAsync(), none, keywords: "export file copy");
+        var actions = ActiveTab is ActionTabViewModel;
+        var noSave = CanSaveActive ? null : none;
+        yield return Entry("file.save-script", "Script", actions ? "Save actions" : "Save script", "IconSave", () => SaveActiveAsync(), noSave, "write file");
+        yield return Entry("file.save-script-as", "Script", actions ? "Save actions as…" : "Save script as…", "IconSave", () => SaveScriptAsAsync(), noSave,
+            keywords: "export file copy");
     }
 
     // ---- table ----

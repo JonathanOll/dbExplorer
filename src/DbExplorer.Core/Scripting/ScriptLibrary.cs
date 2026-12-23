@@ -7,7 +7,7 @@ public sealed class ScriptLibraryException(string message) : Exception(message);
 
 public enum LibraryEntryKind { Folder, Script }
 
-/// <summary>One folder or script of the library. <see cref="Name"/> is the file or directory name (scripts keep their .sql).</summary>
+/// <summary>One folder or script of the library. <see cref="Name"/> is the file or directory name (scripts keep their extension).</summary>
 public sealed record LibraryEntry(string Path, string Name, LibraryEntryKind Kind)
 {
     public bool IsFolder => Kind == LibraryEntryKind.Folder;
@@ -20,7 +20,7 @@ public sealed record LibraryEntry(string Path, string Name, LibraryEntryKind Kin
 public sealed record LibraryFolder(string Path, string RelativeName, int Depth);
 
 /// <summary>
-/// The script library: a root directory where scripts are plain .sql files and folders are real sub-directories. Nothing is
+/// The script library: a root directory where scripts are plain .sql files (and action tabs .dbxactions files) and folders are real sub-directories. Nothing is
 /// stored twice, so a script tab simply points at a file inside it. Every path handed in is resolved and must stay inside the
 /// root (no <c>..</c> tricks); every refusal is a <see cref="ScriptLibraryException"/> with a message for the user, never a
 /// silent failure. Nothing here overwrites an existing file or folder. IO errors (locked file, access denied) propagate as
@@ -59,7 +59,7 @@ public sealed class ScriptLibrary
         {
             if (entry.Attributes.HasFlag(FileAttributes.Hidden) || entry.Name.StartsWith('.')) continue;
             if (entry is DirectoryInfo) folders.Add(new LibraryEntry(entry.FullName, entry.Name, LibraryEntryKind.Folder));
-            else if (entry.Extension.Equals(Extension, StringComparison.OrdinalIgnoreCase))
+            else if (IsScript(entry.Name))
                 scripts.Add(new LibraryEntry(entry.FullName, entry.Name, LibraryEntryKind.Script));
         }
         folders.Sort((a, b) => NaturalComparer.Instance.Compare(a.Name, b.Name));
@@ -73,7 +73,7 @@ public sealed class ScriptLibrary
     {
         var dir = Inside(folder);
         if (!Directory.Exists(dir)) return 0;
-        return Directory.EnumerateFiles(dir, "*" + Extension, SearchOption.AllDirectories).Count();
+        return Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Count(IsScript);
     }
 
     /// <summary>Every folder of the library, depth first and name-sorted (for the "Move to" and "Save script" pickers).</summary>
@@ -119,8 +119,11 @@ public sealed class ScriptLibrary
         return null;
     }
 
-    private static string ScriptFileName(string name) =>
-        name.EndsWith(Extension, StringComparison.OrdinalIgnoreCase) ? name : name + Extension;
+    private static bool IsScript(string file) =>
+        file.EndsWith(Extension, StringComparison.OrdinalIgnoreCase) || ActionSheetFile.IsActionFile(file);
+
+    private static string ScriptFileName(string name, string extension = Extension) =>
+        name.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? name : name + extension;
 
     private static void Check(string? name)
     {
@@ -140,7 +143,7 @@ public sealed class ScriptLibrary
         return path;
     }
 
-    /// <summary>Renames a script (its .sql is kept) or a folder inside its parent. Refuses to overwrite; a case-only change is allowed.</summary>
+    /// <summary>Renames a script (its extension is kept) or a folder inside its parent. Refuses to overwrite; a case-only change is allowed.</summary>
     public string Rename(string path, string newName)
     {
         var source = Inside(path);
@@ -148,7 +151,7 @@ public sealed class ScriptLibrary
         var isFolder = Directory.Exists(source);
         if (!isFolder && !File.Exists(source)) throw new ScriptLibraryException("It no longer exists.");
         Check(newName);
-        var fileName = isFolder ? newName : ScriptFileName(newName);
+        var fileName = isFolder ? newName : ScriptFileName(newName, Path.GetExtension(source));
         var target = Inside(Path.Combine(Path.GetDirectoryName(source)!, fileName));
         if (SamePath(source, target) && source == target) return source;
         if (!SamePath(source, target) && Exists(target)) throw new ScriptLibraryException($"\"{fileName}\" already exists here.");
@@ -192,15 +195,15 @@ public sealed class ScriptLibrary
     /// Takes a free file name for a new script (<c>name.sql</c>, else <c>name (2).sql</c>...) by creating the empty file, so two
     /// saves can never pick the same name, and returns its path. The caller writes the content.
     /// </summary>
-    public string ReserveNew(string? folder, string name)
+    public string ReserveNew(string? folder, string name, string extension = Extension)
     {
         Check(name);
         var dir = ParentDir(folder);
         Directory.CreateDirectory(dir);
-        var baseName = Path.GetFileNameWithoutExtension(ScriptFileName(name));
+        var baseName = Path.GetFileNameWithoutExtension(ScriptFileName(name, extension));
         for (var n = 1; ; n++)
         {
-            var path = Inside(Path.Combine(dir, n == 1 ? baseName + Extension : $"{baseName} ({n}){Extension}"));
+            var path = Inside(Path.Combine(dir, n == 1 ? baseName + extension : $"{baseName} ({n}){extension}"));
             try
             {
                 using (new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
@@ -211,13 +214,13 @@ public sealed class ScriptLibrary
     }
 
     /// <summary>The name <see cref="ReserveNew"/> would give now (nothing is created), for a hint in the save dialog.</summary>
-    public string PreviewNewName(string? folder, string name)
+    public string PreviewNewName(string? folder, string name, string extension = Extension)
     {
         var dir = ParentDir(folder);
-        var baseName = Path.GetFileNameWithoutExtension(ScriptFileName(name));
+        var baseName = Path.GetFileNameWithoutExtension(ScriptFileName(name, extension));
         for (var n = 1; ; n++)
         {
-            var file = n == 1 ? baseName + Extension : $"{baseName} ({n}){Extension}";
+            var file = n == 1 ? baseName + extension : $"{baseName} ({n}){extension}";
             if (!File.Exists(Path.Combine(dir, file))) return file;
         }
     }
@@ -243,7 +246,7 @@ public sealed class ScriptLibrary
     {
         var source = Inside(path);
         if (!File.Exists(source)) throw new ScriptLibraryException("The script no longer exists.");
-        var copy = ReserveNew(Path.GetDirectoryName(source), Path.GetFileNameWithoutExtension(source));
+        var copy = ReserveNew(Path.GetDirectoryName(source), Path.GetFileNameWithoutExtension(source), Path.GetExtension(source));
         try
         {
             File.Copy(source, copy, overwrite: true);

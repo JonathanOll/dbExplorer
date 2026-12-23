@@ -23,7 +23,7 @@ layout a punctuation key keeps its place in the shortcut but prints another char
 | `Shift+Tab` | quick open overlay | Move to the type chips (`Tab` / arrows between them, `Space` or `Enter` toggles) |
 | `Ctrl+,` | anywhere | Open the Settings dialog (Tools > Settings...) |
 | `F1` | anywhere | Open this list of shortcuts, written with the keys in force (Help > Keyboard shortcuts; `Esc` closes it) |
-| `Ctrl+Shift+T` | anywhere | Reopen the last closed tab (like a browser; press again to go further back; up to 50 are remembered; a table keeps its filters, a script its text) |
+| `Ctrl+Shift+T` | anywhere | Reopen the last closed tab (like a browser; press again to go further back; up to 50 are remembered; a table keeps its filters, a script its text, an action tab its buttons) |
 | `Ctrl+Shift+H` | anywhere | Query history: search, filter, re-open or re-run the statements you ran (View > Query history) |
 | `Ctrl+L` | table tab | Fuzzy-search a column and scroll to it |
 | `F5` | table tab | Reload the data |
@@ -44,7 +44,7 @@ layout a punctuation key keeps its place in the shortcut but prints another char
 | `Enter` / double-click | ER diagram | Open the data of the selected table |
 | `F8` / `Shift+F8` | result comparison | Next / previous difference (see [Compare results](compare.md)) |
 | `Ctrl+N` | anywhere | New script tab on the active (or selected) connection |
-| `Ctrl+O` | anywhere | Open a script file in a script tab |
+| `Ctrl+O` | anywhere | Open a script file in a script tab, or a `.dbxactions` file in an action tab |
 | `Enter` | navigator, a table or view / a procedure or function | Open its data / its definition |
 | `Ctrl+F` | navigator | Filter the navigator (while it has the focus) |
 | `F5` | navigator | Refresh the schema (navigator focused) |
@@ -82,7 +82,7 @@ layout a punctuation key keeps its place in the shortcut but prints another char
 | `Esc` / `Enter` | script tab, "no WHERE" band | Do not run the UPDATE / DELETE without WHERE (the focused, safe choice) |
 | `Ctrl+Shift+Enter` | script tab on a connection in a group | Run the statement under the cursor / the selection on **every database of the group** (read-only, see [Linked database groups](groups.md)); in a script tab that is not in a group the status bar only says so (no ordinary run) |
 | `Ctrl+Shift+F5` | script tab on a connection in a group | Run the whole script on every database of the group (read-only) |
-| `Ctrl+S` | script tab / table tab | Save the script (the first time: name and library folder) / review the SQL and apply staged edits |
+| `Ctrl+S` | script tab / action tab / table tab | Save the script or the action tab (the first time: name and library folder) / review the SQL and apply staged edits |
 | `Ctrl+W` | anywhere | Close the active tab |
 | `Ctrl+Tab` | anywhere | The tab used before this one (back and forth between two tabs); keep Ctrl held and press Tab again for the one before that, and so on, like Visual Studio / VS Code. The tabs passed through do not count as used |
 | `Ctrl+Shift+Tab` | anywhere | The least recently used tab; with Ctrl held, each further press goes back towards the most recent one |

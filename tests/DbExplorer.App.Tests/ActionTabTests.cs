@@ -14,6 +14,15 @@ public sealed class ActionTabTests : IDisposable
     private readonly FakeProductionDialogs _production = new();
     private readonly ConnectionConfig _data, _second, _readOnly, _prod;
 
+    private readonly FakeEditDialogs _edits = new();
+    private readonly ScriptLibrary _library;
+    private readonly RecentScripts _recent;
+    private static bool PickAnotherLocation(SaveScriptViewModel dialog)
+    {
+        dialog.ChooseAnotherLocation();
+        return true;
+    }
+
     private const string Insert = "INSERT INTO t VALUES (10, 'ten')";
     private const string Count = "SELECT COUNT(*) AS n FROM t";
 
@@ -32,7 +41,11 @@ public sealed class ActionTabTests : IDisposable
         };
         _tree = _fx.Fx.CreateTree(config);
         _main = new MainViewModel(_tree, _fx.Status);
-        _main.UseScriptTabs(_fx.Files, _fx.Store);
+        _edits.OnSaveScript = PickAnotherLocation;   // the file picker of the test answers
+        _main.UseScriptTabs(_fx.Files, _fx.Store, _edits);
+        _library = new ScriptLibrary(Path.Combine(_fx.Fx.Dir, "library"));
+        _recent = new RecentScripts(Path.Combine(_fx.Fx.Dir, "recent.json"));
+        _main.UseScriptLibrary(_library, _recent);
         _main.UseProductionDialogs(_production);
         _main.UseClaude(new ClaudeHooks(
             @"C:\app\DbExplorer.exe", _fx.Fx.Dir, Path.Combine(_fx.Fx.Dir, "claude", "mcp.json"), Path.Combine(_fx.Fx.Dir, "library"),
@@ -272,5 +285,188 @@ public sealed class ActionTabTests : IDisposable
         Assert.False(_main.HandleClaudeRequest(new ClaudeAppRequest(ClaudeAppRequest.OpenScript, _data.Id, Sql: Count)).Ok);
         _tree.Config.Claude.Enabled = false;
         Assert.Equal(ClaudePolicy.Disabled, Ask(ok).Message);
+    }
+
+    // ---- files ----
+
+    private string File_(string name) => _fx.TempFile(name);
+
+    private ActionTabViewModel Proposed()
+    {
+        Assert.True(Ask(new ClaudeAction(_data.Id, "insert", "adds a row", Insert), new ClaudeAction(_second.Id, "check", null, Count)).Ok);
+        return (ActionTabViewModel)_main.ActiveTab!;
+    }
+
+    private async Task<string> SaveTo(ActionTabViewModel tab, string name)
+    {
+        _fx.Files.SavePath = File_(name);
+        await tab.SaveCommand.ExecuteAsync(null);
+        return tab.FilePath!;
+    }
+
+    private Task Close(TabViewModel tab) => _main.CloseTabCommand.ExecuteAsync(tab);
+
+    [Fact]
+    public async Task SaveThenOpen_GivesTheSameSheet()
+    {
+        var tab = Proposed();
+        var sheet = tab.ToSheet();
+        Assert.True(tab.HasUnsavedWork);
+
+        var path = await SaveTo(tab, "seed.dbxactions");
+
+        Assert.False(tab.HasUnsavedWork);
+        Assert.Equal("seed.dbxactions", tab.Title);
+        Assert.Contains(path, _recent.Items);
+        await Close(tab);
+        Assert.Empty(_main.Tabs);
+        Assert.Equal(0, _edits.AskCount);
+        await _main.OpenScriptPathAsync(path);
+        var again = Assert.IsType<ActionTabViewModel>(Assert.Single(_main.Tabs));
+        Assert.Equal(sheet.Title, again.ToSheet().Title);
+        Assert.Equal(sheet.Actions, again.ToSheet().Actions);
+        Assert.False(again.HasUnsavedWork);
+        Assert.Equal(3, _fx.Scalar(Count));
+    }
+
+    [Fact]
+    public async Task FileMenuAndCtrlS_ActOnTheActionTab()
+    {
+        var tab = Proposed();
+        Assert.True(_main.CanSaveActive);
+        Assert.Equal("_Save actions", _main.SaveMenuHeader);
+        _fx.Files.SavePath = File_("menu.dbxactions");
+        await _main.SaveActiveCommand.ExecuteAsync(null);
+        Assert.Equal(File_("menu.dbxactions"), tab.FilePath);
+
+        _fx.Files.SavePath = File_("other");
+        await _main.SaveScriptAsCommand.ExecuteAsync(null);
+        Assert.Equal(File_("other.dbxactions"), tab.FilePath);
+
+        File.Delete(tab.FilePath!);
+        Assert.True(Views.MainShortcuts.Handle(_main, Avalonia.Input.Key.S, Avalonia.Input.KeyModifiers.Control));
+        await Eventually(() => File.Exists(tab.FilePath!));
+    }
+
+    [Fact]
+    public async Task Closing_AnUnsavedTab_Asks()
+    {
+        var tab = Proposed();
+
+        await Close(tab);
+        Assert.Contains(tab, _main.Tabs);
+        Assert.Equal(1, _edits.AskCount);
+
+        _edits.Choice = SaveChoice.Save;
+        _fx.Files.SavePath = null;   // the picker is cancelled
+        _edits.OnSaveScript = _ => false;
+        await Close(tab);
+        Assert.Contains(tab, _main.Tabs);
+
+        _edits.Choice = SaveChoice.Discard;
+        Assert.True(await _main.ConfirmExitAsync());
+        await Close(tab);
+        Assert.Empty(_main.Tabs);
+    }
+
+    [Fact]
+    public async Task TheLibrary_ListsAndOpensActionFiles()
+    {
+        var tab = Proposed();
+        _edits.OnSaveScript = d => d.TryConfirm();
+        await tab.SaveCommand.ExecuteAsync(null);
+
+        var path = tab.FilePath!;
+        Assert.Equal(Path.Combine(_library.Root, "seed data.dbxactions"), path);
+        Assert.Contains(_library.List(), e => e.Path == path);
+        var node = Assert.IsType<ScriptFileNodeViewModel>(_tree.FindScriptNode(path));
+        Assert.Equal("IconPlayAll", node.IconKey);
+
+        await Close(tab);
+        await _tree.OpenScriptAsync(node);
+        Assert.IsType<ActionTabViewModel>(_main.ActiveTab);
+    }
+
+    [Fact]
+    public async Task TheSameFileTwice_FocusesItsTab()
+    {
+        var path = await SaveTo(Proposed(), "twice.dbxactions");
+        _main.NewScript(_data);
+
+        _fx.Files.OpenPath = path;
+        await _main.OpenScriptFileCommand.ExecuteAsync(null);
+
+        Assert.Single(_main.Tabs.OfType<ActionTabViewModel>());
+        Assert.IsType<ActionTabViewModel>(_main.ActiveTab);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("{\"version\":1,\"title\":\"x\",\"actions\":null}")]
+    [InlineData("{\"version\":1,\"actions\":[{\"label\":\"a\",\"connectionName\":\"nope\",\"sql\":\"select 1\"}]}")]
+    public async Task ABrokenFile_OpensNothing_AndSaysWhy(string content)
+    {
+        var path = File_("bad.dbxactions");
+        File.WriteAllText(path, content);
+
+        await _main.OpenScriptPathAsync(path);
+
+        Assert.Empty(_main.Tabs);
+        Assert.True(_fx.Status.IsError);
+    }
+
+    [Fact]
+    public async Task ReopenClosedTab_BringsItBack()
+    {
+        var tab = Proposed();
+        await SaveTo(tab, "again.dbxactions");
+        await Close(tab);
+
+        await _main.ReopenClosedTabCommand.ExecuteAsync(null);
+
+        var back = Assert.IsType<ActionTabViewModel>(_main.ActiveTab);
+        Assert.Equal(File_("again.dbxactions"), back.FilePath);
+    }
+
+    [Fact]
+    public async Task SessionRestore_BringsSavedTabsBack_NotUnsavedOnes()
+    {
+        var store = new Core.Config.TabSessionStore(File_("session.json"));
+        _main.UseTabSession(store, new Core.Config.SavedTabs(-1, []));
+        _main.RestoreTabs();
+        var path = await SaveTo(Proposed(), "kept.dbxactions");
+        Proposed();
+        _main.PersistSession();
+
+        var saved = store.Load().Session!;
+        Assert.Equal(path, Assert.Single(saved.Tabs).FilePath);
+
+        var next = new MainViewModel(_tree, _fx.Status);
+        next.UseTabSession(store, saved);
+        Assert.Equal(1, next.RestoreTabs());
+        var back = Assert.IsType<ActionTabViewModel>(Assert.Single(next.Tabs));
+        Assert.Equal(path, back.FilePath);
+        Assert.False(back.HasUnsavedWork);
+    }
+
+    [Fact]
+    public async Task RenamedOrDeletedInTheLibrary_TheTabFollows()
+    {
+        var tab = Proposed();
+        _edits.OnSaveScript = d => d.TryConfirm();
+        await tab.SaveCommand.ExecuteAsync(null);
+
+        Assert.True(_tree.MoveScriptNode(tab.FilePath!, _library.CreateFolder(null, "sub")));
+        Assert.Equal(Path.Combine(_library.Root, "sub", "seed data.dbxactions"), tab.FilePath);
+    }
+
+    private static async Task Eventually(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!condition())
+        {
+            Assert.True(DateTime.UtcNow < deadline);
+            await Task.Delay(10);
+        }
     }
 }

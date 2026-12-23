@@ -30,6 +30,21 @@ public sealed class ScriptLibraryTests : IDisposable
     }
 
     [Fact]
+    public void ActionFiles_AreListed_AndKeepTheirExtension()
+    {
+        var path = _lib.ReserveNew(null, "seed", ActionSheetFile.Extension);
+        Assert.Equal("seed (2).dbxactions", _lib.PreviewNewName(null, "seed", ActionSheetFile.Extension));
+
+        var renamed = _lib.Rename(path, "other");
+        var copy = _lib.Duplicate(renamed);
+
+        Assert.Equal("other.dbxactions", Path.GetFileName(renamed));
+        Assert.Equal("other (2).dbxactions", Path.GetFileName(copy));
+        Assert.Equal(2, _lib.List().Count);
+        Assert.Equal(2, _lib.CountScripts(_lib.Root));
+    }
+
+    [Fact]
     public void List_MissingRoot_IsEmpty() => Assert.Empty(_lib.List());
 
     [Theory]

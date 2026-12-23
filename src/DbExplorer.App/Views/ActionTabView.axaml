@@ -35,7 +35,13 @@
       </Grid>
     </Border>
     <Border DockPanel.Dock="Top" Classes="toolbar">
-      <Grid ColumnDefinitions="Auto,*">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="12,0,0,0" VerticalAlignment="Center">
+          <Button Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconSave}" Content="Save" Command="{Binding SaveCommand}"
+                  ToolTip.Tip="{views:ShortcutText 'Save the actions to a file', file.save-script}" AutomationProperties.Name="Save the actions to a file" />
+          <Button Theme="{StaticResource DbxToolButton}" Content="Save as…" Command="{Binding SaveAsCommand}"
+                  ToolTip.Tip="Save the actions to another file" AutomationProperties.Name="Save the actions to another file" />
+        </StackPanel>
         <TextBlock Classes="title" Text="{Binding Heading}" MaxWidth="360" Margin="8,0,12,0" VerticalAlignment="Center"
                    TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Heading}" />
         <TextBlock Grid.Column="1" Classes="dim" Text="{Binding Hint}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"

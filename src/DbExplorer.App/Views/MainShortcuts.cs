@@ -50,6 +50,12 @@ public static class MainShortcuts
         }
 
         var id = bindings.Resolve(ShortcutScope.Global, key, modifiers);
+        // An action tab has no editor to see Ctrl+S first.
+        if (id is null && main.ActiveTab is ActionTabViewModel actions && bindings.Resolve(ShortcutScope.ScriptEditor, key, modifiers) == "file.save-script")
+        {
+            actions.SaveCommand.Execute(null);
+            return true;
+        }
         if (id is null && main.ActiveTab is not (ScriptTabViewModel or PartiQlTabViewModel)) id = bindings.Resolve(ShortcutScope.TableTab, key, modifiers);
         if (id is null) return false;
 

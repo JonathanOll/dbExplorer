@@ -72,9 +72,9 @@
                       IsEnabled="{Binding CanNewScript}" ToolTip.Tip="{Binding NoNewScriptTip}" ToolTip.ShowOnDisabled="True" />
             <MenuItem Header="_Open script file…" Command="{Binding OpenScriptFileCommand}" InputGesture="{views:ShortcutGesture file.open-script}"
                       IsEnabled="{Binding CanUseScripts}" ToolTip.Tip="{Binding NoScriptsTip}" ToolTip.ShowOnDisabled="True" />
-            <MenuItem Header="_Save script" Command="{Binding ActiveScript.SaveCommand, FallbackValue={x:Null}}" IsEnabled="{Binding HasActiveScript}" InputGesture="{views:ShortcutGesture file.save-script}"
-                      ToolTip.Tip="{Binding ScriptMenuTip}" ToolTip.ShowOnDisabled="True" />
-            <MenuItem Header="Save script _as…" Command="{Binding SaveScriptAsCommand}" IsEnabled="{Binding HasActiveScript}"
+            <MenuItem Header="{Binding SaveMenuHeader}" Command="{Binding SaveActiveCommand}" IsEnabled="{Binding CanSaveActive}" InputGesture="{views:ShortcutGesture file.save-script}"
+                      ToolTip.Tip="{Binding SaveMenuTip}" ToolTip.ShowOnDisabled="True" />
+            <MenuItem Header="{Binding SaveAsMenuHeader}" Command="{Binding SaveScriptAsCommand}" IsEnabled="{Binding CanSaveActive}"
                       ToolTip.Tip="{Binding SaveAsMenuTip}" ToolTip.ShowOnDisabled="True" />
             <Separator />
             <!-- the entries are built when the submenu opens (OnRecentMenuOpened); this one only makes it a submenu -->
@@ -650,7 +650,7 @@
 
                   <TreeDataTemplate DataType="vm:ScriptFileNodeViewModel">
                     <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent" ToolTip.Tip="{Binding Tooltip}">
-                      <PathIcon Classes="dim" Data="{StaticResource IconScript}" Width="14" Height="14" />
+                      <PathIcon Classes="dim" Data="{Binding IconKey, Converter={x:Static views:Icons.ByKey}}" Width="14" Height="14" />
                       <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
                       <StackPanel.ContextMenu>
                         <ContextMenu>

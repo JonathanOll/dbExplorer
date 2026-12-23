@@ -28,13 +28,17 @@ public sealed class ScriptFolderNodeViewModel(string path) : TreeNodeViewModel
     public ConnectionTreeViewModel? Tree { get; set; }
 }
 
-/// <summary>A script of the library (a .sql file). The title is the file name without its extension.</summary>
+/// <summary>A script of the library (a .sql or .dbxactions file). The title is the file name without its extension.</summary>
 public sealed class ScriptFileNodeViewModel(string path) : TreeNodeViewModel
 {
     /// <summary>Full path of the file.</summary>
     public string Path { get; } = path;
 
     public override string Title => System.IO.Path.GetFileNameWithoutExtension(Path);
+
+    public bool IsActions => Core.Scripting.ActionSheetFile.IsActionFile(Path);
+
+    public string IconKey => IsActions ? "IconPlayAll" : "IconScript";
 
     /// <summary>The path, shown as the row tooltip.</summary>
     public string Tooltip => Path;

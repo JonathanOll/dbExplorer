@@ -11,6 +11,9 @@ namespace DbExplorer.App.ViewModels;
 /// <param name="Guard">The confirmation of writes on production.</param>
 /// <param name="Confirm">The confirmation of writes elsewhere.</param>
 /// <param name="OpenInScript">Opens a script tab on a connection, named and filled.</param>
+/// <param name="Files">File pickers; without them a tab without a file cannot be saved outside the library.</param>
+/// <param name="Dialogs">The "Save script" dialog and the Save / Discard / Cancel question of a close.</param>
+/// <param name="FileUsed">Told the path of every file written (recent files, library refresh).</param>
 public sealed record ActionTabHooks(
     Func<AppConfig> GetConfig,
     Func<Guid, CancellationToken, Task<Session?>> ResolveSession,
@@ -19,21 +22,27 @@ public sealed record ActionTabHooks(
     Action<ConnectionConfig, string, string> OpenInScript,
     StatusModel Status,
     QueryHistory? History = null,
-    Func<Guid, CancellationToken, Task>? RefreshSchema = null);
+    Func<Guid, CancellationToken, Task>? RefreshSchema = null,
+    IScriptFiles? Files = null,
+    IEditDialogs? Dialogs = null,
+    ScriptLibrary? Library = null,
+    Action<string>? FileUsed = null);
 
 /// <summary>
 /// A tab of buttons, each running its SQL on its own connection. Nothing runs by itself. The tab's colour and badges are those
 /// of the card with the highest environment.
 /// </summary>
-public sealed class ActionTabViewModel : TabViewModel
+public sealed partial class ActionTabViewModel : TabViewModel
 {
     private readonly ActionTabHooks _hooks;
     private readonly string _sheetTitle;
 
     /// <param name="connection">Stands for the tab until <see cref="Refresh"/> picks the card with the highest environment.</param>
-    public ActionTabViewModel(ActionSheet sheet, ConnectionConfig connection, ActionTabHooks hooks, bool fromClaude = false)
+    public ActionTabViewModel(ActionSheet sheet, ConnectionConfig connection, ActionTabHooks hooks, bool fromClaude = false,
+        string? filePath = null)
         : base(connection)
     {
+        _filePath = filePath;
         _hooks = hooks;
         _sheetTitle = sheet.Title;
         FromClaude = fromClaude;
@@ -50,13 +59,13 @@ public sealed class ActionTabViewModel : TabViewModel
 
     private string Name => _sheetTitle.Length == 0 ? "Actions" : _sheetTitle;
 
-    public override string Title => FromClaude ? "Claude: " + Name : Name;
+    public override string Title => FilePath is { } path ? Path.GetFileName(path) : FromClaude ? "Claude: " + Name : Name;
 
     /// <summary>The line at the top of the tab.</summary>
     public string Heading => Name;
 
     public string Hint => FromClaude
-        ? "Proposed by Claude Code. Read the SQL before you press Run: nothing was executed."
+        ? "Proposed by Claude Code. Read the SQL before you press Run."
         : "Nothing runs until you press Run.";
 
     public override string IconKey => "IconPlayAll";

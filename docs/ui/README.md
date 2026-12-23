@@ -320,7 +320,7 @@ current-cell frame: 2 px accent, inside the cell).
   name that can be gone to is underlined in `DbxLink` with a hand cursor; `Ctrl+click` opens the data of a table or view, `F12` and
   the menu's "Go to definition" (disabled with the reason) open the table, the column's table, a view's or routine's
   definition, or select an alias's or CTE's declaration (`Ctrl+click` goes there too for all but views). Scene: `script-hover`.
-- **Action tab** (`ActionTabView`): a one-line header (title, "Nothing runs until you press Run."), then one `card` per action:
+- **Action tab** (`ActionTabView`): a one-line header (title, "Nothing runs until you press Run.", Save and "Save as…" on the right), then one `card` per action:
   label and, right, colour chip, engine icon, connection name, environment and read-only badges; the description; the SQL in a
   selectable mono well (180 high at most); Run (accent, one per card), Stop (only while running), "Open in script" and the
   status line; then a warning band (why Run is off), an error band, and the results (grids 260 high at most: never give a

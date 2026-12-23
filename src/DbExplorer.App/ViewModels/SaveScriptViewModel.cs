@@ -27,9 +27,13 @@ public sealed partial class SaveScriptViewModel : ObservableObject
 {
     private readonly ScriptLibrary _library;
 
-    public SaveScriptViewModel(ScriptLibrary library, string suggestedName, string? folder = null)
+    private readonly string _extension;
+
+    /// <param name="extension">Of the file taken: a script's, or an action tab's.</param>
+    public SaveScriptViewModel(ScriptLibrary library, string suggestedName, string? folder = null, string extension = ScriptLibrary.Extension)
     {
         _library = library;
+        _extension = extension;
         Folders = [];
         LoadFolders();
         _selectedFolder = Folders.FirstOrDefault(f => string.Equals(f.Path, folder, StringComparison.OrdinalIgnoreCase)) ?? Folders[0];
@@ -66,7 +70,7 @@ public sealed partial class SaveScriptViewModel : ObservableObject
             try
             {
                 var wanted = ScriptFileName(Name.Trim());
-                var free = _library.PreviewNewName(SelectedFolder.Path, Name.Trim());
+                var free = _library.PreviewNewName(SelectedFolder.Path, Name.Trim(), _extension);
                 return string.Equals(wanted, free, StringComparison.OrdinalIgnoreCase)
                     ? null
                     : $"\"{wanted}\" already exists in this folder: the script will be saved as \"{free}\".";
@@ -75,8 +79,8 @@ public sealed partial class SaveScriptViewModel : ObservableObject
         }
     }
 
-    private static string ScriptFileName(string name) =>
-        name.EndsWith(ScriptLibrary.Extension, StringComparison.OrdinalIgnoreCase) ? name : name + ScriptLibrary.Extension;
+    private string ScriptFileName(string name) =>
+        name.EndsWith(_extension, StringComparison.OrdinalIgnoreCase) ? name : name + _extension;
 
     partial void OnNameChanged(string value) => Validate();
 
@@ -147,7 +151,7 @@ public sealed partial class SaveScriptViewModel : ObservableObject
         if (Error is not null) return false;
         try
         {
-            SavedPath = _library.ReserveNew(SelectedFolder.Path, Name.Trim());
+            SavedPath = _library.ReserveNew(SelectedFolder.Path, Name.Trim(), _extension);
             return true;
         }
         catch (Exception e) when (e is ScriptLibraryException or IOException or UnauthorizedAccessException)

@@ -117,7 +117,7 @@ public partial class MainViewModel : ObservableObject
     public string? ScriptMenuTip => HasActiveScript ? null : NoScriptTab;
 
     /// <summary>Tooltip of File, Save script as: what it does, or why it is disabled.</summary>
-    public string SaveAsMenuTip => HasActiveScript ? "Choose any file with the system file dialog" : NoScriptTab;
+    public string SaveAsMenuTip => CanSaveActive ? "Choose any file with the system file dialog" : NoScriptTab;
 
     /// <summary>Tooltip of View, Go to column: why it is disabled, null while a table tab is active.</summary>
     public string? TableMenuTip => HasActiveTable ? null : "Open a table first";
@@ -182,6 +182,10 @@ public partial class MainViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(ScriptMenuTip));
         OnPropertyChanged(nameof(SaveAsMenuTip));
+        OnPropertyChanged(nameof(CanSaveActive));
+        OnPropertyChanged(nameof(SaveMenuHeader));
+        OnPropertyChanged(nameof(SaveAsMenuHeader));
+        OnPropertyChanged(nameof(SaveMenuTip));
         OnPropertyChanged(nameof(TableMenuTip));
         OnPropertyChanged(nameof(EstimatedPlanMenuTip));
         OnPropertyChanged(nameof(ActualPlanMenuTip));
@@ -459,6 +463,11 @@ public partial class MainViewModel : ObservableObject
 
             var path = await _scriptFiles.PickOpenAsync();
             if (path is null) return;
+            if (ActionSheetFile.IsActionFile(path))
+            {
+                await OpenActionFileAsync(Path.GetFullPath(path));
+                return;
+            }
 
             var tab = ActiveTab is ScriptTabViewModel { FilePath: null } empty && string.IsNullOrWhiteSpace(empty.Text)
                 ? empty
@@ -609,6 +618,14 @@ public partial class MainViewModel : ObservableObject
                 var entry = saved.Tabs[i];
                 try
                 {
+                    // An action tab comes from its file: each button has its own connection.
+                    if (entry is { Kind: SavedTabKind.Script, FilePath: { } actionFile } && ActionSheetFile.IsActionFile(actionFile))
+                    {
+                        if (RestoreActionTab(actionFile, problems) is not { } actions) continue;
+                        Tabs.Add(actions);
+                        if (i == saved.ActiveIndex) active = actions;
+                        continue;
+                    }
                     var config = Tree.Config.Connections.FirstOrDefault(c => c.Id == entry.ConnectionId);
                     if (config is null)
                     {
@@ -770,6 +787,8 @@ public partial class MainViewModel : ObservableObject
                 ScriptTabViewModel { IsDiscarded: false, IsUnmodifiedDefinition: false } s => new SavedTab(SavedTabKind.Script, s.Connection.Id, ScriptId: s.Id, FilePath: s.FilePath),
                 PartiQlTabViewModel p => new SavedTab(SavedTabKind.Script, p.Connection.Id, ScriptId: p.Id),
                 DocumentTabViewModel d => d.ToSavedState(),
+                // A script entry with the file, so an older build still reads session.json. Unsaved ones are not kept.
+                ActionTabViewModel { FilePath: { } file } a => new SavedTab(SavedTabKind.Script, a.Connection.Id, FilePath: file),
                 _ => null,   // a placeholder, or a script the user discarded on exit
             };
             if (entry is null) continue;
@@ -1261,6 +1280,8 @@ public partial class MainViewModel : ObservableObject
     /// <summary>A document table with its filter bar (never its items nor its cursor: it comes back not loaded).</summary>
     private sealed record ClosedDocument(Guid ConnectionId, string Table, Core.Documents.DocumentQuerySpec Spec) : ClosedTab(ConnectionId);
 
+    private sealed record ClosedActions(Guid ConnectionId, ActionSheet Sheet, string? FilePath, bool FromClaude) : ClosedTab(ConnectionId);
+
     /// <summary>How many closed tabs are remembered; the oldest are forgotten first.</summary>
     public const int MaxClosedTabs = 50;
 
@@ -1283,6 +1304,7 @@ public partial class MainViewModel : ObservableObject
                 new ClosedScript(s.Connection.Id, s.Text, s.FilePath),
             PartiQlTabViewModel p when !string.IsNullOrWhiteSpace(p.Text) => new ClosedScript(p.Connection.Id, p.Text, null),
             DocumentTabViewModel d => new ClosedDocument(d.Connection.Id, d.Table, d.CurrentSpec()),
+            ActionTabViewModel a => new ClosedActions(a.Connection.Id, a.ToSheet(), a.FilePath, a.FromClaude),
             _ => null,   // an empty script or a placeholder: nothing worth bringing back
         };
         if (entry is null) return;
@@ -1304,6 +1326,12 @@ public partial class MainViewModel : ObservableObject
         RecentTabs.Clear();
         foreach (var entry in Enumerable.Reverse(_closedTabs).Take(MaxRecentShown))
         {
+            if (entry is ClosedActions actions)   // several connections: named by itself
+            {
+                var label = actions.FilePath is { } file ? Path.GetFileName(file) : actions.Sheet.Title;
+                RecentTabs.Add(new RecentTab(entry, label.Length == 0 ? "Actions" : label, "IconPlayAll"));
+                continue;
+            }
             var name = Tree.Config.Connections.FirstOrDefault(c => c.Id == entry.ConnectionId)?.Name;
             if (name is null) continue;
             RecentTabs.Add(entry switch
@@ -1349,6 +1377,17 @@ public partial class MainViewModel : ObservableObject
             while (_closedTabs.Count > 0)
             {
                 var entry = _closedTabs[^1];
+                if (entry is ClosedActions actions)
+                {
+                    _closedTabs.Remove(entry);
+                    if (actions.FilePath is { } file && File.Exists(file)) await OpenActionFileAsync(file);
+                    else if (CreateActionTab(actions.Sheet, actions.FromClaude) is { } back)
+                    {
+                        Tabs.Add(back);
+                        ActiveTab = back;
+                    }
+                    return;
+                }
                 var config = Tree.Config.Connections.FirstOrDefault(c => c.Id == entry.ConnectionId);
                 if (config is null)
                 {

@@ -79,9 +79,32 @@ public partial class MainViewModel
     [RelayCommand]
     private void OpenLibraryFolder() => Tree.OpenLibraryFolderCommand.Execute(null);
 
+    /// <summary>The File menu's Save acts on scripts and action tabs.</summary>
+    public bool CanSaveActive => ActiveTab is ScriptTabViewModel or ActionTabViewModel;
+
+    public string SaveMenuHeader => ActiveTab is ActionTabViewModel ? "_Save actions" : "_Save script";
+
+    public string SaveAsMenuHeader => ActiveTab is ActionTabViewModel ? "Save actions _as…" : "Save script _as…";
+
+    /// <summary>Tooltip of File, Save: why it is disabled.</summary>
+    public string? SaveMenuTip => CanSaveActive ? null : NoScriptTab;
+
+    [RelayCommand]
+    private Task SaveActiveAsync() => ActiveTab switch
+    {
+        ScriptTabViewModel script => script.SaveAsync(),
+        ActionTabViewModel actions => actions.SaveAsync(),
+        _ => Task.CompletedTask,
+    };
+
     /// <summary>File > Save script as…: always the file picker.</summary>
     [RelayCommand]
-    private Task SaveScriptAsAsync() => ActiveScript is { } script ? script.SaveAsAsync() : Task.CompletedTask;
+    private Task SaveScriptAsAsync() => ActiveTab switch
+    {
+        ScriptTabViewModel script => script.SaveAsAsync(),
+        ActionTabViewModel actions => actions.SaveAsAsync(),
+        _ => Task.CompletedTask,
+    };
 
     /// <summary>
     /// Opens a script file on the active (or selected) connection: goes to its tab when it is already open, else reuses the empty
@@ -92,6 +115,11 @@ public partial class MainViewModel
         try
         {
             var full = Path.GetFullPath(path);
+            if (ActionSheetFile.IsActionFile(full))
+            {
+                await OpenActionFileAsync(full);
+                return;
+            }
             var open = Tabs.OfType<ScriptTabViewModel>()
                 .FirstOrDefault(t => t.FilePath is { } p && string.Equals(Path.GetFullPath(p), full, StringComparison.OrdinalIgnoreCase));
             if (open is not null)
@@ -135,12 +163,21 @@ public partial class MainViewModel
     /// <summary>A script or folder of the library was renamed, moved (new path) or deleted (null): the tabs on it follow.</summary>
     private void OnLibraryPathChanged(string oldPath, string? newPath)
     {
-        foreach (var tab in Tabs.OfType<ScriptTabViewModel>())
-        {
-            if (tab.FilePath is not { } file) continue;
-            if (string.Equals(file, oldPath, StringComparison.OrdinalIgnoreCase)) tab.FollowFile(newPath);
-            else if (file.StartsWith(oldPath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                tab.FollowFile(newPath is null ? null : newPath + file[oldPath.Length..]);
-        }
+        foreach (var tab in Tabs)
+            switch (tab)
+            {
+                case ScriptTabViewModel { FilePath: { } file } script:
+                    if (Moved(file) is (true, var to)) script.FollowFile(to);
+                    break;
+                case ActionTabViewModel { FilePath: { } file } actions:
+                    if (Moved(file) is (true, var target)) actions.FollowFile(target);
+                    break;
+            }
+
+        (bool Follows, string? To) Moved(string file) =>
+            string.Equals(file, oldPath, StringComparison.OrdinalIgnoreCase) ? (true, newPath)
+            : file.StartsWith(oldPath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                ? (true, newPath is null ? null : newPath + file[oldPath.Length..])
+                : (false, null);
     }
 }
