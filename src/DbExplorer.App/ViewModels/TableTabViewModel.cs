@@ -105,6 +105,7 @@ public sealed partial class TableTabViewModel : TabViewModel, ITableGridActions
     }
 
     public override string Title => $"{Connection.Name} · {Table.Name}";
+    public override string TabTitle => $"{Table.Name} · {Connection.Name}";
 
     public bool IsView => Info?.IsView ?? false;
 

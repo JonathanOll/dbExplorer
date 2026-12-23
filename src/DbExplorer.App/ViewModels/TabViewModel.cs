@@ -26,6 +26,15 @@ public abstract class TabViewModel : ObservableObject
 
     protected TabViewModel(ConnectionConfig connection) => _connection = connection;
 
+    /// <summary>The text on the tab strip: what tells tabs apart comes first, since a narrow tab cuts the end.</summary>
+    public virtual string TabTitle => Title;
+
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName == nameof(Title)) base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(TabTitle)));
+    }
+
     /// <summary>The connection the tab is on. Changes only through a group switch.</summary>
     public ConnectionConfig Connection
     {

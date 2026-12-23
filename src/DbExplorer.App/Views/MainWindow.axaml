@@ -777,7 +777,7 @@
                           VerticalAlignment="Center" />
                   <PathIcon Grid.Column="1" Classes="dim" Width="13" Height="13" Margin="0,0,6,0"
                             Data="{Binding IconKey, Converter={x:Static views:Icons.ByKey}}" />
-                  <TextBlock Grid.Column="2" Text="{Binding Title, Converter={x:Static views:Icons.WithoutBullet}}"
+                  <TextBlock Grid.Column="2" Text="{Binding TabTitle, Converter={x:Static views:Icons.WithoutBullet}}"
                              TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                   <Ellipse Grid.Column="3" Classes="dirty" Width="8" Height="8" Margin="7,1,0,0" Fill="{DynamicResource DbxAccent}"
                            VerticalAlignment="Center" IsVisible="{Binding HasUnsavedWork}" ToolTip.Tip="Unsaved changes" />
