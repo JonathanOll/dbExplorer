@@ -91,11 +91,13 @@ allowed to use (never production, never DynamoDB). Query parameters are not supp
 
 - Nothing runs when the tab opens, or when a saved one is opened.
 - **Run** on a card recognised as only reading runs at once; a function of your own that writes is not recognised. A card
-  that may write asks first, with the connection, the environment and the SQL (its first lines when it is long); an
-  `UPDATE` or `DELETE` without `WHERE` is named. A read-only connection refuses writes.
+  that may write asks first, with the connection, the environment and the whole SQL; `DROP`, `TRUNCATE`, `ALTER` and
+  `DELETE` are counted, and an `UPDATE` or `DELETE` without `WHERE` is named. On production the confirmation lists the
+  destructive statements first. A run that was not asked about is read-only, and so is a read-only connection: both refuse
+  writes.
 - Each run has its own connection, statements autocommit and the first error stops the card. A transaction the SQL leaves
   open is rolled back.
-- The result shows under the card and is not sent to Claude.
+- The result shows under the card (at most 20 statements, errors and result sets first) and is not sent to Claude.
 - To change the SQL, use **Open in script**. The tab can be [saved to a file](scripts.md#action-files) with **Save** or
   **Save as…**.
 

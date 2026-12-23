@@ -142,6 +142,8 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <TextBlock Classes="dim small" Text="{Binding MoreResultsText}"
+                           IsVisible="{Binding MoreResultsText, Converter={x:Static ObjectConverters.IsNotNull}}" />
               </StackPanel>
             </Border>
           </DataTemplate>

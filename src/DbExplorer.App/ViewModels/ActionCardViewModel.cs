@@ -12,8 +12,8 @@ namespace DbExplorer.App.ViewModels;
 /// <summary>One button of an action tab, with the result of its last run.</summary>
 public sealed partial class ActionCardViewModel : ObservableObject
 {
-    private const int DetailLines = 12;
-    private const int DetailLength = 800;
+    /// <summary>More result blocks than this freeze the UI (a script of thousands of INSERTs).</summary>
+    private const int MaxResults = 20;
 
     private readonly ActionCard _action;
     private readonly ActionTabHooks _hooks;
@@ -87,6 +87,9 @@ public sealed partial class ActionCardViewModel : ObservableObject
     /// <summary>Each result is then named: with one, the card's own status line is enough.</summary>
     public bool HasSeveralResults => Results.Count > 1;
 
+    /// <summary>"and N more statements" when not every result is shown.</summary>
+    [ObservableProperty] private string? _moreResultsText;
+
     internal ActionCard ToAction() =>
         Connection is { } c && c.Id == _action.ConnectionId ? _action with { ConnectionName = c.Name } : _action;
 
@@ -138,6 +141,8 @@ public sealed partial class ActionCardViewModel : ObservableObject
         StatusText = null;
         ErrorMessage = null;
         Results.Clear();
+        MoreResultsText = null;
+        var shown = new List<StatementResultViewModel>();
         using var cts = _cts = new CancellationTokenSource();
         var ct = cts.Token;
         var ran = 0;
@@ -151,7 +156,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
                 StatusText = "Nothing to run.";
                 return;
             }
-            if (!await ConfirmAsync(config, statements))
+            if (await ConfirmAsync(config, statements) is not { } readOnly)
             {
                 StatusText = "Nothing was run.";
                 return;
@@ -177,7 +182,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
 
             var maxRows = Settings.SettingsService.Instance.Current.Results.DefaultRowLimit;
             var kind = session.Config.Kind;
-            var options = new ScriptOptions(maxRows, config.ReadOnly || session.Config.ReadOnly, kind);
+            var options = new ScriptOptions(maxRows, readOnly || session.Config.ReadOnly, kind);
             var channel = Channel.CreateUnbounded<StatementResult>();
             // A connection of its own for each run, off the UI thread (SQLite executes synchronously).
             var script = new ScriptConnection(session);
@@ -210,7 +215,9 @@ public sealed partial class ActionCardViewModel : ObservableObject
                 Record(session.Config, r);
                 if (r.Error is not null) failed = last;
                 else if (SchemaChanges.Changes(r.Statement.Text, kind)) schemaChangedOn = session.Config.Id;
-                if (!last.IsQuiet) Results.Add(last);
+                if (last.IsQuiet) continue;
+                shown.Add(last);
+                if (Results.Count < MaxResults) Results.Add(last);
             }
 
             var (failure, leftTransaction) = await work;
@@ -241,16 +248,30 @@ public sealed partial class ActionCardViewModel : ObservableObject
         }
         finally
         {
+            CapResults(shown);
             _cts = null;
             IsRunning = false;
             if (schemaChangedOn is { } changed && !_closed && _hooks.RefreshSchema is { } refresh) _ = refresh(changed, CancellationToken.None);
         }
     }
 
+    // Errors first, then result sets, then the rest: the ones kept stay in the order they ran.
+    private void CapResults(List<StatementResultViewModel> all)
+    {
+        if (all.Count <= MaxResults) return;
+        var kept = all.OrderBy(r => r.HasError ? 0 : r.HasSets ? 1 : 2).Take(MaxResults).OrderBy(r => r.Index).ToList();
+        Results.Clear();
+        foreach (var result in kept) Results.Add(result);
+        var more = all.Count - kept.Count;
+        MoreResultsText = more == 1 ? "and 1 more statement" : $"and {more} more statements";
+    }
+
     /// <summary>
-    /// True when the run may start. Only SQL that may write is asked about; a read-only connection refuses it by itself.
+    /// Null when nothing may run, else whether the run must be read-only. Only SQL that may write is asked about, and only
+    /// a confirmed run can write; a read-only connection refuses writes by itself. Whatever <see cref="ProductionWrites.MayWrite"/>
+    /// lets through, the read-only guard of the runner accepts too (the former starts with the latter).
     /// </summary>
-    private async Task<bool> ConfirmAsync(ConnectionConfig config, IReadOnlyList<ScriptStatement> statements)
+    private async Task<bool?> ConfirmAsync(ConnectionConfig config, IReadOnlyList<ScriptStatement> statements)
     {
         if (config.ReadOnly) return true;
         var writes = ProductionWrites.In(statements.Select(s => s.Text), config.Kind, PlanMode.None);
@@ -260,29 +281,35 @@ public sealed partial class ActionCardViewModel : ObservableObject
             .Select(f => f.Verb).Distinct()
             .Select(verb => $"{verb} without WHERE: it affects every row.")
             .ToList();
+        var destructive = DestructiveStatements.Summary(statements.Select(s => s.Text), config.Kind) is { } summary
+            ? $"Destructive statements: {summary}."
+            : null;
         StatusText = "Waiting for your confirmation…";
         if (_hooks.Guard.IsProduction(config))
         {
-            var action = $"Run \"{Label}\", which may write" + (everyRow.Count > 0 ? ". " + string.Join(" ", everyRow) : "");
-            return await _hooks.Guard.AllowAsync([config], action, writes) && !_closed;
+            var action = $"Run \"{Label}\", which may write";
+            var notes = everyRow.Prepend(destructive).OfType<string>().ToList();
+            if (notes.Count > 0) action += ". " + string.Join(" ", notes);
+            return await _hooks.Guard.AllowAsync([config], action, DestructiveFirst(writes, config.Kind)) && !_closed ? false : null;
         }
 
         var environment = config.Environment == DbEnvironment.None ? "" : $" ({config.Environment.Label()})";
-        var detail = Excerpt(Sql);
+        var message = $"This may change data on {config.Name}{environment}.";
+        if (destructive is not null) message += " " + destructive;
+        var detail = Sql.Trim();
         if (everyRow.Count > 0) detail = string.Join("\n", everyRow) + "\n\n" + detail;
-        return await _hooks.Confirm.ConfirmAsync(new ConfirmRequest($"Run \"{Label}\"?",
-                   $"This may change data on {config.Name}{environment}.", "Run", detail,
-                   everyRow.Count > 0 ? DialogTone.Danger : DialogTone.Warning))
-               && !_closed;
+        return await _hooks.Confirm.ConfirmAsync(new ConfirmRequest($"Run \"{Label}\"?", message, "Run", detail,
+                   destructive is not null || everyRow.Count > 0 ? DialogTone.Danger : DialogTone.Warning))
+               && !_closed ? false : null;
     }
 
-    // The whole SQL is on the card: the dialog only needs enough of it to be recognised.
-    private static string Excerpt(string sql)
+    // The production dialog shows only the start of the first few: the destructive ones, each from its first such word.
+    private static List<string> DestructiveFirst(IReadOnlyList<string> writes, DbKind kind)
     {
-        var lines = sql.Trim().Split('\n');
-        var text = string.Join('\n', lines.Take(DetailLines));
-        if (text.Length > DetailLength) return text[..DetailLength] + "…";
-        return lines.Length > DetailLines ? text + "\n…" : text;
+        var found = writes.Select(sql => (Sql: sql, Words: DestructiveStatements.Find(sql, kind))).ToList();
+        return found.Where(f => f.Words.Count > 0).Select(f => f.Sql[f.Words[0].Offset..])
+            .Concat(found.Where(f => f.Words.Count == 0).Select(f => f.Sql))
+            .ToList();
     }
 
     private void Record(ConnectionConfig config, StatementResult r)

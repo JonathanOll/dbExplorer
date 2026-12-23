@@ -80,6 +80,8 @@ internal static class DialogShell
         if (detail is null) return message;
         var info = new SelectableTextBlock { Text = detail, TextWrapping = TextWrapping.Wrap, MaxWidth = 380, Margin = new Thickness(0, 6, 0, 0) };
         info.Classes.Add("dim");
-        return new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { message, info } };
+        // A long detail (a whole SQL script) scrolls: the buttons stay on screen.
+        var scroll = new ScrollViewer { MaxHeight = 260, Content = info, AllowAutoHide = false };
+        return new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { message, scroll } };
     }
 }

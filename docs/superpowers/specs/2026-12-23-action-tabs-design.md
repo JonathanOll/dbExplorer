@@ -21,8 +21,10 @@ One card per action, top to bottom: label, optional description, connection chip
 - One run per card at a time; cards are independent. Each run uses its own connection, statements autocommit, the first
   error stops the card. `BEGIN` / `COMMIT` inside one card works.
 - A card whose SQL only reads runs at once. A card that may write (`ProductionWrites.MayWrite`, unknown counts as write)
-  asks first: connection, environment, SQL; `UPDATE` / `DELETE` without `WHERE` is named. A production connection goes
-  through `ProductionGuard`. A read-only connection refuses writes (runner).
+  asks first: connection, environment, the whole SQL (scrolling); `DROP` / `TRUNCATE` / `ALTER` / `DELETE` are counted and
+  `UPDATE` / `DELETE` without `WHERE` is named. A production connection goes through `ProductionGuard`, destructive
+  statements listed first. A run that was not confirmed is read-only; a read-only connection refuses writes (runner).
+- A card shows at most 20 result blocks (errors and result sets first), then "and N more statements".
 - The connection is read from the saved configuration at click time. A deleted or unknown connection, or a document
   database, disables the card and says why.
 - Runs are recorded in the query history like script runs. A run that changes the schema reloads it.

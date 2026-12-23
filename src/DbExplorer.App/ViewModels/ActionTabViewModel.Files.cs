@@ -68,9 +68,15 @@ public sealed partial class ActionTabViewModel
             }
             path ??= await PickAsync();
             if (path is null) return;
-            await WriteAsync(path);
-            // Failed after the dialog: do not leave an empty file behind in the library.
-            if (reserved is not null && FilePath != reserved && new FileInfo(reserved) is { Exists: true, Length: 0 }) File.Delete(reserved);
+            try
+            {
+                await WriteAsync(path);
+            }
+            finally
+            {
+                // Failed after the dialog: do not leave an empty file behind in the library.
+                if (reserved is not null && FilePath != reserved && new FileInfo(reserved) is { Exists: true, Length: 0 }) File.Delete(reserved);
+            }
         }
         catch (Exception e)
         {

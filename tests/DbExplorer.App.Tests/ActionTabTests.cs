@@ -1,3 +1,5 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
 using DbExplorer.App.ViewModels;
 using DbExplorer.Core.Claude;
 using DbExplorer.Core.Model;
@@ -246,6 +248,99 @@ public sealed class ActionTabTests : IDisposable
         Assert.False(tab.Cards[1].CanRun);
         Assert.Null(_main.OpenActionSheet(new ActionSheet("x", [new ActionCard("b", null, Guid.Empty, "gone", Count)]), null));
         Assert.True(_fx.Status.IsError);
+    }
+
+    [Fact]
+    public async Task Confirmation_ShowsAllTheSql_AndNamesDestructiveStatements()
+    {
+        var sql = string.Concat(Enumerable.Repeat("INSERT INTO t VALUES (11, 'x');\n", 40)) + "DELETE FROM t WHERE id = 11;\nDROP TABLE t;";
+        var card = Open(Card(_data, sql)).Cards[0];
+        Dialogs.ConfirmResult = false;
+
+        await card.RunCommand.ExecuteAsync(null);
+
+        var request = Assert.Single(Dialogs.ConfirmRequests);
+        Assert.Contains("DROP TABLE t", request.Detail);
+        Assert.Contains("1 DELETE, 1 DROP", request.Message);
+        Assert.Equal(DialogTone.Danger, request.Tone);
+    }
+
+    [Fact]
+    public async Task Confirmation_IgnoresDestructiveWordsInCommentsAndStrings()
+    {
+        var card = Open(Card(_data, "/* drop table t */ INSERT INTO t VALUES (11, 'truncate') -- delete")).Cards[0];
+        Dialogs.ConfirmResult = false;
+
+        await card.RunCommand.ExecuteAsync(null);
+
+        var request = Assert.Single(Dialogs.ConfirmRequests);
+        Assert.DoesNotContain("Destructive", request.Message);
+        Assert.Equal(DialogTone.Warning, request.Tone);
+    }
+
+    [AvaloniaFact]
+    public void ConfirmDialog_ScrollsALongDetail()
+    {
+        var body = DialogShell.Message("m", string.Join("\n", Enumerable.Range(0, 500)));
+
+        var scroll = Assert.Single(((Panel)body).Children.OfType<ScrollViewer>());
+        Assert.True(double.IsFinite(scroll.MaxHeight));
+    }
+
+    [Fact]
+    public async Task Production_ListsDestructiveStatementsFirst_WithTheSummary()
+    {
+        var sql = string.Concat(Enumerable.Repeat("INSERT INTO t VALUES (11, 'x');\n", 10)) + "-- " + new string('c', 200) + "\nDROP TABLE t;";
+        var card = Open(Card(_prod, sql)).Cards[0];
+
+        await card.RunCommand.ExecuteAsync(null);
+
+        var request = Assert.Single(_production.Requests);
+        Assert.Contains("1 DROP", request.Action);
+        Assert.StartsWith("DROP TABLE t", request.Summary[0]);
+        Assert.Equal(11, request.Items.Count);
+    }
+
+    [Fact]
+    public async Task UnconfirmedRun_IsReadOnly_ConfirmedOneIsNot()
+    {
+        var tab = Open(Card(_data, "SELECT * FROM pragma_query_only"), Card(_data, Insert + ";\nSELECT * FROM pragma_query_only"));
+
+        await tab.Cards[0].RunCommand.ExecuteAsync(null);
+        await tab.Cards[1].RunCommand.ExecuteAsync(null);
+
+        Assert.Equal(1L, tab.Cards[0].Results[0].Sets[0].Rows[0][0]);
+        Assert.Equal(0L, tab.Cards[1].Results[^1].Sets[0].Rows[0][0]);
+    }
+
+    [Fact]
+    public async Task ManyResults_AreCapped_SetsAndErrorsFirst()
+    {
+        var sql = string.Concat(Enumerable.Range(11, 60).Select(i => $"INSERT INTO t VALUES ({i}, 'x');\n")) + Count + ";\nSELECT nope FROM t;";
+        var card = Open(Card(_data, sql)).Cards[0];
+
+        await card.RunCommand.ExecuteAsync(null);
+
+        Assert.Equal(20, card.Results.Count);
+        Assert.Contains(card.Results, r => r.HasSets);
+        Assert.True(card.Results[^1].HasError);
+        Assert.Equal("and 42 more statements", card.MoreResultsText);
+        Assert.Equal("Statement 62 failed.", card.StatusText);
+    }
+
+    [Fact]
+    public async Task FailedFirstSave_LeavesNoEmptyFileInTheLibrary()
+    {
+        var tab = Proposed();
+        _edits.OnSaveScript = d => d.TryConfirm();
+        var path = Path.Combine(_library.Root, "seed data.dbxactions");
+        Directory.CreateDirectory(path + ".tmp");   // the write throws
+
+        await tab.SaveCommand.ExecuteAsync(null);
+
+        Assert.True(_fx.Status.IsError);
+        Assert.Null(tab.FilePath);
+        Assert.False(File.Exists(path));
     }
 
     // ---- Claude ----
