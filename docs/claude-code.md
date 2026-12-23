@@ -85,20 +85,28 @@ databases, check it, then delete it").
 
 ![An action tab](ui/after/action-tab-light.png)
 
-The tab has one card per step: label, description, connection with its environment (and **Read-only** when it is), the SQL,
-**Run**, **Stop** (while it runs) and **Open in script**. Each card can use another connection, among those Claude Code is
-allowed to use (never production, never DynamoDB). Query parameters are not supported: the SQL holds literal values.
+The tab is a grid of tiles, one per step. Claude chooses their order and width (a third, half, two thirds or the full
+tab), so that for example insert, check and delete sit side by side. A tile shows its label, a **Writes** or
+**Destructive** mark when it changes data, the connection with its environment (and a lock when it is read-only), the
+description and **Run** (**Stop** while it runs). Each tile can use another connection, among those Claude Code is allowed
+to use (never production, never DynamoDB). Query parameters are not supported: the SQL holds literal values.
+
+- **SQL** is folded: the `< >` button of a tile shows it, **Show all SQL** shows them all. **Open in script** opens it in a
+  script tab, to edit it.
+- **Move** a tile by dragging its title, or with `Alt+arrows` when it has the focus; **width** with its button or
+  `Shift+Alt+Left` / `Right`. In a narrow window the tiles widen by themselves.
+- **Enlarge** a tile to read a large result (`Esc` goes back). A result can be folded or cleared under its status line.
 
 - Nothing runs when the tab opens, or when a saved one is opened.
-- **Run** on a card recognised as only reading runs at once; a function of your own that writes is not recognised. A card
+- **Run** on a tile recognised as only reading runs at once; a function of your own that writes is not recognised. A card
   that may write asks first, with the connection, the environment and the whole SQL; `DROP`, `TRUNCATE`, `ALTER` and
   `DELETE` are counted, and an `UPDATE` or `DELETE` without `WHERE` is named. On production the confirmation lists the
   destructive statements first. A run that was not asked about is read-only, and so is a read-only connection: both refuse
   writes.
-- Each run has its own connection, statements autocommit and the first error stops the card. A transaction the SQL leaves
+- Each run has its own connection, statements autocommit and the first error stops the tile. A transaction the SQL leaves
   open is rolled back.
-- The result shows under the card (at most 20 statements, errors and result sets first) and is not sent to Claude.
-- To change the SQL, use **Open in script**. The tab can be [saved to a file](scripts.md#action-files) with **Save** or
+- The result shows in the tile (at most 20 statements, errors and result sets first) and is not sent to Claude.
+- The tab, with its order, widths and unfolded SQL, can be [saved to a file](scripts.md#action-files) with **Save** or
   **Save as…**.
 
 ## Ask Claude from dbExplorer

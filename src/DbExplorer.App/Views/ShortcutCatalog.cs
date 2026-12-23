@@ -18,7 +18,7 @@ public static class ShortcutCatalog
     // The card's sections in the order the user knows; a section only exists while one of its commands has a key.
     internal static readonly string[] SectionOrder =
     [
-        "Navigate", "Tabs", "Table", "Script", "Claude panel", "Execution plan", "ER diagram", "Result and data grids",
+        "Navigate", "Tabs", "Table", "Script", "Action tab", "Claude panel", "Execution plan", "ER diagram", "Result and data grids",
         "Result comparison", "Linked databases", "Search box", "Command palette", "Help",
     ];
 

@@ -148,8 +148,10 @@ public partial class MainViewModel
             if (label.Length is 0 or > 80) return new ClaudeAppReply(false, "An action needs a label of at most 80 characters.");
             var description = Visible(action.Description ?? "", keepLines: true).Trim();
             if (description.Length > 500) description = description[..500];
+            if (action.Width is not null && TileWidths.Parse(action.Width) is null)
+                return new ClaudeAppReply(false, "An action has an unknown width.");
             cards.Add(new ActionCard(label, description.Length == 0 ? null : description, connection.Id, connection.Name,
-                Visible(action.Sql, keepLines: true)));
+                Visible(action.Sql, keepLines: true)) { Width = TileWidths.Parse(action.Width) });
         }
         if (TooManyProposals() is { } full) return full;
 

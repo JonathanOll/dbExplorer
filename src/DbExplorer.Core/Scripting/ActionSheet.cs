@@ -1,13 +1,23 @@
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace DbExplorer.Core.Scripting;
 
 /// <summary>One button of an action tab: SQL and the connection it runs on.</summary>
 /// <param name="ConnectionId">Empty when a file only names the connection.</param>
 /// <param name="ConnectionName">Finds the connection when no saved one has the id (files shared between machines).</param>
-public sealed record ActionCard(string Label, string? Description, Guid ConnectionId, string ConnectionName, string Sql);
+public sealed record ActionCard(string Label, string? Description, Guid ConnectionId, string ConnectionName, string Sql)
+{
+    /// <summary>The tile's width; null lets the tab choose from the number of actions.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TileWidth? Width { get; init; }
+
+    /// <summary>The tile shows its SQL; folded by default.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ShowSql { get; init; }
+}
 
 /// <summary>The content of an action tab. It holds no secret and no result.</summary>
 public sealed record ActionSheet(string Title, IReadOnlyList<ActionCard> Actions);
@@ -33,6 +43,7 @@ public static class ActionSheetFile
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = true,
         NewLine = "\n",
+        Converters = { new JsonStringEnumConverter<TileWidth>(JsonNamingPolicy.SnakeCaseLower) },
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,   // readable diffs: the file is meant to be shared
     };
 
@@ -80,7 +91,22 @@ public static class ActionSheetFile
             Text(card, "description", MaxDescription, keepLines: true) is { Length: > 0 } description ? description : null,
             id,
             Required(card, "connectionName", MaxName, keepLines: false),
-            Required(card, "sql", MaxSql, keepLines: true));
+            Required(card, "sql", MaxSql, keepLines: true))
+        {
+            Width = Width(card),
+            ShowSql = Flag(card, "showSql"),
+        };
+    }
+
+    private static TileWidth? Width(JsonElement card) =>
+        Text(card, "width", MaxName, keepLines: false) is not { } name ? null
+        : TileWidths.Parse(name) ?? throw new FormatException("An action has an unknown 'width'.");
+
+    private static bool Flag(JsonElement owner, string name)
+    {
+        if (!owner.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) return false;
+        return value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value.GetBoolean()
+            : throw new FormatException($"'{name}' must be true or false.");
     }
 
     private static string Required(JsonElement owner, string name, int maxLength, bool keepLines) =>

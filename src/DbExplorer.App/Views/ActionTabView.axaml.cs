@@ -1,9 +1,135 @@
+using System.Collections.Specialized;
+using System.ComponentModel;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using DbExplorer.App.ViewModels;
 
 namespace DbExplorer.App.Views;
 
-/// <summary>The buttons of an action tab. All state and behaviour are in the view models.</summary>
+/// <summary>
+/// The tiles of an action tab. All state and behaviour are in the view models; this keeps one control per tile and moves it
+/// (never recreates it, so a result keeps its scroll and column widths), and turns keys and drags into moves.
+/// </summary>
 public partial class ActionTabView : UserControl
 {
-    public ActionTabView() => InitializeComponent();
+    private ActionTabViewModel? _tab;
+
+    public ActionTabView()
+    {
+        InitializeComponent();
+        AddHandler(KeyDownEvent, OnTileKeyDown, RoutingStrategies.Tunnel);
+        HookDrag();
+        Scroller.SizeChanged += (_, _) => Sync();
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        Build(DataContext as ActionTabViewModel);
+    }
+
+    protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (_tab is null) Build(DataContext as ActionTabViewModel);
+    }
+
+    // The view models outlive the view: let go of them.
+    protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        CancelDrag();
+        Build(null);
+    }
+
+    private IEnumerable<ActionTileView> TileViews => Tiles.Children.OfType<ActionTileView>();
+
+    private void Build(ActionTabViewModel? tab)
+    {
+        if (ReferenceEquals(tab, _tab)) return;
+        if (_tab is not null)
+        {
+            _tab.Cards.CollectionChanged -= OnCardsChanged;
+            foreach (var card in _tab.Cards) card.PropertyChanged -= OnCardChanged;
+        }
+        _tab = tab;
+        Tiles.Children.Clear();
+        if (tab is null) return;
+        foreach (var card in tab.Cards)
+        {
+            Tiles.Children.Add(new ActionTileView { DataContext = card });
+            card.PropertyChanged += OnCardChanged;
+        }
+        tab.Cards.CollectionChanged += OnCardsChanged;
+        Sync();
+    }
+
+    private void OnCardsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action == NotifyCollectionChangedAction.Move) Tiles.Children.Move(e.OldStartingIndex, e.NewStartingIndex);
+    }
+
+    private void OnCardChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ActionCardViewModel.Width) or nameof(ActionCardViewModel.IsSqlVisible)
+            or nameof(ActionCardViewModel.IsEnlarged) or nameof(ActionCardViewModel.ShowsResults)
+            or nameof(ActionCardViewModel.ErrorMessage))
+            Sync();
+    }
+
+    // What the panel needs from the view models: widths, which tiles are open, and the enlarged one alone.
+    private void Sync()
+    {
+        if (_tab is null) return;
+        var enlarged = _tab.Enlarged;
+        foreach (var tile in TileViews)
+        {
+            if (tile.DataContext is not ActionCardViewModel card) continue;
+            var isEnlarged = card == enlarged;
+            tile.IsVisible = enlarged is null || isEnlarged;
+            TilePanel.SetSpan(tile, isEnlarged ? 12 : (int)card.Width);
+            TilePanel.SetIsExpanded(tile, card.IsSqlVisible || card.ShowsResults || card.ErrorMessage is not null);
+            var room = Scroller.Bounds.Height - 24;
+            tile.Fit(isEnlarged && room > 0 ? room : null);
+        }
+        Tiles.InvalidateMeasure();
+    }
+
+    // Alt+arrows move the focused tile, Shift+Alt+Left / Right resize it, Escape cancels a drag or leaves the enlarged tile.
+    private void OnTileKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_tab is null) return;
+        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
+        {
+            if (CancelDrag()) e.Handled = true;
+            else if (_tab.Enlarged is not null)
+            {
+                _tab.RestoreTiles();
+                e.Handled = true;
+            }
+            return;
+        }
+
+        if (e.Key is not (Key.Left or Key.Right or Key.Up or Key.Down)) return;
+        var source = e.Source as Avalonia.Visual;
+        if (source?.FindAncestorOfType<ActionTileView>(includeSelf: true) is not { DataContext: ActionCardViewModel card } tile) return;
+        if (source.FindAncestorOfType<DataGrid>(includeSelf: true) is not null) return;   // the grid's own keys
+        var step = e.Key is Key.Left or Key.Up ? -1 : 1;
+        if (e.KeyModifiers == KeyModifiers.Alt)
+        {
+            var focused = source as IInputElement;
+            _tab.MoveBy(card, step);
+            focused?.Focus(NavigationMethod.Tab);
+            Tiles.UpdateLayout();
+            tile.BringIntoView();
+            e.Handled = true;
+        }
+        else if (e.KeyModifiers == (KeyModifiers.Alt | KeyModifiers.Shift) && e.Key is Key.Left or Key.Right)
+        {
+            card.StepWidth(step);
+            e.Handled = true;
+        }
+    }
 }

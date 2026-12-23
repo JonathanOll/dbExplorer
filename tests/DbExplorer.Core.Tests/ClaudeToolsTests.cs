@@ -427,6 +427,21 @@ public sealed class ClaudeToolsTests : IDisposable
     }
 
     [Fact]
+    public async Task OpenActions_PassesTheWidth_AndRefusesAnUnknownOne()
+    {
+        _app.Reply = new ClaudeAppReply(true);
+        var reply = await Call("open_action_tab",
+            new { actions = new[] { new { label = "a", connection = "schema", sql = "select 1", width = "two_thirds" } } });
+
+        Assert.False(reply.IsError, reply.Text);
+        Assert.Equal("two_thirds", Assert.Single(_app.Requests).Actions![0].Width);
+        foreach (var width in new object[] { "huge", 4 })
+            Assert.Contains("width",
+                await Refused("open_action_tab", new { actions = new[] { new { label = "a", connection = "schema", sql = "select 1", width } } }));
+        Assert.Single(_app.Requests);
+    }
+
+    [Fact]
     public async Task OpenActions_TooBigForThePipe_IsRefusedWithAReason()
     {
         _app.Reply = new ClaudeAppReply(true);

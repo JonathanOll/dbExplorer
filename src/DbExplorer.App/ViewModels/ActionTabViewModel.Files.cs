@@ -6,7 +6,8 @@ using DbExplorer.Core.Scripting;
 namespace DbExplorer.App.ViewModels;
 
 /// <summary>
-/// The file of an action tab. The cards cannot be edited, so a tab is unsaved until it has a file and never dirty after.
+/// The file of an action tab. The SQL cannot be edited, so a tab is unsaved until it has a file, then only when its layout
+/// (order, widths, folded SQL) differs from the file.
 /// </summary>
 public sealed partial class ActionTabViewModel
 {
@@ -19,24 +20,27 @@ public sealed partial class ActionTabViewModel
         OnPropertyChanged(nameof(HasUnsavedWork));
     }
 
-    public override bool HasUnsavedWork => FilePath is null;
+    public override bool HasUnsavedWork => FilePath is null || IsLayoutDirty;
 
-    public override bool NeedsCloseConfirmation => FilePath is null;
+    public override bool NeedsCloseConfirmation => HasUnsavedWork;
 
     /// <summary>Unsaved work is not kept across restarts, so closing the window asks like closing the tab.</summary>
     public override async Task<bool> ConfirmCloseAsync()
     {
-        if (FilePath is not null) return true;
+        if (!HasUnsavedWork) return true;
         if (_hooks.Dialogs is not { } dialogs)
         {
             _hooks.Status.Error("These actions are not saved: save them first" + KeyHint.Suffix("file.save-script") + ".");
             return false;
         }
-        switch (await dialogs.AskSaveDiscardAsync("Unsaved actions", $"The actions \"{Name}\" are not saved. Save them first?"))
+        var (title, question) = FilePath is { } file
+            ? ("Unsaved layout", $"The layout of {Path.GetFileName(file)} has changed. Save it?")
+            : ("Unsaved actions", $"The actions \"{Name}\" are not saved. Save them first?");
+        switch (await dialogs.AskSaveDiscardAsync(title, question))
         {
             case SaveChoice.Save:
                 await SaveAsync();
-                return FilePath is not null;   // cancelled or failed: keep the tab
+                return !HasUnsavedWork;   // cancelled or failed: keep the tab
             case SaveChoice.Discard:
                 return true;
             default:
@@ -129,9 +133,12 @@ public sealed partial class ActionTabViewModel
             }
         }
         var temp = path + ".tmp";
+        var written = Layout();   // a tile moved while writing leaves the tab dirty
         await File.WriteAllTextAsync(temp, ActionSheetFile.Serialize(ToSheet()), new UTF8Encoding(false));
         File.Move(temp, path, overwrite: true);   // a failed write never truncates the file there was
+        _savedLayout = written;
         FilePath = path;
+        OnLayoutChanged();
         _hooks.Status.Info($"Saved {path}");
         _hooks.FileUsed?.Invoke(path);
     }

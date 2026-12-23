@@ -353,6 +353,8 @@ internal static partial class Scenes
         ("script-result-sets", ScriptResultSets),
         ("script-write-check", ScriptWriteCheck),
         ("action-tab", ActionTab),
+        ("action-tab-narrow", ActionTabNarrow),
+        ("action-tab-enlarged", ActionTabEnlarged),
         ("script-parameters", ScriptParametersScene),
         ("script-multicursor", ScriptMultiCursor),
         ("script-signature", ScriptSignature),
@@ -683,22 +685,50 @@ internal static partial class Scenes
         return null;
     }
 
-    // A tab of action buttons: a read card that ran, and a write card on another database.
+    // A tab of action buttons laid out in tiles: the insert / check / delete steps of a test on one database, a wider query
+    // with its result and a write with its SQL open on another.
     private static async Task<Window?> ActionTab(Demo d)
     {
         await Open(d);
         var connections = d.Tree.Config.Connections;
         connections[connections.FindIndex(c => c.Id == d.Scratch.Id)] = d.Scratch with { Environment = DbEnvironment.Test };
+        ActionCard Card(ConnectionConfig c, string label, string description, TileWidth width, string sql, bool showSql = false) =>
+            new(label, description, c.Id, c.Name, sql) { Width = width, ShowSql = showSql };
         var tab = d.Main.OpenActionSheet(new ActionSheet("Loyalty test data",
         [
-            new ActionCard("Check best customers", "Who would get the VIP flag, by credit.", d.Shop.Id, d.Shop.Name,
-                "SELECT id, name, country, credit\nFROM customers\nWHERE credit > 600\nORDER BY credit DESC\nLIMIT 6;"),
-            new ActionCard("Insert test notes", null, d.Scratch.Id, d.Scratch.Name,
+            Card(d.Scratch, "Insert test notes", "Adds two rows titled 'loyalty'.", TileWidth.Third,
                 "INSERT INTO notes (title, body)\nVALUES ('loyalty', 'test row'),\n       ('loyalty', 'second test row');"),
+            Card(d.Scratch, "Check test notes", "How many test rows are there now.", TileWidth.Third,
+                "SELECT COUNT(*) AS notes FROM notes WHERE title = 'loyalty';"),
+            Card(d.Scratch, "Delete test notes", "Removes only the rows the insert added.", TileWidth.Third,
+                "DELETE FROM notes WHERE title = 'loyalty';"),
+            Card(d.Shop, "Check best customers", "Who would get the VIP flag, by credit.", TileWidth.TwoThirds,
+                "SELECT id, name, country, credit\nFROM customers\nWHERE credit > 600\nORDER BY credit DESC\nLIMIT 6;"),
+            Card(d.Shop, "Flag VIP customers", "Sets the flag on customers above 600 of credit.", TileWidth.Third,
+                "UPDATE customers\nSET vip = 1\nWHERE credit > 600;", showSql: true),
         ]), null)!;
         d.Window.Show();
         Pump();
-        await tab.Cards[0].RunCommand.ExecuteAsync(null);
+        await tab.Cards[1].RunCommand.ExecuteAsync(null);
+        tab.Cards[1].IsResultsCollapsed = true;
+        await tab.Cards[3].RunCommand.ExecuteAsync(null);
+        await Settle();
+        return null;
+    }
+
+    // The same in a small window: the thirds pair up.
+    private static async Task<Window?> ActionTabNarrow(Demo d)
+    {
+        d.Window.Width = 900;
+        d.Window.Height = 760;
+        return await ActionTab(d);
+    }
+
+    // One tile taking the whole tab to read its result.
+    private static async Task<Window?> ActionTabEnlarged(Demo d)
+    {
+        await ActionTab(d);
+        ((ActionTabViewModel)d.Main.ActiveTab!).Cards[3].IsEnlarged = true;
         await Settle();
         return null;
     }

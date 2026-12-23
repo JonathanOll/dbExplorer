@@ -13,6 +13,7 @@ public enum ShortcutScope
     Compare,
     ClaudePanel,
     Popup,
+    ActionTab,
 }
 
 public static class ShortcutScopes

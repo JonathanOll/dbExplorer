@@ -4,29 +4,6 @@
              xmlns:views="using:DbExplorer.App.Views"
              x:Class="DbExplorer.App.Views.ActionTabView"
              x:DataType="vm:ActionTabViewModel">
-  <UserControl.Styles>
-    <Style Selector="Border.sqlwell">
-      <Setter Property="Background" Value="{DynamicResource DbxWindowBg}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource DbxBorderSubtle}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="{DynamicResource DbxRadius}" />
-    </Style>
-    <Style Selector="Border.resultframe">
-      <Setter Property="BorderBrush" Value="{DynamicResource DbxBorderSubtle}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="ClipToBounds" Value="True" />
-    </Style>
-  </UserControl.Styles>
-
-  <UserControl.Resources>
-    <!-- A grid of bounded height: the cards are in a scroll viewer, so it must never be given an unbounded one -->
-    <DataTemplate x:Key="ActionResultSet" x:DataType="vm:ResultSetViewModel">
-      <Border Classes="resultframe">
-        <views:ResultGrid MaxHeight="260" Columns="{Binding Columns}" ItemsSource="{Binding Rows}" />
-      </Border>
-    </DataTemplate>
-  </UserControl.Resources>
-
   <DockPanel Background="{DynamicResource DbxContentBg}">
     <Border DockPanel.Dock="Top" Classes="banner error" IsVisible="{Binding ProductionNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
       <Grid ColumnDefinitions="Auto,*">
@@ -37,6 +14,10 @@
     <Border DockPanel.Dock="Top" Classes="toolbar">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="12,0,0,0" VerticalAlignment="Center">
+          <Button Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconCode}" Content="{Binding SqlToggleText}"
+                  Command="{Binding ToggleAllSqlCommand}" ToolTip.Tip="Show or hide the SQL of every tile"
+                  AutomationProperties.Name="Show or hide the SQL of every tile" />
+          <Border Classes="vsep" Margin="4,4" />
           <Button Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconSave}" Content="Save" Command="{Binding SaveCommand}"
                   ToolTip.Tip="{views:ShortcutText 'Save the actions to a file', file.save-script}" AutomationProperties.Name="Save the actions to a file" />
           <Button Theme="{StaticResource DbxToolButton}" Content="Save as…" Command="{Binding SaveAsCommand}"
@@ -49,106 +30,14 @@
       </Grid>
     </Border>
 
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-      <ItemsControl ItemsSource="{Binding Cards}" Margin="16,8,16,16">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:ActionCardViewModel">
-            <Border Classes="card" Margin="0,8,0,0">
-              <StackPanel Spacing="10">
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Classes="h2" Text="{Binding Label}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" Margin="12,0,0,0" VerticalAlignment="Center">
-                    <Border Width="4" Height="16" CornerRadius="{DynamicResource DbxRadiusXs}" Background="{Binding ChipColor}" />
-                    <views:EngineIcon Kind="{Binding Kind}" Width="12" Height="12" />
-                    <TextBlock Text="{Binding ConnectionName}" MaxWidth="240" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                    <views:EnvironmentBadge Environment="{Binding Environment}" />
-                    <Border Classes="badge warn" IsVisible="{Binding IsReadOnly}" ToolTip.Tip="This connection refuses writes.">
-                      <StackPanel Orientation="Horizontal" Spacing="4">
-                        <PathIcon Data="{StaticResource IconLock}" Width="11" Height="11" />
-                        <TextBlock Text="Read-only" />
-                      </StackPanel>
-                    </Border>
-                  </StackPanel>
-                </Grid>
-                <TextBlock Classes="dim" Text="{Binding Description}" TextWrapping="Wrap"
-                           IsVisible="{Binding Description, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                <Border Classes="sqlwell">
-                  <ScrollViewer MaxHeight="180" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                    <SelectableTextBlock Text="{Binding Sql}" Margin="10,8" FontFamily="{DynamicResource DbxMonoFont}"
-                                         FontSize="{DynamicResource DbxMonoFontSize}" />
-                  </ScrollViewer>
-                </Border>
-                <Grid ColumnDefinitions="Auto,*">
-                  <StackPanel Orientation="Horizontal" Spacing="4">
-                    <Button Theme="{StaticResource DbxToolButton}" Classes="accent" Tag="{StaticResource IconPlay}" Content="Run"
-                            Command="{Binding RunCommand}" IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True"
-                            ToolTip.Tip="{Binding RunTip}" AutomationProperties.Name="{Binding RunName}" />
-                    <Button Theme="{StaticResource DbxToolButton}" Classes="stop" Tag="{StaticResource IconStop}" Content="Stop"
-                            Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}"
-                            ToolTip.Tip="Stop this action" AutomationProperties.Name="{Binding StopName}" />
-                    <Button Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconScript}" Content="Open in script"
-                            Command="{Binding OpenInScriptCommand}" IsEnabled="{Binding !IsBlocked}" ToolTip.ShowOnDisabled="True"
-                            ToolTip.Tip="{Binding OpenTip}" AutomationProperties.Name="{Binding OpenName}" />
-                  </StackPanel>
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
-                    <PathIcon Classes="spin" Data="{StaticResource IconRefresh}" Width="14" Height="14" IsVisible="{Binding IsRunning}" />
-                    <TextBlock Classes="dim" Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                  </StackPanel>
-                </Grid>
-                <Border Classes="banner warn" IsVisible="{Binding IsBlocked}">
-                  <Grid ColumnDefinitions="Auto,*">
-                    <PathIcon Classes="bi" Data="{StaticResource IconWarning}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding DisabledReason}" TextWrapping="Wrap" />
-                  </Grid>
-                </Border>
-                <Border Classes="banner error" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
-                  <Grid ColumnDefinitions="Auto,*">
-                    <PathIcon Classes="bi" Data="{StaticResource IconError}" Margin="0,1,10,0" VerticalAlignment="Top" />
-                    <SelectableTextBlock Grid.Column="1" Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
-                  </Grid>
-                </Border>
-                <ItemsControl ItemsSource="{Binding Results}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:StatementResultViewModel">
-                      <StackPanel Spacing="6" Margin="0,2,0,4">
-                        <!-- one statement: the card's status line says it already -->
-                        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !HasError}">
-                          <TextBlock Classes="dim small" Text="{Binding Header}" ToolTip.Tip="{Binding StatementText}"
-                                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                     IsVisible="{Binding $parent[ItemsControl].((vm:ActionCardViewModel)DataContext).HasSeveralResults}" />
-                          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                            <Border Classes="badge warn" IsVisible="{Binding IsTruncated}">
-                              <TextBlock Text="{Binding TruncatedNotice}" />
-                            </Border>
-                            <TextBlock Classes="dim small" Text="{Binding StatusText}" VerticalAlignment="Center"
-                                       IsVisible="{Binding $parent[ItemsControl].((vm:ActionCardViewModel)DataContext).HasSeveralResults}" />
-                          </StackPanel>
-                        </Grid>
-                        <Border Classes="banner" Classes.error="{Binding IsFailure}" Classes.warn="{Binding IsBlocked}" IsVisible="{Binding HasError}">
-                          <Grid ColumnDefinitions="Auto,*">
-                            <PathIcon Classes="bi" Data="{StaticResource IconError}" Margin="0,1,10,0" VerticalAlignment="Top" />
-                            <StackPanel Grid.Column="1" Spacing="2">
-                              <TextBlock Text="{Binding ErrorTitle}" FontWeight="SemiBold" />
-                              <SelectableTextBlock Text="{Binding ErrorDetail}" TextWrapping="Wrap" />
-                            </StackPanel>
-                          </Grid>
-                        </Border>
-                        <ItemsControl ItemsSource="{Binding Sets}" ItemTemplate="{StaticResource ActionResultSet}">
-                          <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
-                          </ItemsControl.ItemsPanel>
-                        </ItemsControl>
-                      </StackPanel>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock Classes="dim small" Text="{Binding MoreResultsText}"
-                           IsVisible="{Binding MoreResultsText, Converter={x:Static ObjectConverters.IsNotNull}}" />
-              </StackPanel>
-            </Border>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
+    <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled">
+      <Panel Margin="12">
+        <views:TilePanel x:Name="Tiles" />
+        <!-- where a dragged tile would land -->
+        <Canvas IsHitTestVisible="False">
+          <Border Name="DropLine" IsVisible="False" CornerRadius="{DynamicResource DbxRadiusXs}" Background="{DynamicResource DbxAccent}" />
+        </Canvas>
+      </Panel>
     </ScrollViewer>
   </DockPanel>
 </UserControl>

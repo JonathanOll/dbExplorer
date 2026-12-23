@@ -13,9 +13,20 @@ The user asks Claude for scripts ("insert test data in these databases"). Claude
 
 ## The tab
 
-One card per action, top to bottom: label, optional description, connection chip + name + environment badge, the SQL
-(always visible, read-only, selectable), **Run** / **Stop**, **Open in script**, and below them the result of the last run
-(status line, errors, result grids of bounded height).
+A grid of tiles, one per action, in a 12-column flow (order = position). A tile's width is a third, half, two thirds or
+full; Claude picks it, else it follows the number of actions (1: full; 2 or 4: half; else third). A tile that would get
+narrower than 270 px takes the next width up, and the rows of such a narrow layout fill the whole width. The tiles of a row
+that show neither SQL nor result share their height, so their buttons line up.
+
+A tile, top to bottom: drag grip, label and a **Writes** / **Destructive** badge; colour chip, engine, connection,
+environment badge and read-only lock; the description (two lines, full text as tooltip); the SQL when unfolded; **Run**
+(green, amber when it writes, red when it deletes or drops) / **Stop** and the icons SQL, width, **Open in script** and
+enlarge; the status line (with collapse and clear); errors and result grids of bounded height.
+
+- The SQL is folded by default, per tile; **Show all SQL** / **Hide all SQL** on the toolbar.
+- A tile is moved by dragging its header (insertion line, the list scrolls near the edges, `Esc` cancels) or with
+  `Alt+arrows`; `Shift+Alt+Left` / `Right` change its width. Moving keeps results and runs.
+- An enlarged tile takes the whole tab to read its result (`Esc` returns); it is not saved.
 
 - Nothing runs when the tab opens or when a file is opened.
 - One run per card at a time; cards are independent. Each run uses its own connection, statements autocommit, the first
@@ -33,7 +44,7 @@ One card per action, top to bottom: label, optional description, connection chip
 
 ## Claude
 
-New MCP tool `open_action_tab(title?, actions[1..20])`, each action `{label, connection, sql, description?}`
+New MCP tool `open_action_tab(title?, actions[1..20])`, each action `{label, connection, sql, description?, width?}` (`width`: `third`, `half`, `two_thirds`, `full`)
 (label ≤ 80, description ≤ 500, sql ≤ 100,000 each, the whole call must fit the pipe message). Same rules as
 `open_script_tab`: connection allowed (production never), no document engine, app started when closed, the 20 proposed
 tabs cap, text normalised with `Visible`, logged in the activity log. Claude does not receive the results.
@@ -45,10 +56,12 @@ clicks it.
 ## Files
 
 - Extension `.dbxactions`, UTF-8 JSON: `{ "version": 1, "title", "actions": [{ "label", "description",
-  "connectionId", "connectionName", "sql" }] }`. No secrets, no results.
+  "connectionId", "connectionName", "sql", "width", "showSql" }] }`. No secrets, no results. `width` and `showSql` are
+  optional (files without them still load, the version stays 1); the order of `actions` is the order of the tiles.
 - A connection is found by id, else by name when exactly one saved connection has that name (files shared by Git).
 - `Ctrl+S` saves (first time: the library "Save script" dialog), **Save as** works too. A tab from Claude is unsaved
-  until then: closing it or quitting asks Save / Discard. A saved tab is never dirty (cards are not editable).
+  until then: closing it or quitting asks Save / Discard. A saved tab is dirty while its layout (order, widths, unfolded
+  SQL) differs from the file, and asks the same way; putting the layout back makes it clean.
 - The script library lists `.dbxactions` files; **Open script file…**, the tree, recent files, reopen closed tab and
   session restore open them as action tabs. Session restore stores them as a `Script` entry with that file path, so an
   older build still reads `session.json`. Unsaved action tabs are not restored.

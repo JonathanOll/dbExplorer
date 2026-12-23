@@ -29,12 +29,14 @@ names in natural order (`q2` before `q10`).
 ## Action files
 
 An [action tab](claude-code.md#action-tabs) (buttons proposed by Claude, each with its SQL and connection) is saved as a
-`.dbxactions` file: UTF-8 JSON with the title and, per button, the label, description, connection (id and name) and SQL.
+`.dbxactions` file: UTF-8 JSON with the title and, per button, the label, description, connection (id and name), SQL, and
+the layout of its tile (width, SQL shown). The order of the buttons is the order of the tiles.
 It holds no connection password and no result, so it can be shared through Git; what is written in the SQL itself is in the
 file as is.
 
 - **Save** or `Ctrl+S` saves it (the first time with the **Save script** dialog of the library), **Save as…** always uses
-  the file dialog. A tab never saved asks **Save** or **Discard** (or cancel) when you close it or quit, and is not restored.
+  the file dialog. A tab never saved, or whose tiles were moved, resized or unfolded since, asks **Save** or **Discard**
+  (or cancel) when you close it or quit. A tab never saved is not restored.
 - The library lists these files; **Open script file...**, recent files, reopen closed tab and session restore open them as
   action tabs. Opening one runs nothing.
 - A connection is found by its id, else by its name when exactly one saved connection has that name. A card whose

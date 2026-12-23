@@ -19,7 +19,7 @@ public sealed record ClaudeAppRequest(string Op, Guid? ConnectionId = null, stri
 }
 
 /// <summary>One button Claude proposes: the SQL it runs and on which connection.</summary>
-public sealed record ClaudeAction(Guid ConnectionId, string Label, string? Description, string Sql);
+public sealed record ClaudeAction(Guid ConnectionId, string Label, string? Description, string Sql, string? Width = null);
 
 /// <summary>The script tab in front of the user.</summary>
 /// <param name="LastError">The error of the tab's last run; null when there is none or it may not be shared.</param>

@@ -89,6 +89,7 @@ public static class ShortcutCatalogue
         .. FixedCompare(),
         .. FixedClaudePanel(),
         .. FixedPopup(),
+        .. FixedActionTab(),
     ];
 
     // ---- rebindable ----
@@ -316,6 +317,16 @@ public static class ShortcutCatalogue
     [
         X(ShortcutScope.ClaudePanel, "Claude panel", "claude.prepare", "Prepare the question", "Prepare the question typed (nothing is sent before you see it the first time)", "Ctrl+Enter"),
         X(ShortcutScope.ClaudePanel, "Claude panel", "claude.stop-or-close", "Stop or close", "Stop the question, then close the panel", "Escape"),
+    ];
+
+    // ActionTabView: the keys of a focused tile.
+    private static ShortcutCommand[] FixedActionTab() =>
+    [
+        X(ShortcutScope.ActionTab, "Action tab", "action.move-earlier", "Move tile back", "Move the focused tile one place back", "Alt+Left", "Alt+Up"),
+        X(ShortcutScope.ActionTab, "Action tab", "action.move-later", "Move tile forward", "Move the focused tile one place forward", "Alt+Right", "Alt+Down"),
+        X(ShortcutScope.ActionTab, "Action tab", "action.narrower", "Narrower tile", "Make the focused tile narrower", "Shift+Alt+Left"),
+        X(ShortcutScope.ActionTab, "Action tab", "action.wider", "Wider tile", "Make the focused tile wider", "Shift+Alt+Right"),
+        T(ShortcutScope.ActionTab, "Action tab", "action.restore", "Back to all tiles", "Esc (tile)", "Cancel a drag, or leave the enlarged tile"),
     ];
 
     // The overlays: quick open, command palette, search.

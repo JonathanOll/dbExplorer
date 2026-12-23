@@ -59,6 +59,7 @@ public class ShortcutLabelsTests : ShellTestBase, IDisposable
             ShortcutScope.Plan => ["plan"],
             ShortcutScope.Compare => ["comparison"],
             ShortcutScope.ClaudePanel => ["claude panel"],
+            ShortcutScope.ActionTab => ["action tab"],
             _ => ["overlay", "palette"],
         };
         var table = docs.Split("\n## ")[0];
@@ -136,7 +137,7 @@ public class ShortcutLabelsTests : ShellTestBase, IDisposable
         var titles = ShortcutCatalog.SectionsFor(NewService()).Select(s => s.Title).ToList();
 
         Assert.Equal(
-            ["Navigate", "Tabs", "Table", "Script", "Claude panel", "Execution plan", "ER diagram", "Result and data grids",
+            ["Navigate", "Tabs", "Table", "Script", "Action tab", "Claude panel", "Execution plan", "ER diagram", "Result and data grids",
              "Result comparison", "Linked databases", "Search box", "Command palette", "Help"],
             titles);
     }

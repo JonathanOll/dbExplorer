@@ -75,11 +75,17 @@ public static class ClaudeToolCatalog
             "Opens a tab in the dbExplorer window with one button per action; " +
             "dbExplorer is started when it is closed. Nothing runs by itself: a button runs its SQL when the user clicks it, " +
             "and dbExplorer asks the user to confirm a write. Each action has one connection, and they may differ. " +
-            "Use literal values: query parameters are not supported. You do not receive the results.",
+            "Use literal values: query parameters are not supported. You do not receive the results. " +
+            "The buttons are tiles in a 12-column grid, filled left to right in the order of the list: choose each width so " +
+            "that rows are full. Short related steps go side by side as thirds (insert, check, delete); a query with many " +
+            "columns gets two_thirds or full. The SQL is folded until the user asks for it, so the label and description " +
+            "must say what a button does.",
             Object("\"title\":{\"type\":\"string\",\"description\":\"Short tab name.\"},\"actions\":{\"type\":\"array\"," +
                    "\"minItems\":1,\"maxItems\":" + ActionSheetFile.MaxActions + ",\"items\":" +
                    Object("\"label\":{\"type\":\"string\",\"maxLength\":80,\"description\":\"What the button does.\"}," + Connection +
-                          ",\"sql\":{\"type\":\"string\",\"maxLength\":100000},\"description\":{\"type\":\"string\",\"maxLength\":500}",
+                          ",\"sql\":{\"type\":\"string\",\"maxLength\":100000},\"description\":{\"type\":\"string\",\"maxLength\":500}," +
+                          "\"width\":{\"type\":\"string\",\"enum\":[\"third\",\"half\",\"two_thirds\",\"full\"]," +
+                          "\"description\":\"Tile width. Default: chosen from the number of actions.\"}",
                        "label", "connection", "sql") + "}",
                 "actions"), ReadOnly: false),
         new(ActiveTab, "Read the active script tab",

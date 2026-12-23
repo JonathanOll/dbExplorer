@@ -1,0 +1,246 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DbExplorer.App.ViewModels"
+             xmlns:views="using:DbExplorer.App.Views"
+             xmlns:s="clr-namespace:DbExplorer.Core.Scripting;assembly=DbExplorer.Core"
+             x:Class="DbExplorer.App.Views.ActionTileView"
+             x:DataType="vm:ActionCardViewModel"
+             Focusable="True" FocusAdorner="{StaticResource DbxFocusAdorner}"
+             AutomationProperties.Name="{Binding Label}">
+  <UserControl.Styles>
+    <Style Selector="Border.tile">
+      <Setter Property="Background" Value="{DynamicResource DbxSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DbxBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource DbxRadiusMd}" />
+      <Setter Property="Padding" Value="10,8,10,6" />
+    </Style>
+    <Style Selector="UserControl Border.badge">
+      <Setter Property="Padding" Value="7,1" />
+    </Style>
+    <Style Selector="Border.sqlwell">
+      <Setter Property="Background" Value="{DynamicResource DbxWindowBg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DbxBorderSubtle}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource DbxRadiusSm}" />
+    </Style>
+    <Style Selector="Border.resultframe">
+      <Setter Property="BorderBrush" Value="{DynamicResource DbxBorderSubtle}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <!-- the small icon buttons of a tile -->
+    <Style Selector="Button.mini">
+      <Setter Property="MinWidth" Value="26" />
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="Padding" Value="4,0" />
+    </Style>
+    <Style Selector="Button.mini /template/ PathIcon#Ico">
+      <Setter Property="Width" Value="14" />
+      <Setter Property="Height" Value="14" />
+    </Style>
+    <Style Selector="Button.mini.tiny /template/ PathIcon#Ico">
+      <Setter Property="Width" Value="10" />
+      <Setter Property="Height" Value="10" />
+    </Style>
+    <Style Selector="Button.mini.on /template/ Border#Bd">
+      <Setter Property="Background" Value="{DynamicResource DbxAccentSoft}" />
+    </Style>
+    <!-- a quiet outlined button: several tiles, no wall of accent -->
+    <Style Selector="Button.runtile /template/ Border#Bd">
+      <Setter Property="Background" Value="{DynamicResource DbxButtonBg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DbxBorder}" />
+    </Style>
+    <Style Selector="Button.runtile:pointerover /template/ Border#Bd">
+      <Setter Property="Background" Value="{DynamicResource DbxHover}" />
+    </Style>
+    <Style Selector="Button.runtile">
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="Padding" Value="9,0" />
+    </Style>
+    <Style Selector="Button.runtile /template/ PathIcon#Ico">
+      <Setter Property="Width" Value="13" />
+      <Setter Property="Height" Value="13" />
+    </Style>
+    <Style Selector="Button.writes /template/ PathIcon#Ico">
+      <Setter Property="Foreground" Value="{DynamicResource DbxWarn}" />
+    </Style>
+    <Style Selector="Button.destroys /template/ PathIcon#Ico">
+      <Setter Property="Foreground" Value="{DynamicResource DbxError}" />
+    </Style>
+    <Style Selector="Border.banner.compact">
+      <Setter Property="Padding" Value="8,5" />
+      <Setter Property="CornerRadius" Value="{DynamicResource DbxRadiusSm}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Grid.header">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Cursor" Value="SizeAll" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Classes="tile">
+    <DockPanel Name="Body">
+      <!-- bottom part: the buttons stay at the bottom when a row stretches the tile -->
+      <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0">
+        <Border Classes="banner warn compact" IsVisible="{Binding IsBlocked}">
+          <TextBlock Classes="small" Text="{Binding DisabledReason}" TextWrapping="Wrap" />
+        </Border>
+
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <Button Theme="{StaticResource DbxToolButton}" Classes="runtile run" Classes.writes="{Binding Writes}"
+                    Classes.destroys="{Binding IsDestructive}" Tag="{StaticResource IconPlay}" Content="Run"
+                    Command="{Binding RunCommand}" IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True"
+                    ToolTip.Tip="{Binding RunTip}" AutomationProperties.Name="{Binding RunName}" />
+            <Button Theme="{StaticResource DbxToolButton}" Classes="runtile stop" Tag="{StaticResource IconStop}" Content="Stop"
+                    Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}"
+                    ToolTip.Tip="Stop this action" AutomationProperties.Name="{Binding StopName}" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="1">
+            <Button Theme="{StaticResource DbxToolButton}" Classes="mini" Classes.on="{Binding IsSqlVisible}"
+                    Tag="{StaticResource IconCode}" Command="{Binding ToggleSqlCommand}"
+                    ToolTip.Tip="{Binding SqlTip}" AutomationProperties.Name="{Binding SqlName}" />
+            <Button Theme="{StaticResource DbxToolButton}" Classes="mini" Tag="{StaticResource IconWidth}"
+                    ToolTip.Tip="Width of the tile (Shift+Alt+Left / Right)" AutomationProperties.Name="{Binding WidthName}">
+              <Button.Flyout>
+                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                  <MenuItem Header="One third" Command="{Binding SetWidthCommand}" CommandParameter="{x:Static s:TileWidth.Third}">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource IconCheck}" IsVisible="{Binding IsThird}" /></MenuItem.Icon>
+                  </MenuItem>
+                  <MenuItem Header="Half" Command="{Binding SetWidthCommand}" CommandParameter="{x:Static s:TileWidth.Half}">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource IconCheck}" IsVisible="{Binding IsHalf}" /></MenuItem.Icon>
+                  </MenuItem>
+                  <MenuItem Header="Two thirds" Command="{Binding SetWidthCommand}" CommandParameter="{x:Static s:TileWidth.TwoThirds}">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource IconCheck}" IsVisible="{Binding IsTwoThirds}" /></MenuItem.Icon>
+                  </MenuItem>
+                  <MenuItem Header="Full width" Command="{Binding SetWidthCommand}" CommandParameter="{x:Static s:TileWidth.Full}">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource IconCheck}" IsVisible="{Binding IsFull}" /></MenuItem.Icon>
+                  </MenuItem>
+                </MenuFlyout>
+              </Button.Flyout>
+            </Button>
+            <Button Theme="{StaticResource DbxToolButton}" Classes="mini" Tag="{StaticResource IconScript}"
+                    Command="{Binding OpenInScriptCommand}" IsEnabled="{Binding !IsBlocked}" ToolTip.ShowOnDisabled="True"
+                    ToolTip.Tip="{Binding OpenTip}" AutomationProperties.Name="{Binding OpenName}" />
+            <Button Theme="{StaticResource DbxToolButton}" Classes="mini" Tag="{StaticResource IconExpand}" IsVisible="{Binding !IsEnlarged}"
+                    Command="{Binding ToggleEnlargedCommand}" ToolTip.Tip="{Binding EnlargeTip}" AutomationProperties.Name="{Binding EnlargeName}" />
+            <Button Theme="{StaticResource DbxToolButton}" Classes="mini on" Tag="{StaticResource IconShrink}" IsVisible="{Binding IsEnlarged}"
+                    Command="{Binding ToggleEnlargedCommand}" ToolTip.Tip="{Binding EnlargeTip}" AutomationProperties.Name="{Binding EnlargeName}" />
+          </StackPanel>
+        </Grid>
+
+        <!-- always there, so the tiles of a row have the same height and their buttons line up -->
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto" MinHeight="26">
+          <PathIcon Classes="spin" Data="{StaticResource IconRefresh}" Width="12" Height="12" Margin="0,0,6,0" IsVisible="{Binding IsRunning}" />
+          <TextBlock Grid.Column="1" Classes="dim small" Text="{Binding StatusText}" ToolTip.Tip="{Binding StatusText}"
+                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" Classes="faint small" Text="Not run yet" VerticalAlignment="Center" IsVisible="{Binding !HasFooter}" />
+          <Button Grid.Column="2" Theme="{StaticResource DbxToolButton}" Classes="mini" IsVisible="{Binding HasResults}"
+                  Command="{Binding ToggleResultsCommand}" ToolTip.Tip="{Binding ResultsTip}" AutomationProperties.Name="{Binding ResultsName}">
+            <Panel>
+              <PathIcon Classes="dim" Data="{StaticResource IconChevronRight}" Width="12" Height="12" IsVisible="{Binding IsResultsCollapsed}" />
+              <PathIcon Classes="dim" Data="{StaticResource IconChevronDown}" Width="12" Height="12" IsVisible="{Binding !IsResultsCollapsed}" />
+            </Panel>
+          </Button>
+          <Button Grid.Column="3" Theme="{StaticResource DbxToolButton}" Classes="mini tiny" Tag="{StaticResource IconClose}"
+                  Command="{Binding ClearResultsCommand}" IsVisible="{Binding CanClear}"
+                  ToolTip.Tip="Clear the result" AutomationProperties.Name="{Binding ClearName}" />
+        </Grid>
+
+        <Border Classes="banner error compact" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <SelectableTextBlock Classes="small" Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+        </Border>
+
+        <ScrollViewer Name="ResultsScroll" IsVisible="{Binding ShowsResults}" MaxHeight="{Binding $parent[views:ActionTileView].ResultsMaxHeight}"
+                      HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="6">
+            <ItemsControl ItemsSource="{Binding Results}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:StatementResultViewModel">
+                  <StackPanel Spacing="4">
+                    <!-- one statement: the tile's status line says it already -->
+                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !HasError}">
+                      <TextBlock Classes="dim small" Text="{Binding Header}" ToolTip.Tip="{Binding StatementText}"
+                                 TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                 IsVisible="{Binding $parent[views:ActionTileView].((vm:ActionCardViewModel)DataContext).HasSeveralResults}" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                        <Border Classes="badge warn" IsVisible="{Binding IsTruncated}">
+                          <TextBlock Text="{Binding TruncatedNotice}" />
+                        </Border>
+                        <TextBlock Classes="dim small" Text="{Binding StatusText}" VerticalAlignment="Center"
+                                   IsVisible="{Binding $parent[views:ActionTileView].((vm:ActionCardViewModel)DataContext).HasSeveralResults}" />
+                      </StackPanel>
+                    </Grid>
+                    <Border Classes="banner compact" Classes.error="{Binding IsFailure}" Classes.warn="{Binding IsBlocked}" IsVisible="{Binding HasError}">
+                      <StackPanel Spacing="1">
+                        <TextBlock Classes="small" Text="{Binding ErrorTitle}" FontWeight="SemiBold" />
+                        <SelectableTextBlock Classes="small" Text="{Binding ErrorDetail}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Border>
+                    <ItemsControl ItemsSource="{Binding Sets}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <!-- a grid of bounded height: it sits in a scroll viewer -->
+                        <DataTemplate x:DataType="vm:ResultSetViewModel">
+                          <Border Classes="resultframe">
+                            <views:ResultGrid MaxHeight="{Binding $parent[views:ActionTileView].GridMaxHeight}"
+                                              Columns="{Binding Columns}" ItemsSource="{Binding Rows}" />
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="dim small" Text="{Binding MoreResultsText}"
+                       IsVisible="{Binding MoreResultsText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          </StackPanel>
+        </ScrollViewer>
+      </StackPanel>
+
+      <StackPanel Spacing="4" VerticalAlignment="Top">
+        <Grid Name="Header" Classes="header" ColumnDefinitions="Auto,*,Auto" Height="22" ToolTip.Tip="Drag to move (Alt+arrows)">
+          <PathIcon Classes="dim" Data="{StaticResource IconGrip}" Width="12" Height="12" Margin="-3,0,4,0" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" Classes="title" Text="{Binding Label}" ToolTip.Tip="{Binding Label}"
+                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          <Panel Grid.Column="2" Margin="6,0,0,0" VerticalAlignment="Center">
+            <Border Classes="badge warn" IsVisible="{Binding Writes}" ToolTip.Tip="This action changes data.">
+              <TextBlock Text="Writes" />
+            </Border>
+            <Border Classes="badge error" IsVisible="{Binding IsDestructive}" ToolTip.Tip="This action deletes or drops.">
+              <TextBlock Text="Destructive" />
+            </Border>
+          </Panel>
+        </Grid>
+        <!-- as wide as its content, so the badge follows the name; a long name is trimmed -->
+        <DockPanel HorizontalAlignment="Left" Height="20">
+          <Border DockPanel.Dock="Left" Width="3" Height="12" CornerRadius="{DynamicResource DbxRadiusXs}" Background="{Binding ChipColor}" />
+          <views:EngineIcon DockPanel.Dock="Left" Kind="{Binding Kind}" Width="11" Height="11" Margin="6,0,5,0" />
+          <PathIcon DockPanel.Dock="Right" Classes="dim" Data="{StaticResource IconLock}" Width="11" Height="11" Margin="6,0,0,0"
+                    IsVisible="{Binding IsReadOnly}" ToolTip.Tip="Read-only: this connection refuses writes."
+                    AutomationProperties.Name="Read-only connection" />
+          <views:EnvironmentBadge DockPanel.Dock="Right" Environment="{Binding Environment}" Margin="6,0,0,0" />
+          <TextBlock Classes="dim small" Text="{Binding ConnectionName}" ToolTip.Tip="{Binding ConnectionName}"
+                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        </DockPanel>
+        <TextBlock Classes="small" Text="{Binding Description}" ToolTip.Tip="{Binding Description}" TextWrapping="Wrap" MaxLines="2"
+                   TextTrimming="CharacterEllipsis"
+                   IsVisible="{Binding Description, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <Border Classes="sqlwell" IsVisible="{Binding IsSqlVisible}" Margin="0,4,0,0">
+          <ScrollViewer MaxHeight="{Binding $parent[views:ActionTileView].SqlMaxHeight}" HorizontalScrollBarVisibility="Auto"
+                        VerticalScrollBarVisibility="Auto">
+            <SelectableTextBlock Text="{Binding Sql}" Margin="8,6" Background="Transparent" FontFamily="{DynamicResource DbxMonoFont}"
+                                 FontSize="{DynamicResource DbxMonoFontSize}" />
+          </ScrollViewer>
+        </Border>
+      </StackPanel>
+    </DockPanel>
+  </Border>
+</UserControl>

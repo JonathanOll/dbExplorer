@@ -362,7 +362,10 @@ public sealed class ClaudeTools(
             var sql = item.Required("sql", 100_000);
             if (string.IsNullOrWhiteSpace(label) || string.IsNullOrWhiteSpace(sql))
                 throw new ClaudeRefusedException("Each action needs a label and SQL.");
-            actions.Add(new ClaudeAction(connection.Id, label, item.Optional("description"), sql));
+            var width = item.Optional("width");
+            if (width is not null && TileWidths.Parse(width) is null)
+                throw new ClaudeRefusedException($"The argument 'width' is one of: {string.Join(", ", TileWidths.Names)}.");
+            actions.Add(new ClaudeAction(connection.Id, label, item.Optional("description"), sql, width));
             if (!names.Contains(connection.Name)) names.Add(connection.Name);
             call.Detail = string.Join("\n", actions.Select(a => $"{a.Label}: {a.Sql}"));
         }

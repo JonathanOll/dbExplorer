@@ -46,8 +46,10 @@ public sealed partial class ActionTabViewModel : TabViewModel
         _hooks = hooks;
         _sheetTitle = sheet.Title;
         FromClaude = fromClaude;
-        Cards = new(sheet.Actions.Select(a => new ActionCardViewModel(a, Resolve(hooks.GetConfig(), a), hooks)));
+        var width = TileWidths.Default(sheet.Actions.Count);
+        Cards = new(sheet.Actions.Select(a => new ActionCardViewModel(a, Resolve(hooks.GetConfig(), a), hooks, a.Width ?? width)));
         Refresh();
+        WatchLayout();
     }
 
     public Guid Id { get; } = Guid.NewGuid();
@@ -65,7 +67,7 @@ public sealed partial class ActionTabViewModel : TabViewModel
     public string Heading => Name;
 
     public string Hint => FromClaude
-        ? "Proposed by Claude Code. Read the SQL before you press Run."
+        ? "Proposed by Claude Code. Check the SQL before you press Run."
         : "Nothing runs until you press Run.";
 
     public override string IconKey => "IconPlayAll";

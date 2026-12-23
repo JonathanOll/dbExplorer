@@ -22,12 +22,18 @@ public sealed partial class ActionCardViewModel : ObservableObject
     private Task? _winding;   // the database work of the latest run; it can outlive a cancelled one
     private bool _closed;
 
-    public ActionCardViewModel(ActionCard action, ConnectionConfig? connection, ActionTabHooks hooks)
+    public ActionCardViewModel(ActionCard action, ConnectionConfig? connection, ActionTabHooks hooks, TileWidth width = TileWidth.Full)
     {
+        _width = width;
+        _isSqlVisible = action.ShowSql;
         _action = action;
         _hooks = hooks;
         _connectionId = connection?.Id;
-        Results.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSeveralResults));
+        Results.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasSeveralResults));
+            OnOutputChanged();
+        };
         Refresh();
     }
 
@@ -52,13 +58,120 @@ public sealed partial class ActionCardViewModel : ObservableObject
 
     public bool IsReadOnly => Connection?.ReadOnly ?? false;
 
+    // ---- the tile ----
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsThird), nameof(IsHalf), nameof(IsTwoThirds), nameof(IsFull))]
+    private TileWidth _width;
+
+    public bool IsThird => Width == TileWidth.Third;
+
+    public bool IsHalf => Width == TileWidth.Half;
+
+    public bool IsTwoThirds => Width == TileWidth.TwoThirds;
+
+    public bool IsFull => Width == TileWidth.Full;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SqlTip))]
+    private bool _isSqlVisible;
+
+    public string SqlTip => IsSqlVisible ? "Hide the SQL" : "Show the SQL";
+
+    /// <summary>The tile takes the whole tab, to read its result; not saved.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EnlargeTip))]
+    private bool _isEnlarged;
+
+    public string EnlargeTip => IsEnlarged ? "Back to all tiles (Esc)" : "Enlarge this tile";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsResults), nameof(ResultsTip))]
+    private bool _isResultsCollapsed;
+
+    public string ResultsTip => IsResultsCollapsed ? "Show the result" : "Hide the result";
+
+    public bool HasResults => Results.Count > 0 || MoreResultsText is not null;
+
+    public bool ShowsResults => HasResults && !IsResultsCollapsed;
+
+    public bool CanClear => HasFooter && !IsRunning;
+
+    /// <summary>The last run left something: a status, an error or a result.</summary>
+    public bool HasFooter => StatusText is not null || HasResults || ErrorMessage is not null;
+
+    /// <summary>What running the SQL can do, to mark the tiles that change data.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Writes), nameof(IsDestructive))]
+    private ActionRisk _risk;
+
+    /// <summary>Changes data without removing anything.</summary>
+    public bool Writes => Risk == ActionRisk.Write;
+
+    public bool IsDestructive => Risk == ActionRisk.Destructive;
+
+    public string SqlName => $"Show or hide the SQL of {Label}";
+
+    public string WidthName => $"Width of {Label}";
+
+    public string EnlargeName => $"Enlarge or restore {Label}";
+
+    public string ResultsName => $"Show or hide the result of {Label}";
+
+    public string ClearName => $"Clear the result of {Label}";
+
+    [RelayCommand]
+    private void SetWidth(TileWidth width) => Width = width;
+
+    /// <summary>One size narrower (-1) or wider (+1).</summary>
+    public void StepWidth(int delta)
+    {
+        TileWidth[] sizes = [TileWidth.Third, TileWidth.Half, TileWidth.TwoThirds, TileWidth.Full];
+        Width = sizes[Math.Clamp(Array.IndexOf(sizes, Width) + delta, 0, sizes.Length - 1)];
+    }
+
+    [RelayCommand]
+    private void ToggleSql() => IsSqlVisible = !IsSqlVisible;
+
+    [RelayCommand]
+    private void ToggleEnlarged() => IsEnlarged = !IsEnlarged;
+
+    [RelayCommand]
+    private void ToggleResults() => IsResultsCollapsed = !IsResultsCollapsed;
+
+    [RelayCommand]
+    private void ClearResults()
+    {
+        if (IsRunning) return;
+        StatusText = null;
+        ErrorMessage = null;
+        MoreResultsText = null;
+        Results.Clear();
+        OnOutputChanged();
+    }
+
+    private void OnOutputChanged()
+    {
+        OnPropertyChanged(nameof(HasResults));
+        OnPropertyChanged(nameof(ShowsResults));
+        OnPropertyChanged(nameof(HasFooter));
+        OnPropertyChanged(nameof(CanClear));
+    }
+
+    private ActionRisk RiskOf(DbKind kind)
+    {
+        var statements = ScriptSplitter.SplitForRun(Sql, kind).Select(s => s.Text).ToList();
+        if (DestructiveStatements.Summary(statements, kind) is not null) return ActionRisk.Destructive;
+        return ProductionWrites.In(statements, kind, PlanMode.None).Count > 0 ? ActionRisk.Write : ActionRisk.Read;
+    }
+
     /// <summary>Why Run is off; null when it can be pressed.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanRun), nameof(IsBlocked), nameof(RunTip), nameof(OpenTip))]
     private string? _disabledReason;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanRun), nameof(RunTip))]
+    [NotifyPropertyChangedFor(nameof(CanRun), nameof(RunTip), nameof(CanClear))]
     private bool _isRunning;
 
     public bool IsBlocked => DisabledReason is not null;
@@ -76,10 +189,14 @@ public sealed partial class ActionCardViewModel : ObservableObject
     public string OpenName => $"Open {Label} in a script tab";
 
     /// <summary>How the last run went, in one line.</summary>
-    [ObservableProperty] private string? _statusText;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFooter), nameof(CanClear))]
+    private string? _statusText;
 
     /// <summary>Why the run did not happen (cannot connect...); a failed statement says it in its own result.</summary>
-    [ObservableProperty] private string? _errorMessage;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFooter), nameof(CanClear))]
+    private string? _errorMessage;
 
     /// <summary>The statements of the last run that have something to show.</summary>
     public ObservableCollection<StatementResultViewModel> Results { get; } = [];
@@ -88,10 +205,15 @@ public sealed partial class ActionCardViewModel : ObservableObject
     public bool HasSeveralResults => Results.Count > 1;
 
     /// <summary>"and N more statements" when not every result is shown.</summary>
-    [ObservableProperty] private string? _moreResultsText;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasResults), nameof(ShowsResults), nameof(HasFooter))]
+    private string? _moreResultsText;
 
-    internal ActionCard ToAction() =>
-        Connection is { } c && c.Id == _action.ConnectionId ? _action with { ConnectionName = c.Name } : _action;
+    internal ActionCard ToAction()
+    {
+        var action = Connection is { } c && c.Id == _action.ConnectionId ? _action with { ConnectionName = c.Name } : _action;
+        return action with { Width = Width, ShowSql = IsSqlVisible };
+    }
 
     /// <summary>Reads the connection from the saved configuration again.</summary>
     public void Refresh()
@@ -101,6 +223,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
             Connection is { } c ? (EngineCapabilities.For(c.Kind).HasSqlScripts ? null : ConnectionNodeViewModel.NotAvailableTip(c.Kind))
             : _connectionId is null ? $"No saved connection, or more than one, is named \"{_action.ConnectionName}\"."
             : $"The connection \"{_action.ConnectionName}\" no longer exists.";
+        Risk = RiskOf(Kind);
     }
 
     [RelayCommand]
@@ -138,6 +261,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
         if (IsBlocked || Connection is not { } config) return;
 
         IsRunning = true;
+        IsResultsCollapsed = false;
         StatusText = null;
         ErrorMessage = null;
         Results.Clear();
