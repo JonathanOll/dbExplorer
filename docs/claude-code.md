@@ -1,8 +1,9 @@
 # Claude Code
 
 dbExplorer can work with [Claude Code](https://code.claude.com): Claude Code explores the databases you choose, reads
-definitions, runs read-only queries, asks for estimated plans, and opens SQL it proposes in a dbExplorer script tab.
-It can never write.
+definitions, runs read-only queries, asks for estimated plans, and opens SQL it proposes in a dbExplorer script tab or as
+buttons in an [action tab](#action-tabs). Claude Code itself can never write: SQL it proposes that writes runs only when you
+run it, from an action button (which asks you to confirm) or from a script tab.
 
 ![Settings, Claude Code](ui/after/settings-claude-light.png)
 
@@ -64,16 +65,39 @@ Remove it with `claude mcp remove dbexplorer`. dbExplorer never edits Claude Cod
 | `explain` | Estimated execution plan of one `SELECT`; nothing runs | schema (SQL Server, SQLite), data (PostgreSQL, MySQL / MariaDB: they may evaluate parts of a statement while planning) |
 | `query` | Runs one `SELECT` / `WITH` / `VALUES` and returns rows | data |
 | `open_script_tab` | Opens proposed SQL in a new tab of the app, which is started when it is closed. Never executed | schema |
+| `open_action_tab` | Opens a tab with one button per proposed action, up to 20; the app is started when it is closed. Nothing runs until you click | schema |
 | `get_active_tab` | SQL of the script tab in front, and its last error | schema (error: data), app running |
 
 The server is a process of its own, started by Claude Code: the first six tools work whether or not the app is open.
-Only `open_script_tab` and `get_active_tab` talk to the app. When the app is closed, `open_script_tab` starts it (same
-data folder), waits up to 40 seconds for it to come up, then opens the tab. Several calls in a row, or several Claude Code
+Only `open_script_tab`, `open_action_tab` and `get_active_tab` talk to the app. When the app is closed, the two `open_` tools
+start it (same data folder), wait up to 40 seconds for it to come up, then open the tab. Several calls in a row, or several Claude Code
 sessions, start one app. `get_active_tab` never starts it: a freshly started app has no tab in front to read. The app is
 only started for a connection that is allowed, with the integration on: a refused call opens no window.
 
 Limits of `query`: 100 rows by default, 1,000 at most; values cut at 2,000 characters; about 40,000 characters per result;
 30 seconds by default, 120 at most; SQLite values over 4 MB are refused by the engine.
+
+### Action tabs
+
+Asking for test scripts is enough: with something like "make me scripts to test <user story>", Claude Code can open a tab
+with insert, check and clean-up buttons. The same goes for any request in several steps ("insert test data in these two
+databases, check it, then delete it").
+
+![An action tab](ui/after/action-tab-light.png)
+
+The tab has one card per step: label, description, connection with its environment (and **Read-only** when it is), the SQL,
+**Run**, **Stop** (while it runs) and **Open in script**. Each card can use another connection, among those Claude Code is
+allowed to use (never production, never DynamoDB). Query parameters are not supported: the SQL holds literal values.
+
+- Nothing runs when the tab opens, or when a saved one is opened.
+- **Run** on a card recognised as only reading runs at once; a function of your own that writes is not recognised. A card
+  that may write asks first, with the connection, the environment and the SQL (its first lines when it is long); an
+  `UPDATE` or `DELETE` without `WHERE` is named. A read-only connection refuses writes.
+- Each run has its own connection, statements autocommit and the first error stops the card. A transaction the SQL leaves
+  open is rolled back.
+- The result shows under the card and is not sent to Claude.
+- To change the SQL, use **Open in script**. The tab can be [saved to a file](scripts.md#action-files) with **Save** or
+  **Save as…**.
 
 ## Ask Claude from dbExplorer
 
@@ -134,6 +158,9 @@ their text.
 
 - **Off by default, connection by connection, schema only unless you say otherwise.** The server reads the settings again
   for every call; the app checks them again for the tab requests.
+- **No SQL that may write runs by itself.** Only the `query` and `explain` tools run Claude's SQL without you, under the
+  checks below. SQL it proposes runs when you run it: from a script tab, or with the **Run** button of an
+  [action card](#action-tabs). Both use your own rights, not the checks below, and can write. Read the SQL first.
 - **One `SELECT`, checked before it is sent.** Several statements, anything that may write, row locks, executable
   comments, control characters and functions that read server files, run SQL held in a string, take locks, signal other
   sessions or only wait are refused. A column that shares a refused word works when quoted.
@@ -148,15 +175,16 @@ their text.
 - **No silent prompts.** A connection that signs in interactively (Microsoft Entra with MFA) cannot be opened by Claude
   Code. An SSH server whose host key you have not accepted in the app is refused: connect to it once in dbExplorer.
 - **Questions from the app** have their own rules: see [Ask Claude](#ask-claude-from-dbexplorer).
-- **Proposed SQL is only shown.** The tab starts with a comment saying so, is never run by dbExplorer, and comes to the front
-  with the window (the taskbar button flashes when Windows keeps the focus where it is). Line breaks and invisible or text-reordering characters are normalised so
+- **A proposed script is only shown.** The tab of `open_script_tab` starts with a comment saying so, is never run by
+  dbExplorer, and comes to the front
+  with the window (the taskbar button flashes when Windows keeps the focus where it is). In both kinds of tab, line breaks and invisible or text-reordering characters are normalised so
   that what you read is what would run. Running it is your own action, with your own rights: read it first.
 - **Activity log.** Every call, with its connection, SQL or object name and outcome (never the returned data), is listed on
   the settings page (`claude-activity.jsonl` in the data folder, about 1 MB kept twice). A call that cannot be logged
   returns nothing.
 - **The one window Claude Code can cause.** Starting the app is the only thing the server does besides answering: the
   same `DbExplorer.exe` you would start yourself, with your own account's rights and no extra argument. It is never started
-  for a refused connection, and it opens a script that is only shown.
+  for a refused connection, and opening the tab runs nothing.
 - **Local only.** The server talks to Claude Code over standard input and output. It reaches the running app through a
   named pipe that only your Windows account may open and that refuses network logons. Nothing listens on the network.
 

@@ -1,6 +1,6 @@
 # Scripts
 
-Scripts are plain `.sql` files. This page covers keeping them (the library), finding what you ran (the history), query
+Scripts are plain `.sql` files. This page covers keeping them (the library), action files, finding what you ran (the history), query
 parameters, laying them out (the formatter) and searching them. Running them, one connection per tab and restoring tabs are in
 [Features](features.md#script-runner).
 
@@ -25,6 +25,23 @@ names in natural order (`q2` before `q10`).
 - **Recent scripts**: File > **Recent scripts** lists the last 20 scripts opened or saved (library or not), most recent
   first, the full path as tooltip; files that are gone are dropped. Kept in `recent-scripts.json`.
 - The navigator filter box also matches script names.
+
+## Action files
+
+An [action tab](claude-code.md#action-tabs) (buttons proposed by Claude, each with its SQL and connection) is saved as a
+`.dbxactions` file: UTF-8 JSON with the title and, per button, the label, description, connection (id and name) and SQL.
+It holds no connection password and no result, so it can be shared through Git; what is written in the SQL itself is in the
+file as is.
+
+- **Save** or `Ctrl+S` saves it (the first time with the **Save script** dialog of the library), **Save as…** always uses
+  the file dialog. A tab never saved asks **Save** or **Discard** (or cancel) when you close it or quit, and is not restored.
+- The library lists these files; **Open script file...**, recent files, reopen closed tab and session restore open them as
+  action tabs. Opening one runs nothing.
+- A connection is found by its id, else by its name when exactly one saved connection has that name. A card whose
+  connection is unknown is disabled and says why.
+- A file that cannot be read, or whose connections are all unknown, opens nothing and the status bar says why.
+- A file from someone else holds SQL and can name any of your connections, production included (writes there ask for the
+  [production confirmation](environments.md)): read it before you click **Run**.
 
 ## Query history
 
