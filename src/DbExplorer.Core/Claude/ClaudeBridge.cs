@@ -1,3 +1,5 @@
+using DbExplorer.Core.Config;
+using DbExplorer.Core.Model;
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.Versioning;
@@ -33,6 +35,12 @@ public sealed record ClaudeAction(Guid ConnectionId, string Label, string? Descr
 /// <summary>The action tab in front of the user, without any result.</summary>
 public sealed record ClaudeActionTab(Guid TabId, string Title, IReadOnlyList<ClaudeActionInfo> Actions)
 {
+    /// <summary>The tab as Claude gets it: stored secrets masked, then long SQL cut.</summary>
+    public ClaudeActionTab AsServed(AppConfig config, ISecretProtector protector) =>
+        // Scrubbed before it is cut, so no part of a secret survives at an edge.
+        (this with { Actions = Actions.Select(a => a with { Sql = SecretScrubber.Scrub(a.Sql, config, protector) }).ToList() })
+        .Cut(ClaudeText.MaxOutput);
+
     /// <summary>
     /// The same tab with at most <paramref name="budget"/> characters of SQL, shared fairly: what a short action leaves goes
     /// to the longer ones. A cut one says so.

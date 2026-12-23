@@ -423,11 +423,12 @@ public sealed partial class ActionCardViewModel : ObservableObject
         }
     }
 
-    // Errors first, then result sets, then the rest: the ones kept stay in the order they ran.
+    // The judged (last) result set, then errors, result sets, then the rest: the ones kept stay in the order they ran.
     private void CapResults(List<StatementResultViewModel> all)
     {
         if (all.Count <= MaxResults) return;
-        var kept = all.OrderBy(r => r.HasError ? 0 : r.HasSets ? 1 : 2).Take(MaxResults).OrderBy(r => r.Index).ToList();
+        var judged = all.LastOrDefault(r => r.HasSets);
+        var kept = all.OrderBy(r => r == judged ? -1 : r.HasError ? 0 : r.HasSets ? 1 : 2).Take(MaxResults).OrderBy(r => r.Index).ToList();
         Results.Clear();
         foreach (var result in kept) Results.Add(result);
         var more = all.Count - kept.Count;

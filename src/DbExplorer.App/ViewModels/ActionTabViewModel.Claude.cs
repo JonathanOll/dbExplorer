@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DbExplorer.Core.Claude;
 using DbExplorer.Core.Model;
 using DbExplorer.Core.Scripting;
 
@@ -36,7 +37,9 @@ public sealed partial class ActionTabViewModel
     /// Makes the tab hold these actions, in this order. An action whose content is the same keeps its tile, with its results
     /// and run. Returns why nothing was changed, or null. Nothing runs.
     /// </summary>
-    internal string? ApplyClaudeUpdate(string? title, IReadOnlyList<ProposedAction> actions)
+    /// <param name="served">The actions as Claude reads them, whose SQL may be masked or cut.</param>
+    internal string? ApplyClaudeUpdate(string? title, IReadOnlyList<ProposedAction> actions,
+        IReadOnlyDictionary<Guid, ClaudeActionInfo> served)
     {
         var width = TileWidths.Default(actions.Count);
         var target = new List<(ActionCardViewModel Card, TileWidth Width, string? Mark)>();
@@ -55,6 +58,10 @@ public sealed partial class ActionTabViewModel
                 return "An action id is unknown or given twice: read the tab again with get_active_tab.";
             var description = action.Description ?? old.Description;
             var sql = action.Sql ?? old.Sql;
+            var copy = served[old.Id];
+            var asServed = MainViewModel.Visible(copy.Sql, keepLines: true);
+            // The served copy sent back means "unchanged": it must not replace the SQL it stands for.
+            if (sql.TrimEnd() == asServed.TrimEnd()) sql = old.Sql;
             var checks = action.Checks ?? old.Checks ?? ActionChecks.None;
             var same = checks.Equals(old.Checks ?? ActionChecks.None) && action.Label == old.Label && sql == old.Sql && action.Connection.Id == old.BoundId
                        && (description?.Trim() ?? "") == (old.Description?.Trim() ?? "");
@@ -64,6 +71,10 @@ public sealed partial class ActionTabViewModel
                 continue;
             }
             if (old.IsRunning) return Running(old);
+            if (sql != old.Sql && copy.SqlCut)
+                return $"The SQL of \"{old.Label}\" is too long to be read whole, so it was cut and cannot be changed: leave 'sql' out to keep it.";
+            if (sql != old.Sql && asServed != old.Sql && sql.Contains(SecretScrubber.Mask, StringComparison.Ordinal))
+                return $"The SQL of \"{old.Label}\" holds a stored secret that reads as {SecretScrubber.Mask}: leave 'sql' out to keep it, or send SQL without {SecretScrubber.Mask}.";
             // A long SQL comes to Claude cut: sending that back would silently drop its end.
             if (sql.Length < old.Sql.Length && old.Sql.Length > 1_000 && old.Sql.StartsWith(sql.TrimEnd(), StringComparison.Ordinal))
                 return $"The SQL of \"{old.Label}\" is only the start of the one there is: leave 'sql' out to keep it.";

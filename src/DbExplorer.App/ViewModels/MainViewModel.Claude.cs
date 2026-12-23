@@ -155,7 +155,8 @@ public partial class MainViewModel
         // A Save / Discard question is about the tab as it is.
         if (_closingTab || _confirmingExit) return new ClaudeAppReply(false, "dbExplorer is waiting for the user's answer: try again.");
         if (ReadProposals(request, updating: true, out var proposals) is { } refusal) return refusal;
-        if (tab.ApplyClaudeUpdate(ProposedTitle(request), proposals) is { } why) return new ClaudeAppReply(false, why);
+        var served = ActionTabInfo(tab).AsServed(Tree.Config, Tree.Protector).Actions.ToDictionary(a => a.Id);
+        if (tab.ApplyClaudeUpdate(ProposedTitle(request), proposals, served) is { } why) return new ClaudeAppReply(false, why);
 
         ActiveTab = tab;
         _claude?.BringToFront?.Invoke();
@@ -189,7 +190,9 @@ public partial class MainViewModel
             if (EngineCapabilities.For(connection.Kind).IsDocument)
                 return new ClaudeAppReply(false, ClaudePolicy.CannotConnectUnattended(connection));
             var id = updating ? action.Id : null;
-            if (action.Sql is null ? id is null : string.IsNullOrWhiteSpace(action.Sql) || action.Sql.Length > 100_000)
+            // Cleaned before it is checked: invisible characters alone are not SQL.
+            var sql = action.Sql is null ? null : Visible(action.Sql, keepLines: true);
+            if (sql is null ? id is null : string.IsNullOrWhiteSpace(sql) || sql.Length > 100_000)
                 return new ClaudeAppReply(false, "The SQL of an action is empty or too long.");
             var label = Visible(action.Label ?? "", keepLines: false).Trim();
             if (label.Length is 0 or > 80) return new ClaudeAppReply(false, "An action needs a label of at most 80 characters.");
@@ -201,7 +204,7 @@ public partial class MainViewModel
             try { checks = action.Checks?.Validated(); }
             catch (FormatException e) { return new ClaudeAppReply(false, e.Message); }
             proposals.Add(new ProposedAction(id, connection, label, description,
-                action.Sql is null ? null : Visible(action.Sql, keepLines: true), TileWidths.Parse(action.Width), checks));
+                sql, TileWidths.Parse(action.Width), checks));
         }
         return null;
     }
@@ -216,11 +219,17 @@ public partial class MainViewModel
     private ClaudeAppReply ReadActionTab(ActionTabViewModel tab)
     {
         if (!MayShare(tab)) return new ClaudeAppReply(false, ClaudePolicy.ActionTabUnavailable);
-        // Cut here already so the reply fits the pipe even for a large file; no result, status or error is part of it.
+        // Cut here already so the reply fits the pipe even for a large file.
+        return new ClaudeAppReply(true) { ActionTab = ActionTabInfo(tab).Cut(120_000) };
+    }
+
+    // No result, status or error is part of it. Only for a tab that may be shared.
+    private static ClaudeActionTab ActionTabInfo(ActionTabViewModel tab)
+    {
         var actions = tab.Cards.Select(c => new ClaudeActionInfo(c.Id, c.Connection!.Id, c.ConnectionName, c.Label, c.Description,
             c.Sql, TileWidths.IsPreset(c.Width) ? TileWidths.Name(c.Width) : null,
             Checks: c.Checks)).ToList();
-        return new ClaudeAppReply(true) { ActionTab = new ClaudeActionTab(tab.Id, tab.SheetTitle, actions).Cut(120_000) };
+        return new ClaudeActionTab(tab.Id, tab.SheetTitle, actions);
     }
 
     /// <summary>What is shown is what would run: see <see cref="VisibleText.Clean"/>.</summary>

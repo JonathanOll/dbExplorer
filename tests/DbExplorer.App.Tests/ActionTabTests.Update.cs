@@ -69,6 +69,62 @@ public sealed partial class ActionTabTests
         Assert.Equal(ClaudePolicy.Disabled, Update(tab, null, Same(tab.Cards[0])).Message);
     }
 
+    private const string Secret = "sealed-blob-1234";
+
+    // What get_active_tab hands to Claude for the SQL of the tab.
+    private string Served(int action) => Read().ActionTab!.AsServed(_tree.Config, _tree.Protector).Actions[action].Sql;
+
+    private void StoreASecret() => _tree.Config.Connections.Add(
+        _data with { Id = Guid.NewGuid(), Name = "other", ProtectedPassword = Secret });
+
+    [AvaloniaFact]
+    public void SendingBackTheMaskedSql_KeepsTheRealOne_AndAnEditedCopyIsRefused()
+    {
+        StoreASecret();
+        var sql = $"SELECT '{Secret}'";
+        var tab = Open(Card(_data, sql));
+        var served = Served(0);
+        Assert.Equal("SELECT '***'", served);
+
+        Assert.True(Update(tab, null, Same(tab.Cards[0], served)).Ok);
+        Assert.Equal(sql, tab.Cards[0].Sql);
+        Assert.False(tab.CanUndoClaude);
+
+        Assert.False(Update(tab, null, Same(tab.Cards[0], served + " AS a")).Ok);
+        Assert.Equal(sql, tab.Cards[0].Sql);
+
+        Assert.True(Update(tab, null, Same(tab.Cards[0], "SELECT 2")).Ok);
+        Assert.Equal("SELECT 2", tab.Cards[0].Sql);
+    }
+
+    [AvaloniaFact]
+    public void ASqlServedCut_CannotBeChanged()
+    {
+        var sql = "SELECT 1 -- " + new string('a', 60_000);
+        var tab = Open(Card(_data, sql));
+        var served = Served(0);
+        Assert.True(served.Length < sql.Length);
+
+        Assert.True(Update(tab, null, Same(tab.Cards[0], served)).Ok);
+        Assert.Equal(sql, tab.Cards[0].Sql);
+        var refused = Update(tab, null, Same(tab.Cards[0], served + " edited"));
+        Assert.False(refused.Ok);
+        Assert.Contains("cut", refused.Message);
+        Assert.False(Update(tab, null, Same(tab.Cards[0], "SELECT 2")).Ok);
+        Assert.Equal(sql, tab.Cards[0].Sql);
+    }
+
+    [AvaloniaFact]
+    public void OnlyInvisibleText_IsNeitherSqlNorALabel()
+    {
+        var tab = Open(Card(_data, Count));
+        Assert.False(Update(tab, null, Same(tab.Cards[0], "\u200B")).Ok);
+        Assert.False(Update(tab, null, Same(tab.Cards[0]) with { Label = "\u200B" }).Ok);
+        Assert.False(_main.HandleClaudeRequest(new ClaudeAppRequest(ClaudeAppRequest.OpenActions,
+            Actions: [new ClaudeAction(_data.Id, "a", null, "\u200B")])).Ok);
+        Assert.Equal(Count, tab.Cards[0].Sql);
+    }
+
     [AvaloniaFact]
     public async Task Updating_KeepsWhatDidNotChange_AndMarksTheRest()
     {

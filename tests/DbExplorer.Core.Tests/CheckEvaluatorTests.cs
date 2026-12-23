@@ -56,6 +56,43 @@ public sealed class CheckEvaluatorTests
         Assert.True(Passes(bytes, CheckOperator.Equals, new byte[] { 1, 2 }));
     }
 
+    [Theory]
+    [InlineData(CheckOperator.LessOrEqual, 10, VerdictKind.Nothing)]
+    [InlineData(CheckOperator.Less, 2, VerdictKind.Nothing)]
+    [InlineData(CheckOperator.NotEquals, 3, VerdictKind.Nothing)]
+    [InlineData(CheckOperator.GreaterOrEqual, 0, VerdictKind.Nothing)]
+    [InlineData(CheckOperator.Equals, 0, VerdictKind.Passed)]
+    [InlineData(CheckOperator.Less, 1, VerdictKind.Passed)]
+    [InlineData(CheckOperator.LessOrEqual, 0, VerdictKind.Passed)]
+    public void NoRows_WithColumnRules_IsGreenOnlyWhenNoneIsExpected(CheckOperator op, long expected, VerdictKind kind)
+    {
+        var checks = new ActionChecks([new ActionCheck("got", CheckOperator.NotNull)], new ExpectRows(op, expected));
+        Assert.Equal(kind, CheckEvaluator.Evaluate(checks, Set(false)).Kind);
+    }
+
+    [Fact]
+    public void NotEquals_WithOneNull_PassesOnBothSides()
+    {
+        Assert.True(Passes(0, CheckOperator.NotEquals, null));
+        Assert.True(Passes(null, CheckOperator.NotEquals, 0));
+        Assert.False(Passes(null, CheckOperator.NotEquals, null));
+        Assert.False(Passes(0, CheckOperator.Equals, null));
+    }
+
+    [Fact]
+    public void TheConstant_IsKeptAsWritten_AndCleanedOnlyToBeShown()
+    {
+        const string written = "a\nb\u200Dc";
+        var checks = ActionChecks.Parse(Json(JsonSerializer.Serialize(new[] { new { column = "got", @operator = "equals", value = written } })), null)!;
+
+        Assert.Equal(written, checks.Rules[0].Value!.Text);
+        Assert.Equal("got = 'a bc'", checks.Rules[0].Describe());
+        Assert.Equal(checks, checks.Validated());
+        var sheet = new ActionSheet("t", [new ActionCard("a", null, Guid.NewGuid(), "c", "select 1") { Checks = checks }]);
+        Assert.Equal(checks, ActionSheetFile.Parse(ActionSheetFile.Serialize(sheet)).Actions[0].Checks);
+        Assert.Equal(VerdictKind.Passed, CheckEvaluator.Evaluate(checks, new ResultSet(["got"], [[written]], false)).Kind);
+    }
+
     private static ResultSet Set(bool truncated, params object?[][] rows) => new(["got", "want"], rows, truncated);
 
     [Fact]

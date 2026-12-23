@@ -41,6 +41,22 @@ public sealed partial class ClaudeToolsTests
         Assert.False(actions[1].TryGetProperty("sql_cut", out _));
     }
 
+    [Theory]
+    [InlineData("sql")]
+    [InlineData("label")]
+    public async Task OpeningOrUpdating_WithOnlyInvisibleText_IsRefused(string field)
+    {
+        var action = new { label = field == "label" ? "\u200B" : "a", connection = "data", sql = field == "sql" ? "\u200B" : "select 1" };
+
+        await Refused("open_action_tab", new { actions = new object[] { action } });
+        await Refused("update_action_tab", new
+        {
+            tab = Guid.NewGuid().ToString(),
+            actions = new object[] { new { id = Guid.NewGuid().ToString(), action.label, action.connection, action.sql } },
+        });
+        Assert.Empty(_app.Requests);
+    }
+
     [Fact]
     public async Task UpdateActions_SendsTheNewList_AndSaysNothingRan()
     {

@@ -74,7 +74,7 @@ public static class CheckEvaluator
         var (kind, summary) =
             failed > 0 ? (VerdictKind.Failed, $"{failed} of {Count(count)} failed{partial}")
             : errors.Count > 0 ? (VerdictKind.Failed, errors[0])
-            : checks.Rules.Count > 0 && count == 0 && checks.Rows is null ? (VerdictKind.Nothing, "No rows: nothing was checked")
+            : checks.Rules.Count > 0 && count == 0 && !ExpectsNone(checks.Rows) ? (VerdictKind.Nothing, "No rows: nothing was checked")
             : set.Truncated ? (VerdictKind.Partial, $"First {Count(count)} OK{partial}")
             : checks.Rules.Count == 0 || count == 0 ? (VerdictKind.Passed, $"{Count(count)}, as expected")
             : (VerdictKind.Passed, count == 1 ? "1 row OK" : $"All {count} rows OK");
@@ -82,6 +82,10 @@ public static class CheckEvaluator
     }
 
     private static string Count(int rows) => rows == 1 ? "1 row" : $"{rows} rows";
+
+    // Only then is an empty result what was asked for, although no column was compared.
+    private static bool ExpectsNone(ExpectRows? rows) => rows is
+        { Operator: CheckOperator.Equals or CheckOperator.LessOrEqual, Value: 0 } or { Operator: CheckOperator.Less, Value: 1 };
 
     // A cut result has at least this many rows: the rule holds only when every larger number would do.
     private static bool Holds(ExpectRows expected, long count, bool truncated) => expected.Operator switch
@@ -134,7 +138,7 @@ public static class CheckEvaluator
         if (left is null || right is null)
         {
             if (!equality) return "NULL has no order.";
-            return left is null && right is null == (rule.Operator == CheckOperator.Equals) ? null : "";
+            return (left is null && right is null) == (rule.Operator == CheckOperator.Equals) ? null : "";
         }
 
         if (equality)

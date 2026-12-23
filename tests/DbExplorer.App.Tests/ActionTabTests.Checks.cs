@@ -75,6 +75,19 @@ public sealed partial class ActionTabTests
     }
 
     [AvaloniaFact]
+    public async Task TheJudgedResult_IsKept_AmongManyResults()
+    {
+        var sql = string.Concat(Enumerable.Repeat("SELECT 0 AS x;\n", 25)) + "SELECT 1 AS got, 2 AS want";
+        var card = Open(Checked(sql)).Cards[0];
+
+        await card.RunCommand.ExecuteAsync(null);
+
+        Assert.True(card.VerdictFailed);
+        Assert.Equal(20, card.Results.Count);
+        Assert.Equal(26, card.Results[^1].Index);
+    }
+
+    [AvaloniaFact]
     public void Claude_SetsChecks_KeepsThem_AndAChangeIsMarked()
     {
         var tab = Open(Checked(Compare), Card(_data, Count));

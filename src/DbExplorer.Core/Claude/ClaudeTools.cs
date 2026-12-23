@@ -379,13 +379,15 @@ public sealed class ClaudeTools(
         foreach (var item in args.Objects("actions", ActionSheetFile.MaxActions))
         {
             var connection = ResolveForSql(config, item, call);
-            var label = item.Required("label", 80);
+            // Cleaned before it is checked: invisible characters alone are not a label or SQL.
+            var label = VisibleText.Clean(item.Required("label", 80), keepLines: false).Trim();
             Guid? id = null;
             if (updating && item.Optional("id", 100) is { } written)
                 id = Guid.TryParse(written, out var parsed) ? parsed
                     : throw new ClaudeRefusedException("An action id is one that get_active_tab gave.");
             // An action of the tab may leave its SQL out: it stays as it is.
             var sql = id is null ? item.Required("sql", 100_000) : item.Optional("sql", 100_000);
+            if (sql is not null) sql = VisibleText.Clean(sql, keepLines: true);
             if (string.IsNullOrWhiteSpace(label) || sql is not null && string.IsNullOrWhiteSpace(sql))
                 throw new ClaudeRefusedException("Each action needs a label and SQL.");
             var width = item.Optional("width");
@@ -429,9 +431,8 @@ public sealed class ClaudeTools(
         }
         call.Connection = string.Join(", ", connections.Select(c => c.Name).Distinct());
 
-        // Scrubbed before it is cut, so no part of a secret survives at an edge.
         string Scrub(string text) => SecretScrubber.Scrub(text, config, protector);
-        var cut = (tab with { Actions = tab.Actions.Select(a => a with { Sql = Scrub(a.Sql) }).ToList() }).Cut(ClaudeText.MaxOutput);
+        var cut = tab.AsServed(config, protector);
         var list = new JsonArray();
         foreach (var (action, connection) in cut.Actions.Zip(connections))
         {

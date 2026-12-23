@@ -51,7 +51,7 @@ public sealed record ActionCheck(
 
     /// <summary>The label, else the rule in words.</summary>
     public string Describe() => Label ?? $"{Column} {Words(Operator)}" + (IsNullTest ? ""
-        : " " + (OtherColumn ?? (Value!.Kind == CheckValueKind.Text ? $"'{Value.Text}'" : Value.Text)));
+        : " " + (OtherColumn ?? (Value!.Kind == CheckValueKind.Text ? $"'{VisibleText.Clean(Value.Text, keepLines: false)}'" : Value.Text)));
 
     public static string Words(CheckOperator op) => op switch
     {
@@ -139,7 +139,9 @@ public sealed record ActionChecks(IReadOnlyList<ActionCheck> Rules, ExpectRows? 
         if (rule.TryGetProperty("value", out var value) && value.ValueKind != JsonValueKind.Null)
             constant = value.ValueKind switch
             {
-                JsonValueKind.String => new CheckValue(Text(rule, "value", MaxValue, allowEmpty: true)!, CheckValueKind.Text),
+                // As written: it is what rows are compared with (Describe cleans it to show it).
+                JsonValueKind.String when value.GetString()!.Length <= MaxValue => new CheckValue(value.GetString()!, CheckValueKind.Text),
+                JsonValueKind.String => throw new FormatException("'value' of a check is too long."),
                 JsonValueKind.Number when value.GetRawText().Length <= MaxValue => new CheckValue(value.GetRawText(), CheckValueKind.Number),
                 JsonValueKind.True or JsonValueKind.False => new CheckValue(value.GetRawText(), CheckValueKind.Bool),
                 _ => throw new FormatException("The 'value' of a check is a text, a number or a boolean."),
@@ -166,13 +168,13 @@ public sealed record ActionChecks(IReadOnlyList<ActionCheck> Rules, ExpectRows? 
             ? found
             : throw new FormatException("A check has an unknown 'operator'.");
 
-    private static string? Text(JsonElement owner, string name, int maxLength, bool allowEmpty = false)
+    private static string? Text(JsonElement owner, string name, int maxLength)
     {
         if (!owner.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) return null;
         if (value.ValueKind != JsonValueKind.String) throw new FormatException($"'{name}' of a check must be a text.");
         var text = value.GetString()!;
         if (text.Length > maxLength) throw new FormatException($"'{name}' of a check is too long.");
         text = VisibleText.Clean(text, keepLines: false);
-        return text.Length > 0 || allowEmpty ? text : null;
+        return text.Length > 0 ? text : null;
     }
 }
