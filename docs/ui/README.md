@@ -199,7 +199,7 @@ current-cell frame: 2 px accent, inside the cell).
 - **Secondary tabs** (Data / Structure, script results): `DbxSubTabControl` / `DbxSubTabItem`, clean underline with a rounded
   accent bar under the active tab and a soft hover pill.
 - **Table tab**: banners, the Data / Structure tabs, then an actions-only toolbar (reload, Filters toggle with a count | add row,
-  delete (becomes "Delete 3 rows") | define key and the read-only badge docked right), the WHERE row (clear button, "Apply filters",
+  delete (becomes "Delete 3 rows") | define key and the read-only badge docked right), the WHERE row (autocomplete under the box as a name is typed or on `Ctrl+Space`, clear button, "Apply filters",
   "Not applied yet"), filter chips with "Clear all", the grid, a **pending-changes bar** (counts, "Revert", "Review and save…")
   and a **status strip** (paging `Alt+Left` / `Alt+Right`, "Rows 1–200 of N", "Count rows", elapsed time, "N rows selected").
   Overlays for loading, empty, no match and failed loads; a warning strip when the rows shown are from the previous query.
@@ -387,7 +387,7 @@ dotnet run --project tools/UiShots -- <outDir> [scene,scene...|all] [light|dark]
 dotnet run --project tools/UiShots -- --scroll 3        # scroll benchmark of a 200 x 20 grid, prints ms per frame
 ```
 
-Scenes: `er-diagram`, `er-diagram-focus`, `er-diagram-hover`, `er-diagram-large`, `er-diagram-export`, `empty`, `main-table`, `table-edit`, `table-structure`, `table-structure-wide`, `table-structure-filter`, `table-structure-nomatch`, `script`, `script-error`, `script-empty`, `script-hover`, `script-write-check`, `quick-open`, `quick-open-extended`, `quick-open-words`, `connection-dialog`, `connection-dialog-entra`, `connection-dialog-ssh`, `connection-dialog-tls`, `connection-dialog-dynamodb`, `connection-dialog-role`, `host-key-dialog`,
+Scenes: `er-diagram`, `er-diagram-focus`, `er-diagram-hover`, `er-diagram-large`, `er-diagram-export`, `empty`, `main-table`, `table-edit`, `table-where`, `table-structure`, `table-structure-wide`, `table-structure-filter`, `table-structure-nomatch`, `script`, `script-error`, `script-empty`, `script-hover`, `script-write-check`, `quick-open`, `quick-open-extended`, `quick-open-words`, `connection-dialog`, `connection-dialog-entra`, `connection-dialog-ssh`, `connection-dialog-tls`, `connection-dialog-dynamodb`, `connection-dialog-role`, `host-key-dialog`,
 `sql-preview`, `virtual-key`, `history` (the Query history window), `search`, `search-data`, `format-sql`, `confirm-dialog`, `live-theme-switch` (flips the theme while the window shows),
 `main-table-125` (1024x640 DIP, the 1280x800 window at 125 percent scaling), the Settings dialog (`settings-appearance`,
 `settings-editor`, `settings-results`, `settings-history`, `settings-format`, `settings-shortcuts`, `settings-shortcuts-capture`, `settings-shortcuts-presets`, `settings-upgrade`, `settings-search`, `settings-appearance-125`, `settings-shortcuts-125`), `settings-claude`, `settings-claude-activity`, `script-claude`,

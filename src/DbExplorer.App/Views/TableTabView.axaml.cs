@@ -21,6 +21,7 @@ public partial class TableTabView : UserControl
     public TableTabView()
     {
         InitializeComponent();
+        InitWhereCompletion();
         DataContextChanged += (_, _) => Subscribe(DataContext as TableTabViewModel);
         DetachedFromVisualTree += (_, _) => Subscribe(null);
         AttachedToVisualTree += (_, _) => Subscribe(DataContext as TableTabViewModel);   // symmetric with detach

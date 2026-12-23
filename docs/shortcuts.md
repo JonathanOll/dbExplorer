@@ -27,6 +27,7 @@ layout a punctuation key keeps its place in the shortcut but prints another char
 | `Ctrl+Shift+H` | anywhere | Query history: search, filter, re-open or re-run the statements you ran (View > Query history) |
 | `Ctrl+L` | table tab | Fuzzy-search a column and scroll to it |
 | `F5` | table tab | Reload the data |
+| `Ctrl+Space` | WHERE box | Complete a column, keyword or function (the list also opens while typing; `Enter` or `Tab` accept, `Esc` closes) |
 | `Ctrl+F` | table tab | Go to the WHERE box; on the Structure sub-tab, go to its filter box (narrows the columns, indexes and foreign keys; `Esc` clears) |
 | `Ctrl+Shift+F` | table tab | Go to the first column filter |
 | `Ctrl+L` | script tab | Show the estimated execution plan of the selection / the statement under the cursor (nothing runs) |

@@ -136,10 +136,7 @@
               <TextBox x:Name="WhereBox" Grid.Column="1" Text="{Binding RawWhere}" FontFamily="{DynamicResource DbxMonoFont}"
                        Watermark="status = 'A' AND id > 10" Padding="10,0,32,0"
                        AutomationProperties.Name="WHERE condition"
-                       ToolTip.Tip="One SQL condition, appended to the column filters with AND. Statement separators and write statements are refused.">
-                <TextBox.KeyBindings>
-                  <KeyBinding Gesture="Enter" Command="{Binding ApplyFiltersCommand}" />
-                </TextBox.KeyBindings>
+                       ToolTip.Tip="{views:ShortcutText 'One SQL condition, appended to the column filters with AND. Statement separators and write statements are refused. Names complete as you type', script.complete}">
               </TextBox>
               <!-- Over the right end of the box, a fixed size: it can come and go without the layout around it having to follow -->
               <Button Grid.Column="1" Classes="ghost" Width="22" Height="22" MinHeight="0" Padding="0" Margin="0,0,5,0"

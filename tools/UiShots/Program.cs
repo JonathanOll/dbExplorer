@@ -327,6 +327,7 @@ internal static partial class Scenes
         ("empty", Empty),
         ("main-table", MainTable),
         ("table-edit", TableEdit),
+        ("table-where", TableWhere),
         ("table-structure", TableStructure),
         ("table-structure-wide", TableStructureWide),
         ("table-structure-filter", d => TableStructureFilter(d, "customer")),
@@ -581,6 +582,21 @@ internal static partial class Scenes
         await orders.ApplyFiltersAsync();
         await orders.ToggleSortAsync("created");
         await Settle();
+        return null;
+    }
+
+    private static async Task<Window?> TableWhere(Demo d)
+    {
+        await Open(d);
+        var tab = await OpenTable(d, "orders");
+        tab.FiltersVisible = true;
+        await Settle();
+        var view = d.Window.GetVisualDescendants().OfType<TableTabView>().First();
+        view.FindControl<TextBox>("WhereBox")!.Focus();
+        d.Window.KeyTextInput("total > 20 and c");
+        await Settle();
+        if (!view.IsWhereCompletionOpen) throw new InvalidOperationException("no completion list under the WHERE box");
+        if (view.WhereCompletionHost is { } host) Overlays.Add(host);
         return null;
     }
 

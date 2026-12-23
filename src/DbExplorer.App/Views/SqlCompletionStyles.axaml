@@ -39,6 +39,27 @@
     <Setter Property="Padding" Value="8,0" />
     <Setter Property="Margin" Value="0" />
   </Style>
+  <!-- The list under the WHERE box of a table tab (TableTabView.Where.cs) -->
+  <Style Selector="Border.cmpPopup">
+    <Setter Property="Background" Value="{DynamicResource DbxSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DbxBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DbxCardRadius}" />
+    <Setter Property="Padding" Value="4" />
+  </Style>
+  <Style Selector="ListBox.cmpList">
+    <Setter Property="MinWidth" Value="320" />
+    <Setter Property="MaxWidth" Value="620" />
+    <Setter Property="MaxHeight" Value="260" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox.cmpList ListBoxItem">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="Margin" Value="0" />
+  </Style>
+
   <Style Selector="Grid.cmpRow"><Setter Property="MinHeight" Value="26" /></Style>
   <Style Selector="Grid.cmpRow > PathIcon.cmpIcon">
     <Setter Property="Width" Value="14" />
