@@ -6,8 +6,8 @@ using DbExplorer.Core.Scripting;
 namespace DbExplorer.App.ViewModels;
 
 /// <summary>
-/// The file of an action tab. The user cannot edit the SQL, so a tab is unsaved until it has a file, then only when it
-/// differs from the file: its layout (order, heights, folded SQL), or what Claude changed in it.
+/// The file of an action tab. A tab is unsaved until it has a file, then only when it differs from the file:
+/// its layout (order, heights, folded SQL), a step rewritten from a script tab, or what Claude changed in it.
 /// </summary>
 public sealed partial class ActionTabViewModel
 {

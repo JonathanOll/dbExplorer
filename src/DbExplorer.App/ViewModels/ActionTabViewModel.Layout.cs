@@ -92,7 +92,7 @@ public sealed partial class ActionTabViewModel
         switch (e.PropertyName)
         {
             case nameof(ActionCardViewModel.IsSqlVisible) or nameof(ActionCardViewModel.StepHeight)
-                or nameof(ActionCardViewModel.IsMinimised):
+                or nameof(ActionCardViewModel.IsMinimised) or nameof(ActionCardViewModel.Sql):
                 OnLayoutChanged();
                 break;
             case nameof(ActionCardViewModel.IsEnlarged):

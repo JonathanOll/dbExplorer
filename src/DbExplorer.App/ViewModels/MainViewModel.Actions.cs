@@ -147,17 +147,18 @@ public partial class MainViewModel
                 null, null, null, "", null, null, false, false, false);
         }
 
+        ActionTabViewModel? tab = null;
         var hooks = new ActionTabHooks(
-            () => Tree.Config, ResolveScriptSessionAsync, Guard, Tree.Dialogs, OpenActionInScript, Status, _history,
+            () => Tree.Config, ResolveScriptSessionAsync, Guard, Tree.Dialogs,
+            (c, label, sql, step) => OpenActionInScript(c, label, sql, tab!.LinkStep(step)), Status, _history,
             Tree.RefreshSchemaQuietlyAsync, _scriptFiles, _scriptDialogs, _library, OnScriptFileUsed, _actionStore);
-        return new ActionTabViewModel(sheet, connection, hooks, fromClaude, filePath, restore);
+        return tab = new ActionTabViewModel(sheet, connection, hooks, fromClaude, filePath, restore);
     }
 
-    private void OpenActionInScript(ConnectionConfig connection, string label, string sql)
+    private void OpenActionInScript(ConnectionConfig connection, string label, string sql, StepLink step)
     {
         var tab = CreateScriptTab(connection, null);
-        tab.NameProposal(label);
-        tab.Text = sql;
+        tab.ShowStep(label, sql, step);
         Tabs.Add(tab);
         ActiveTab = tab;
     }

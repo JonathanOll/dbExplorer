@@ -10,7 +10,7 @@ namespace DbExplorer.App.ViewModels;
 /// <param name="ResolveSession">The live session of a connection (connecting it through the tree), null when deleted.</param>
 /// <param name="Guard">The confirmation of writes on production.</param>
 /// <param name="Confirm">The confirmation of writes elsewhere.</param>
-/// <param name="OpenInScript">Opens a script tab on a connection, named and filled.</param>
+/// <param name="OpenInScript">Opens a script tab on a connection, named and filled with the SQL of the step of that id.</param>
 /// <param name="Files">File pickers; without them a tab without a file cannot be saved outside the library.</param>
 /// <param name="Dialogs">The "Save script" dialog and the Save / Discard / Cancel question of a close.</param>
 /// <param name="FileUsed">Told the path of every file written (recent files, library refresh).</param>
@@ -19,7 +19,7 @@ public sealed record ActionTabHooks(
     Func<Guid, CancellationToken, Task<Session?>> ResolveSession,
     ProductionGuard Guard,
     IDialogService Confirm,
-    Action<ConnectionConfig, string, string> OpenInScript,
+    Action<ConnectionConfig, string, string, Guid> OpenInScript,
     StatusModel Status,
     QueryHistory? History = null,
     Func<Guid, CancellationToken, Task>? RefreshSchema = null,

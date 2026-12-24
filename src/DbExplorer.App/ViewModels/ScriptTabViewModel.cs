@@ -1116,6 +1116,7 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
     [RelayCommand]
     public async Task SaveAsync(string? path = null)
     {
+        if (path is null && SaveToStep()) return;
         path ??= FilePath;
         string? reserved = null;   // an empty library file taken for this save: removed again when the save does not happen
         if (path is null)
@@ -1193,6 +1194,7 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
         }
 
         FilePath = path;
+        _step = null;   // the tab is that file's now
         _savedText = text;
         IsDirty = Text != _savedText;
         DiscardPersisted(keepOpen: true);
@@ -1349,7 +1351,7 @@ public sealed partial class ScriptTabViewModel : TabViewModel, IPlanCompareHost
         {
             case SaveChoice.Save:
                 await SaveAsync();
-                return !IsDirty && FilePath is not null;   // picker cancelled, write failed or edited meanwhile: keep the tab
+                return !IsDirty && (FilePath is not null || _step is not null);   // picker cancelled, write failed or edited meanwhile: keep the tab
             case SaveChoice.Discard:
                 _discarding = true;
                 FlushPersist();   // deletes the autosave now

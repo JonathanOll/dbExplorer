@@ -15,7 +15,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
     /// <summary>More result blocks than this freeze the UI (a script of thousands of INSERTs).</summary>
     private const int MaxResults = 20;
 
-    private readonly ActionCard _action;
+    private ActionCard _action;
     private readonly ActionTabHooks _hooks;
     private readonly Guid? _connectionId;   // decided when the tab opens: a button never moves to another connection later
     private CancellationTokenSource? _cts;
@@ -258,7 +258,17 @@ public sealed partial class ActionCardViewModel : ObservableObject
             _hooks.Status.Info(DisabledReason ?? "This action has no connection.");
             return;
         }
-        _hooks.OpenInScript(connection, Label, Sql);
+        _hooks.OpenInScript(connection, Label, Sql, Id);
+    }
+
+    /// <summary>The user rewrote the SQL: the result of the last run is not about it any more.</summary>
+    internal void ReplaceSql(string sql)
+    {
+        if (sql == Sql) return;
+        ClearResults();
+        _action = _action with { Sql = sql };
+        Risk = RiskOf(Kind);
+        OnPropertyChanged(nameof(Sql));
     }
 
     // Not the async command's own guard: a second click while it runs must do nothing, from any caller.
