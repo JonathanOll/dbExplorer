@@ -796,7 +796,7 @@
 
         <!-- Editor area: document tabs, or the welcome panel while nothing is open -->
         <Grid Grid.Column="2" Background="{DynamicResource DbxContentBg}">
-          <TabControl x:Name="DocTabs" Theme="{StaticResource MainDocTabControl}" ItemContainerTheme="{StaticResource DbxDocTabItem}" ItemsSource="{Binding Tabs}" SelectedItem="{Binding ActiveTab}"
+          <TabControl x:Name="DocTabs" Theme="{StaticResource MainDocTabControl}" ItemContainerTheme="{StaticResource DbxDocTabItem}" ItemsSource="{Binding DockedTabs}" SelectedItem="{Binding DockedSelection}"
                       IsVisible="{Binding !IsEmptyState}">
             <TabControl.ItemTemplate>
               <DataTemplate x:DataType="vm:TabViewModel">
@@ -828,6 +828,8 @@
                       <MenuItem Header="Close tabs to the right" Command="{Binding $parent[TabControl].((vm:MainViewModel)DataContext).CloseTabsToTheRightCommand}"
                                 CommandParameter="{Binding}" />
                       <MenuItem Header="Close all tabs" Command="{Binding $parent[TabControl].((vm:MainViewModel)DataContext).CloseAllTabsCommand}" />
+                      <Separator />
+                      <MenuItem Header="Move to new window" Click="OnDetachTabClick" />
                       <Separator />
                       <MenuItem Header="Reopen closed tab" InputGesture="{views:ShortcutGesture tab.reopen}"
                                 Command="{Binding $parent[TabControl].((vm:MainViewModel)DataContext).ReopenClosedTabCommand}" />

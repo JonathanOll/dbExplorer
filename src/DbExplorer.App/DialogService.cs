@@ -12,7 +12,7 @@ public sealed class DialogService(Window owner) : IDialogService
     public async Task<bool> ShowConnectionDialogAsync(ConnectionDialogViewModel viewModel)
     {
         var dialog = new ConnectionDialog { DataContext = viewModel };
-        return await dialog.ShowDialog<bool>(owner);
+        return await dialog.ShowDialog<bool>(owner.Front());
     }
 
     public Task<string?> PromptTextAsync(string title, string label, string initial) =>
@@ -45,19 +45,19 @@ public sealed class DialogService(Window owner) : IDialogService
         ok.Click += (_, _) => window.Close(box.Text);
         cancel.Click += (_, _) => window.Close(null);
         window.Opened += (_, _) => { box.Focus(); box.SelectAll(); };
-        return await window.ShowDialog<string?>(owner);
+        return await window.ShowDialog<string?>(owner.Front());
     }
 
     public async Task<bool> ShowGroupEditorAsync(GroupEditorViewModel viewModel)
     {
         var dialog = new GroupEditorDialog { DataContext = viewModel };
-        return await dialog.ShowDialog<bool>(owner);
+        return await dialog.ShowDialog<bool>(owner.Front());
     }
 
     public async Task ShowSchemaDiffAsync(SchemaDiffViewModel viewModel)
     {
         var dialog = new SchemaDiffDialog { DataContext = viewModel };
-        await dialog.ShowDialog(owner);
+        await dialog.ShowDialog(owner.Front());
     }
 
     public async Task<int?> ChooseAsync(string title, string label, IReadOnlyList<string> options)
@@ -72,7 +72,7 @@ public sealed class DialogService(Window owner) : IDialogService
         cancel.Click += (_, _) => window.Close(null);
         list.DoubleTapped += (_, _) => { if (list.SelectedIndex >= 0) window.Close(list.SelectedIndex); };
         window.Opened += (_, _) => list.Focus();
-        return await window.ShowDialog<int?>(owner);
+        return await window.ShowDialog<int?>(owner.Front());
     }
 
     public Task<bool> ConfirmAsync(string title, string message) =>
@@ -90,8 +90,6 @@ public sealed class DialogService(Window owner) : IDialogService
         cancel.Click += (_, _) => window.Close(false);
         if (danger) window.Opened += (_, _) => cancel.Focus();
         // Asked from a modal dialog (Settings), the question must be that dialog's child: as a sibling it leaves the dialog usable.
-        var parent = owner;
-        while (parent.OwnedWindows.LastOrDefault(w => w.IsVisible) is { } child) parent = child;
-        return await window.ShowDialog<bool>(parent);
+        return await window.ShowDialog<bool>(owner.Front());
     }
 }

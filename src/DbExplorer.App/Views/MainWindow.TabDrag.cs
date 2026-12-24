@@ -109,7 +109,12 @@ public partial class MainWindow
         if (!wasDragging) return;
         if (e.Pointer.Captured == sender) e.Pointer.Capture(null);
         e.Handled = true;
-        if (press is { } p && drop is { } index && DataContext is MainViewModel main) main.MoveTab(p.Tab, index);
+        if (press is not { } p || DataContext is not MainViewModel main) return;
+        // Released outside the window: the tab gets a window of its own, where it was dropped. The drop index counts the
+        // tabs of the strip; MoveTab counts all the open ones.
+        var at = e.GetPosition(this);
+        if (!new Rect(Bounds.Size).Contains(at)) Detach(p.Tab, this.PointToScreen(at));
+        else if (drop is { } index && index < main.DockedTabs.Count) main.MoveTab(p.Tab, main.Tabs.IndexOf(main.DockedTabs[index]));
     }
 
     private void EndTabDrag()

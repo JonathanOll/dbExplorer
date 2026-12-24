@@ -352,6 +352,7 @@ internal static partial class Scenes
         ("environment-connection-dialog", EnvironmentConnectionDialog),
         ("script", s => Script(s, false)),
         ("script-error", s => Script(s, true)),
+        ("detached-tab", DetachedTab),
         ("script-caret", ScriptCaret),
         ("script-completion", s => CompletionScene(s, "SELECT c.name, o.total\nFROM orders o\nJOIN customers c ON |")),
         ("script-completion-join", s => CompletionScene(s, "SELECT *\nFROM orders o\nJOIN |")),
@@ -694,6 +695,18 @@ internal static partial class Scenes
         await Task.Delay(100);
         Pump();
         return null;
+    }
+
+    // A script moved to a window of its own.
+    private static async Task<Window?> DetachedTab(Demo d)
+    {
+        await Script(d, error: false);
+        d.Main.DetachTab(d.Main.ActiveTab);
+        await Settle();
+        var window = d.Window.DetachedWindows.Single();
+        window.Width = 1000;
+        window.Height = 680;
+        return window;
     }
 
     // A runbook: an introduction, three phases, two connections, a manual step, one passed check, one verified result and a

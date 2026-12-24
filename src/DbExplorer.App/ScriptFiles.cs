@@ -16,7 +16,7 @@ public sealed class ScriptFiles(Window owner) : IScriptFiles
     public async Task<string?> PickSaveAsync(string suggestedName)
     {
         var actions = ActionSheetFile.IsActionFile(suggestedName);
-        var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        var file = await owner.Front().StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = actions ? "Save action tab" : "Save script",
             SuggestedFileName = suggestedName,
@@ -29,7 +29,7 @@ public sealed class ScriptFiles(Window owner) : IScriptFiles
 
     public async Task<string?> PickOpenAsync()
     {
-        var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        var files = await owner.Front().StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Open script",
             AllowMultiple = false,

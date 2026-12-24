@@ -10,9 +10,7 @@ public sealed class ProductionDialogService(Window main) : IProductionDialogs
     public async Task<ProductionWriteAnswer> ConfirmProductionWriteAsync(ProductionWriteRequest request)
     {
         // The upgrade runs from its own modal window: the confirmation must sit on top of that one.
-        var owner = main;
-        while (owner.OwnedWindows.LastOrDefault(w => w.IsVisible) is { } child) owner = child;
-        return await ProductionDialog.Create(request).ShowDialog<ProductionWriteAnswer?>(owner)
+        return await ProductionDialog.Create(request).ShowDialog<ProductionWriteAnswer?>(main.Front())
             ?? new ProductionWriteAnswer(false);   // closed with the X
     }
 }

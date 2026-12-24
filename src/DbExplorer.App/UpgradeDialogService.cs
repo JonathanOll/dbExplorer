@@ -8,11 +8,11 @@ namespace DbExplorer.App;
 public sealed class UpgradeDialogService(Window owner) : IUpgradeDialogs
 {
     public Task<bool> ShowOptionsAsync(SettingsViewModel viewModel) =>
-        new SettingsDialog { DataContext = viewModel }.ShowDialog<bool>(owner);
+        new SettingsDialog { DataContext = viewModel }.ShowDialog<bool>(owner.Front());
 
     public Task ShowUpgradeAsync(UpgradeViewModel viewModel) =>
-        new UpgradeDialog { DataContext = viewModel }.ShowDialog(owner);
+        new UpgradeDialog { DataContext = viewModel }.ShowDialog(owner.Front());
 
     public Task ShowWhatsNewAsync(WhatsNewViewModel viewModel) =>
-        new WhatsNewDialog { DataContext = viewModel }.ShowDialog(owner);
+        new WhatsNewDialog { DataContext = viewModel }.ShowDialog(owner.Front());
 }

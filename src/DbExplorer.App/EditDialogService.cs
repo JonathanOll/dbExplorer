@@ -16,18 +16,18 @@ public sealed class EditDialogService(Window owner) : IEditDialogs
         save.Click += (_, _) => window.Close(SaveChoice.Save);
         discard.Click += (_, _) => window.Close(SaveChoice.Discard);
         cancel.Click += (_, _) => window.Close(SaveChoice.Cancel);
-        return await window.ShowDialog<SaveChoice>(owner);   // the X closes with the default value, Cancel
+        return await window.ShowDialog<SaveChoice>(owner.Front());   // the X closes with the default value, Cancel
     }
 
     public async Task<bool> ShowSqlPreviewAsync(IReadOnlyList<string> statements, string target) =>
-        await new SqlPreviewDialog(statements, target).ShowDialog<bool>(owner);
+        await new SqlPreviewDialog(statements, target).ShowDialog<bool>(owner.Front());
 
     public async Task<string[]?> ShowVirtualKeyDialogAsync(VirtualKeyDialogViewModel viewModel) =>
-        await new VirtualKeyDialog(viewModel).ShowDialog<string[]?>(owner);
+        await new VirtualKeyDialog(viewModel).ShowDialog<string[]?>(owner.Front());
 
     public async Task<bool> ShowSaveScriptAsync(SaveScriptViewModel viewModel) =>
-        await new SaveScriptDialog(viewModel).ShowDialog<bool>(owner);
+        await new SaveScriptDialog(viewModel).ShowDialog<bool>(owner.Front());
 
     public async Task<DocumentItemEditResult> EditDocumentItemAsync(DocumentItemEditorViewModel viewModel) =>
-        await new DocumentItemEditorDialog(viewModel).ShowDialog<DocumentItemEditResult>(owner);
+        await new DocumentItemEditorDialog(viewModel).ShowDialog<DocumentItemEditResult>(owner.Front());
 }

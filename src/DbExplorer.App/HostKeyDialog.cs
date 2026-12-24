@@ -18,8 +18,7 @@ internal sealed class HostKeyDialog(Window owner) : IHostKeyPrompt
             if (ct.IsCancellationRequested || !owner.IsVisible) return false;
             var (window, cancel) = Build(key);
             // Above whatever is open: the question may come from the Test button of the connection dialog.
-            var top = owner;
-            while (top.OwnedWindows.LastOrDefault(w => w.IsVisible) is { } child) top = child;
+            var top = owner.Front();
             window.Opened += (_, _) => cancel.Focus();
             using var cancelled = ct.Register(() => Dispatcher.UIThread.Post(() => window.Close(false)));
             return await window.ShowDialog<bool>(top);

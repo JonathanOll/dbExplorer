@@ -25,6 +25,9 @@ public partial class MainWindow : Window
         // The Ctrl+Tab walk ends when the modifier goes up (or the window loses the keyboard: the key-up would never come).
         AddHandler(KeyUpEvent, OnWindowKeyUp, RoutingStrategies.Tunnel);
         Deactivated += (_, _) => (DataContext as MainViewModel)?.EndTabCycle();
+        Activated += (_, _) => OnMainActivated();
+        // A click in the main window always means its own tab, also when the window manager sent no activation.
+        AddHandler(PointerPressedEvent, (_, _) => OnMainActivated(), RoutingStrategies.Tunnel, handledEventsToo: true);
         TrackBounds();
         var tree = this.FindControl<TreeView>("ConnectionTree")!;
         tree.DoubleTapped += OnTreeDoubleTapped;
@@ -46,6 +49,7 @@ public partial class MainWindow : Window
                     if (e.PropertyName == nameof(MainViewModel.IsNavigatorVisible)) ShowNavigator(main.IsNavigatorVisible);
                 };
                 main.Tree.NodeRevealed += ScrollNodeIntoView;
+                HookDetachedWindows(main);
                 main.ExitRequested = Close;
                 main.FindActiveGrid = ActiveGrid;
                 main.FocusNavigatorFilter = () => Avalonia.Threading.Dispatcher.UIThread.Post(
@@ -60,7 +64,7 @@ public partial class MainWindow : Window
     // the first on screen. Only the selected tab has its views in the tree.
     private ResultGrid? ActiveGrid()
     {
-        var grids = this.GetVisualDescendants().OfType<ResultGrid>()
+        var grids = FrontWindow().GetVisualDescendants().OfType<ResultGrid>()
             .Where(g => g.IsEffectivelyVisible && g.Columns is { Count: > 0 }).ToList();
         return grids.FirstOrDefault(g => g.IsKeyboardFocusWithin)
                ?? grids.FirstOrDefault(g => g.CurrentSlice() is not null)
@@ -217,6 +221,7 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         base.OnClosed(e);
+        CloseDetachedWindows();
         (DataContext as MainViewModel)?.StopClaudeQuestions();   // no claude process outlives the window
         try
         {
