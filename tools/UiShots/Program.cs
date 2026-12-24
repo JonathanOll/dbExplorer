@@ -224,6 +224,13 @@ internal sealed class Demo : IDisposable
             Library = new DbExplorer.Core.Scripting.ScriptLibrary(Path.Combine(Dir, "library"));
             SeedLibrary();
             Main.UseScriptLibrary(Library, new DbExplorer.Core.Scripting.RecentScripts(Path.Combine(Dir, "recent-scripts.json")));
+            var sets = new DbExplorer.Core.Scripting.ScriptLibrary(Path.Combine(Dir, "testsets"), DbExplorer.Core.Scripting.ActionSheetFile.Extension);
+            var loyalty = sets.CreateFolder(null, "Loyalty");
+            sets.CreateFolder(null, "Billing");
+            sets.ReserveNew(loyalty, "VIP customers");
+            sets.ReserveNew(loyalty, "Points expiry");
+            sets.ReserveNew(null, "Smoke test");
+            Main.UseTestSets(sets);
         }
         Window.DataContext = Main;
     }
@@ -396,6 +403,7 @@ internal static partial class Scenes
         ("group-run", GroupRun),
         ("group-run-differences", GroupRunDifferences),
         ("script-library", ScriptLibraryScene),
+        ("test-sets", TestSetsScene),
         ("save-script-dialog", SaveScriptDialogScene),
         ("whats-new", WhatsNewScene),
         ("whats-new-cap", d => WhatsNewScene(d, capped: true)),
@@ -474,7 +482,7 @@ internal static partial class Scenes
         foreach (var (name, run) in All)
         {
             if (only is not null && !only.Contains(name)) continue;
-            using var demo = new Demo(emptyConfig: false, withGroups: name.StartsWith("group"), withLibrary: name is "script-library" or "save-script-dialog" or "search" or "search-data");
+            using var demo = new Demo(emptyConfig: false, withGroups: name.StartsWith("group"), withLibrary: name is "script-library" or "test-sets" or "save-script-dialog" or "search" or "search-data");
             try
             {
                 var window = await run(demo);
@@ -1105,9 +1113,21 @@ internal static partial class Scenes
         await Open(d);
         var section = d.Tree.Nodes.OfType<ScriptsSectionNodeViewModel>().First();
         foreach (var folder in section.Children.OfType<ScriptFolderNodeViewModel>().Where(f => f.Title is "Reports" or "Maintenance")) folder.IsExpanded = true;
+        foreach (var folder in d.Tree.Nodes.OfType<TestSetsSectionNodeViewModel>().Single().Children.OfType<ScriptFolderNodeViewModel>()
+                     .Where(f => f.Title == "Loyalty")) folder.IsExpanded = true;
         var path = Path.Combine(d.Library!.Root, "Reports", "Best customers.sql");
         await d.Main.OpenScriptPathAsync(path);
         d.Tree.SelectedNode = d.Tree.FindScriptNode(path);
+        await Settle();
+        return null;
+    }
+
+    // Both library sections in view: the connection folders are folded.
+    private static async Task<Window?> TestSetsScene(Demo d)
+    {
+        await ScriptLibraryScene(d);
+        foreach (var folder in d.Tree.Nodes.OfType<FolderNodeViewModel>()) folder.IsExpanded = false;
+        d.Tree.SelectedNode = d.Tree.Nodes.OfType<TestSetsSectionNodeViewModel>().Single();
         await Settle();
         return null;
     }

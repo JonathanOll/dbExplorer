@@ -482,6 +482,8 @@ public partial class MainViewModel
             keywords: "toggle", detail: OnOff(Tree.ShowGroups));
         yield return Entry("view.scripts", "View", "Show scripts in the navigator", "IconScript", Do(Tree.ToggleScriptsCommand),
             keywords: "toggle library", detail: OnOff(Tree.ShowScripts));
+        yield return Entry("view.test-sets", "View", "Show test sets in the navigator", "IconPlayAll", Do(Tree.ToggleTestSetsCommand),
+            keywords: "toggle actions", detail: OnOff(Tree.ShowTestSets));
     }
 
     // ---- appearance ----

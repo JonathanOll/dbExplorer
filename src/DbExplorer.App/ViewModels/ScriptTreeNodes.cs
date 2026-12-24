@@ -2,11 +2,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace DbExplorer.App.ViewModels;
 
-/// <summary>The "Scripts" section of the navigator: the script library (folders and scripts). Always present while the section is shown.</summary>
-public sealed partial class ScriptsSectionNodeViewModel : TreeNodeViewModel
+/// <summary>A library section of the navigator (folders and files). Always present while the section is shown.</summary>
+public abstract partial class LibrarySectionNodeViewModel : TreeNodeViewModel
 {
-    public override string Title => "Scripts";
-
     /// <summary>Full path of the library folder (drops and "new here" commands land in it).</summary>
     public string Path { get; set; } = "";
 
@@ -17,7 +15,19 @@ public sealed partial class ScriptsSectionNodeViewModel : TreeNodeViewModel
     [ObservableProperty] private bool _isLibraryEmpty;
 }
 
-/// <summary>A folder of the script library (a real directory). Its children are listed when it is first expanded.</summary>
+/// <summary>The saved .sql scripts.</summary>
+public sealed class ScriptsSectionNodeViewModel : LibrarySectionNodeViewModel
+{
+    public override string Title => "Scripts";
+}
+
+/// <summary>The saved action tabs.</summary>
+public sealed class TestSetsSectionNodeViewModel : LibrarySectionNodeViewModel
+{
+    public override string Title => "Test sets";
+}
+
+/// <summary>A folder of a library (a real directory). Its children are listed when it is first expanded.</summary>
 public sealed class ScriptFolderNodeViewModel(string path) : TreeNodeViewModel
 {
     /// <summary>Full path of the directory.</summary>
@@ -26,9 +36,12 @@ public sealed class ScriptFolderNodeViewModel(string path) : TreeNodeViewModel
     public override string Title => System.IO.Path.GetFileName(Path);
 
     public ConnectionTreeViewModel? Tree { get; set; }
+
+    /// <summary>"New script" makes sense here: false in the test sets.</summary>
+    public bool HoldsScripts { get; init; } = true;
 }
 
-/// <summary>A script of the library (a .sql or .dbxactions file). The title is the file name without its extension.</summary>
+/// <summary>A file of a library (a .sql script or a .dbxactions test set). The title is the file name without its extension.</summary>
 public sealed class ScriptFileNodeViewModel(string path) : TreeNodeViewModel
 {
     /// <summary>Full path of the file.</summary>

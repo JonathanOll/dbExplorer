@@ -29,6 +29,7 @@ public sealed record SettingsContext(SettingsService Service)
     public BoolAccess? ShowFolders { get; init; }
     public BoolAccess? ShowGroups { get; init; }
     public BoolAccess? ShowScripts { get; init; }
+    public BoolAccess? ShowTestSets { get; init; }
 
     /// <summary>Copies text to the clipboard (shortcut list as markdown).</summary>
     public Func<string, Task>? CopyText { get; init; }
@@ -58,7 +59,7 @@ public static class SettingsPages
     public static IReadOnlyList<SettingsPageViewModel> Create(SettingsContext ctx)
     {
         var pages = new List<SettingsPageViewModel>();
-        if (ctx.ShowFolders is not null || ctx.ShowGroups is not null || ctx.ShowScripts is not null) pages.Add(new GeneralSettingsPage(ctx));
+        if (ctx.ShowFolders is not null || ctx.ShowGroups is not null || ctx.ShowScripts is not null || ctx.ShowTestSets is not null) pages.Add(new GeneralSettingsPage(ctx));
         pages.Add(new AppearanceSettingsPage(ctx));
         pages.Add(new EditorSettingsPage(ctx));
         pages.Add(new ResultsSettingsPage(ctx));

@@ -51,6 +51,19 @@ public sealed class RecentScripts(string file, int max = RecentScripts.Max)
         }
     }
 
+    /// <summary>Files that were moved keep their place in the list.</summary>
+    public void Relocate(Func<string, string> moved)
+    {
+        lock (_gate)
+        {
+            var items = Load();
+            var changed = items.Select(moved).ToList();
+            if (changed.SequenceEqual(items)) return;
+            _items = changed;
+            Save(changed);
+        }
+    }
+
     public void Remove(string path)
     {
         lock (_gate)

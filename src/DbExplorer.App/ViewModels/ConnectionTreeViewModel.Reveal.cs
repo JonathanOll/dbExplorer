@@ -10,7 +10,7 @@ public partial class ConnectionTreeViewModel
 
     /// <summary>
     /// Expands the folders and schemas down to what <paramref name="tab"/> is on and selects it: a table tab
-    /// its table, a script saved in the library its file, any other tab its connection (a connection that is not open is
+    /// its table, a script or test set saved in its library the file, any other tab its connection (a connection that is not open is
     /// only selected: its tables do not exist yet). Clears a filter that hides the node. Returns false when there is nothing to show.
     /// </summary>
     public bool RevealTab(TabViewModel? tab)
@@ -24,6 +24,7 @@ public partial class ConnectionTreeViewModel
         var target = tab switch
         {
             ScriptTabViewModel { FilePath: { } path } when RevealScript(path) is { } script => script,
+            ActionTabViewModel { FilePath: { } path } when RevealScript(path) is { } testSet => testSet,
             TableTabViewModel table => RevealTable(table),
             DocumentTabViewModel document => RevealDocumentTable(document),
             _ => RevealConnection(tab.Connection.Id),
@@ -89,11 +90,11 @@ public partial class ConnectionTreeViewModel
 
     private TreeNodeViewModel? RevealScript(string path)
     {
-        if (_scriptsSection is not { } section || Library is not { } library || !Config.ShowScripts) return null;
+        if (SectionOf(path) is not { Library: var library, Node: var node } section || !section.Shown()) return null;
         var relative = System.IO.Path.GetRelativePath(library.Root, path);
         if (relative.StartsWith("..", StringComparison.Ordinal) || System.IO.Path.IsPathRooted(relative)) return null;
 
-        TreeNodeViewModel current = section;
+        TreeNodeViewModel current = node;
         var walked = library.Root;
         foreach (var segment in relative.Split(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar))
         {

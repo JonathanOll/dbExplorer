@@ -29,6 +29,9 @@ public record AppConfig(
     /// <summary>View menu: the navigator shows the Scripts section (the script library). Missing in old files: on.</summary>
     public bool ShowScripts { get; set; } = true;
 
+    /// <summary>The navigator shows the Test sets section.</summary>
+    public bool ShowTestSets { get; set; } = true;
+
     /// <summary>Folder with the dbupdate scripts; null switches the upgrade feature off. Missing in old files: null.</summary>
     public string? DbUpdatePath { get; set; }
 

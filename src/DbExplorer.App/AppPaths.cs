@@ -23,6 +23,9 @@ public sealed record AppPaths(string DataDir, string DBeaverDir)
     /// <summary>The script library: .sql files, with real sub-folders to organise them.</summary>
     public string LibraryDir => Path.Combine(DataDir, "library");
 
+    /// <summary>The saved action tabs (.dbxactions files), with their own folders.</summary>
+    public string TestSetsDir => Path.Combine(DataDir, "testsets");
+
     /// <summary>The scripts opened or saved lately (JSON, up to 20).</summary>
     public string RecentScriptsFile => Path.Combine(DataDir, "recent-scripts.json");
 

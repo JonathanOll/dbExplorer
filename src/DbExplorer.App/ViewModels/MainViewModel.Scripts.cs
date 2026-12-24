@@ -19,6 +19,7 @@ public sealed record RecentScriptItem(string Path)
 public partial class MainViewModel
 {
     private ScriptLibrary? _library;
+    private ScriptLibrary? _testSets;
     private RecentScripts? _recent;
 
     /// <summary>The recent scripts the File menu shows; refreshed by <see cref="RefreshRecentScripts"/> when the submenu opens.</summary>
@@ -39,6 +40,30 @@ public partial class MainViewModel
         Tree.UseLibrary(library);
     }
 
+    /// <summary>
+    /// Gives the shell the library of the saved action tabs (the Test sets section). Call after
+    /// <see cref="UseScriptLibrary"/> and before the tabs are restored: action files still among the scripts move to it.
+    /// </summary>
+    public void UseTestSets(ScriptLibrary testSets)
+    {
+        _testSets = testSets;
+        if (_library is { } scripts)
+        {
+            var (moved, problems) = TestSetMigration.Run(scripts.Root, testSets.Root);
+            if (moved > 0)
+            {
+                _recent?.Relocate(Relocate);
+                Status.Info(moved == 1 ? "1 action file moved from Scripts to Test sets." : $"{moved} action files moved from Scripts to Test sets.");
+            }
+            if (problems.Count > 0) Status.Error(string.Join(" ", problems));
+        }
+        Tree.UseTestSets(testSets);
+    }
+
+    // A path remembered from before the test sets had their own folder.
+    private string Relocate(string path) =>
+        _library is { } scripts && _testSets is { } testSets ? TestSetMigration.Relocate(path, scripts.Root, testSets.Root) : path;
+
     /// <summary>Re-reads the recent list into <see cref="RecentItems"/> (files that are gone are dropped).</summary>
     public void RefreshRecentScripts()
     {
@@ -48,17 +73,18 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(HasRecent));
     }
 
-    /// <summary>A script file was opened or saved: remember it, and show it in the Scripts section when it lives in the library.</summary>
+    /// <summary>A script file was opened or saved: remember it, and show it in its section when it lives in a library.</summary>
     private void OnScriptFileUsed(string path)
     {
         _recent?.Add(path);
-        if (_library is { } library && library.Contains(path)) Tree.RefreshScripts();
+        if (_library?.Contains(path) == true || _testSets?.Contains(path) == true) Tree.RefreshScripts();
     }
 
     [RelayCommand]
     private async Task OpenRecentScriptAsync(string? path)
     {
         if (string.IsNullOrEmpty(path)) return;
+        path = Relocate(path);
         if (!File.Exists(path))
         {
             _recent?.Remove(path);
@@ -114,7 +140,7 @@ public partial class MainViewModel
     {
         try
         {
-            var full = Path.GetFullPath(path);
+            var full = Relocate(Path.GetFullPath(path));
             if (ActionSheetFile.IsActionFile(full))
             {
                 await OpenActionFileAsync(full);

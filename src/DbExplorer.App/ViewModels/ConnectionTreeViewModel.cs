@@ -50,7 +50,7 @@ public partial class ConnectionTreeViewModel : ObservableObject
     public ObservableCollection<TreeNodeViewModel> Nodes { get; } = new();
 
     /// <summary>True while nothing is configured: the navigator shows its empty state instead of a blank tree.</summary>
-    public bool IsEmpty => Nodes.All(n => n is ScriptsSectionNodeViewModel);
+    public bool IsEmpty => Nodes.All(n => n is LibrarySectionNodeViewModel);
 
     /// <summary>The navigator filter box: connections, folders, groups and the tables of the opened connections that contain it.</summary>
     [ObservableProperty] private string _filterText = "";
@@ -298,7 +298,7 @@ public partial class ConnectionTreeViewModel : ObservableObject
         // The Groups section comes last: its members repeat connections that already sit in a folder above.
         var groupsSection = BuildGroupsSection();
         if (groupsSection is not null && Config.ShowGroups) Nodes.Add(groupsSection);
-        AddScriptsSection();
+        AddLibrarySections();
         OnPropertyChanged(nameof(IsEmpty));
         ApplyFilter();
     }

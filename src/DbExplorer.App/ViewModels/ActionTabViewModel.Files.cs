@@ -58,7 +58,7 @@ public sealed partial class ActionTabViewModel
         FlushPersist();
     }
 
-    /// <summary>Ctrl+S: to its file, else (the first time) the "Save script" dialog of the library, or the file picker.</summary>
+    /// <summary>Ctrl+S: to its file, else (the first time) the dialog of the test sets, or the file picker.</summary>
     [RelayCommand]
     public async Task SaveAsync()
     {
@@ -72,7 +72,7 @@ public sealed partial class ActionTabViewModel
             string? path = null, reserved = null;
             if (_hooks.Library is { } library && _hooks.Dialogs is { } dialogs)
             {
-                var dialog = new SaveScriptViewModel(library, FileName, extension: ActionSheetFile.Extension);
+                var dialog = new SaveScriptViewModel(library, FileName);
                 if (!await dialogs.ShowSaveScriptAsync(dialog)) return;
                 if (!dialog.UseFilePicker) path = reserved = dialog.SavedPath ?? "";
                 if (path == "") return;

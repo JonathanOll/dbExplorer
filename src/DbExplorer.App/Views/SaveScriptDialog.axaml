@@ -4,7 +4,7 @@
         xmlns:views="using:DbExplorer.App.Views"
         x:Class="DbExplorer.App.Views.SaveScriptDialog"
         x:DataType="vm:SaveScriptViewModel"
-        Title="Save script"
+        Title="{Binding DialogTitle}"
         Width="520" Height="520" MinWidth="460" MinHeight="460"
         WindowStartupLocation="CenterOwner">
 
@@ -21,13 +21,13 @@
       </Grid>
     </views:DialogFooter>
 
-    <views:DialogHeader DockPanel.Dock="Top" Icon="{StaticResource IconScript}" Title="Save script"
-                        Subtitle="Scripts in your library are listed in the navigator and in File > Recent scripts." />
+    <views:DialogHeader DockPanel.Dock="Top" Icon="{StaticResource IconScript}" Title="{Binding DialogTitle}"
+                        Subtitle="{Binding Subtitle}" />
 
     <Grid Background="{DynamicResource DbxContentBg}" RowDefinitions="Auto,Auto,*" Margin="0">
       <StackPanel Margin="24,20,24,10" Spacing="4">
         <Label Content="_Name" Target="{Binding #NameBox}" Foreground="{DynamicResource DbxTextDim}" Padding="0" />
-        <TextBox x:Name="NameBox" Text="{Binding Name}" Watermark="e.g. Orders by status" Classes.error="{Binding HasError}" AutomationProperties.Name="Script name" />
+        <TextBox x:Name="NameBox" Text="{Binding Name}" Watermark="{Binding NameExample}" Classes.error="{Binding HasError}" AutomationProperties.Name="{Binding NameBoxName}" />
         <TextBlock Classes="fielderror" Text="{Binding Error}" IsVisible="{Binding HasError}" />
         <!-- A name that exists is not overwritten: the file gets another name, which deserves a warning, not a dim note -->
         <Border Classes="banner warn" CornerRadius="{DynamicResource DbxRadius}" BorderThickness="1" Padding="10,6" Margin="0,4,0,0"

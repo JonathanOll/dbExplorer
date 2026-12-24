@@ -29,6 +29,7 @@ public class ConfigStore(string path, ISecretProtector protector)
             ShowFolders = config.ShowFolders,
             ShowGroups = config.ShowGroups,
             ShowScripts = config.ShowScripts,
+            ShowTestSets = config.ShowTestSets,
             DbUpdatePath = config.DbUpdatePath,
             LastSeenVersion = config.LastSeenVersion,
             RecordHistory = config.RecordHistory,

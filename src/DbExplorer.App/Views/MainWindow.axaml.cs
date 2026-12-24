@@ -552,8 +552,11 @@ public partial class MainWindow : Window
         }
         if (e.DataTransfer.Contains(ScriptFormat))
         {
-            // A script or script folder: only the Scripts section takes it (a folder, or the section for the top level).
+            // A file or folder of a library: only its own section takes it (a folder, or the section for the top level).
             var scriptTarget = ScriptDropContainerAt(e.Source);
+            if (e.DataTransfer.TryGetValue(ScriptFormat) is { } dragged && LibraryFolderOf(scriptTarget?.DataContext) is { } into
+                && Tree?.CanMoveScript(dragged, into) != true)
+                scriptTarget = null;
             e.DragEffects = scriptTarget is null ? DragDropEffects.None : DragDropEffects.Move;
             SetDropTarget(scriptTarget);
             return;
@@ -645,9 +648,12 @@ public partial class MainWindow : Window
         for (var item = (source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true);
              item is not null;
              item = item.FindAncestorOfType<TreeViewItem>())
-            if (item.DataContext is ScriptFolderNodeViewModel or ScriptsSectionNodeViewModel) return item;
+            if (item.DataContext is ScriptFolderNodeViewModel or LibrarySectionNodeViewModel) return item;
         return null;
     }
+
+    private static string? LibraryFolderOf(object? node) =>
+        (node as ScriptFolderNodeViewModel)?.Path ?? (node as LibrarySectionNodeViewModel)?.Path;
 
     private void OnTreeDrop(object? sender, DragEventArgs e)
     {
@@ -664,13 +670,13 @@ public partial class MainWindow : Window
         if (e.DataTransfer.TryGetValue(ScriptFormat) is { } scriptPath)
         {
             e.Handled = true;
-            if (Tree is { } scripts && scriptTarget is not null)
-                scripts.MoveScriptNode(scriptPath, (scriptTarget as ScriptFolderNodeViewModel)?.Path);
+            if (Tree is { } scripts && LibraryFolderOf(scriptTarget) is { } into && scripts.CanMoveScript(scriptPath, into))
+                scripts.MoveScriptNode(scriptPath, into);
             return;
         }
         if (scriptTarget is not null)
         {
-            e.Handled = true;   // a connection dropped on the Scripts section: nothing to do
+            e.Handled = true;   // a connection dropped on a library section: nothing to do
             return;
         }
         if (Tree is not { } tree || e.DataTransfer.TryGetValue(ConnectionFormat) is not { } text || !Guid.TryParse(text, out var id)) return;

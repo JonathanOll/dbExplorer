@@ -30,18 +30,21 @@ public sealed class ScriptLibraryTests : IDisposable
     }
 
     [Fact]
-    public void ActionFiles_AreListed_AndKeepTheirExtension()
+    public void ATestSetLibrary_HoldsActionFilesOnly()
     {
-        var path = _lib.ReserveNew(null, "seed", ActionSheetFile.Extension);
-        Assert.Equal("seed (2).dbxactions", _lib.PreviewNewName(null, "seed", ActionSheetFile.Extension));
+        var sets = new ScriptLibrary(_lib.Root, ActionSheetFile.Extension);
+        _lib.SaveNew(null, "plain", "select 1");
+        var path = sets.ReserveNew(null, "seed");
+        Assert.Equal("seed (2).dbxactions", sets.PreviewNewName(null, "seed"));
 
-        var renamed = _lib.Rename(path, "other");
-        var copy = _lib.Duplicate(renamed);
+        var renamed = sets.Rename(path, "other");
+        var copy = sets.Duplicate(renamed);
 
         Assert.Equal("other.dbxactions", Path.GetFileName(renamed));
         Assert.Equal("other (2).dbxactions", Path.GetFileName(copy));
-        Assert.Equal(2, _lib.List().Count);
-        Assert.Equal(2, _lib.CountScripts(_lib.Root));
+        Assert.Equal(2, sets.List().Count);
+        Assert.Equal(2, sets.CountScripts(sets.Root));
+        Assert.Equal("plain.sql", Assert.Single(_lib.List()).Name);
     }
 
     [Fact]

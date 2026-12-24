@@ -17,7 +17,7 @@ public sealed partial class ActionTabTests : IDisposable
     private readonly ConnectionConfig _data, _second, _readOnly, _prod;
 
     private readonly FakeEditDialogs _edits = new();
-    private readonly ScriptLibrary _library;
+    private readonly ScriptLibrary _library, _testSets;
     private readonly RecentScripts _recent;
     private static bool PickAnotherLocation(SaveScriptViewModel dialog)
     {
@@ -48,6 +48,8 @@ public sealed partial class ActionTabTests : IDisposable
         _library = new ScriptLibrary(Path.Combine(_fx.Fx.Dir, "library"));
         _recent = new RecentScripts(Path.Combine(_fx.Fx.Dir, "recent.json"));
         _main.UseScriptLibrary(_library, _recent);
+        _testSets = new ScriptLibrary(Path.Combine(_fx.Fx.Dir, "testsets"), ActionSheetFile.Extension);
+        _main.UseTestSets(_testSets);
         _main.UseProductionDialogs(_production);
         _main.UseClaude(new ClaudeHooks(
             @"C:\app\DbExplorer.exe", _fx.Fx.Dir, Path.Combine(_fx.Fx.Dir, "claude", "mcp.json"), Path.Combine(_fx.Fx.Dir, "library"),
@@ -333,7 +335,7 @@ public sealed partial class ActionTabTests : IDisposable
     {
         var tab = Proposed();
         _edits.OnSaveScript = d => d.TryConfirm();
-        var path = Path.Combine(_library.Root, "seed data.dbxactions");
+        var path = Path.Combine(_testSets.Root, "seed data.dbxactions");
         Directory.CreateDirectory(path + ".tmp");   // the write throws
 
         await tab.SaveCommand.ExecuteAsync(null);
@@ -465,15 +467,18 @@ public sealed partial class ActionTabTests : IDisposable
     }
 
     [Fact]
-    public async Task TheLibrary_ListsAndOpensActionFiles()
+    public async Task TestSets_ListAndOpenActionFiles_ScriptsDoNot()
     {
         var tab = Proposed();
         _edits.OnSaveScript = d => d.TryConfirm();
         await tab.SaveCommand.ExecuteAsync(null);
 
         var path = tab.FilePath!;
-        Assert.Equal(Path.Combine(_library.Root, "seed data.dbxactions"), path);
-        Assert.Contains(_library.List(), e => e.Path == path);
+        Assert.Equal(Path.Combine(_testSets.Root, "seed data.dbxactions"), path);
+        Assert.Contains(_testSets.List(), e => e.Path == path);
+        Assert.Empty(_library.List());
+        Assert.True(_tree.RevealTab(tab));
+        Assert.Equal(path, Assert.IsType<ScriptFileNodeViewModel>(_tree.SelectedNode).Path);
         var node = Assert.IsType<ScriptFileNodeViewModel>(_tree.FindScriptNode(path));
         Assert.Equal("IconPlayAll", node.IconKey);
 
@@ -552,8 +557,28 @@ public sealed partial class ActionTabTests : IDisposable
         _edits.OnSaveScript = d => d.TryConfirm();
         await tab.SaveCommand.ExecuteAsync(null);
 
-        Assert.True(_tree.MoveScriptNode(tab.FilePath!, _library.CreateFolder(null, "sub")));
-        Assert.Equal(Path.Combine(_library.Root, "sub", "seed data.dbxactions"), tab.FilePath);
+        Assert.False(_tree.MoveScriptNode(tab.FilePath!, _library.CreateFolder(null, "scripts only")));
+        Assert.True(_tree.MoveScriptNode(tab.FilePath!, _testSets.CreateFolder(null, "sub")));
+        Assert.Equal(Path.Combine(_testSets.Root, "sub", "seed data.dbxactions"), tab.FilePath);
+    }
+
+    [Fact]
+    public async Task AnActionFileSavedAmongTheScripts_Moves_AndItsOldPathStillOpens()
+    {
+        var old = await SaveTo(Proposed(), "lib.dbxactions");
+        var path = Path.Combine(_library.Root, "lib.dbxactions");
+        Directory.CreateDirectory(_library.Root);
+        File.Move(old, path);
+        await Close((ActionTabViewModel)_main.ActiveTab!);
+        _recent.Add(path);
+
+        _main.UseTestSets(_testSets);
+        await _main.OpenScriptPathAsync(path);
+
+        var moved = Path.Combine(_testSets.Root, "lib.dbxactions");
+        Assert.Equal(moved, Assert.IsType<ActionTabViewModel>(_main.ActiveTab).FilePath);
+        Assert.Contains(moved, _recent.Items);
+        Assert.DoesNotContain(path, _recent.Items);
     }
 
     private static async Task Eventually(Func<bool> condition)

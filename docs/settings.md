@@ -39,6 +39,7 @@ Everything lives in `%APPDATA%\dbExplorer`:
 | `cache\` | per-connection metadata cache (schema/table/column names, no types), rewritten at every connect and refresh. Feeds `Ctrl+Shift+P` and the script tabs of a connection that is not open (completion of names, hover card, Ctrl+click / F12). Each file carries a format version and a fingerprint of the connection target (engine, host, port, database, login, sign-in mode, SSH host; no secret): a file written for another target, in another format or before the fingerprint existed is ignored until the next connect rewrites it |
 | `scripts\` | unsaved script tabs, and in `actions\` unsaved action tabs or layouts, restored at the next start |
 | `library\` | the script library: your saved `.sql` scripts and their folders ([Script library](scripts.md#script-library)) |
+| `testsets\\` | the saved action tabs (`.dbxactions`) and their folders |
 | `recent-scripts.json` | the last 20 scripts opened or saved |
 | `history.jsonl` | the query history, one JSON line per statement, latest 5,000 ([Query history](scripts.md#query-history)) |
 | `claude-activity.jsonl` (and `.old`) | what [Claude Code](claude-code.md) asked, one JSON line per call, no returned data |

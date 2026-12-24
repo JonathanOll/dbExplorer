@@ -20,7 +20,7 @@ public sealed record LibraryEntry(string Path, string Name, LibraryEntryKind Kin
 public sealed record LibraryFolder(string Path, string RelativeName, int Depth);
 
 /// <summary>
-/// The script library: a root directory where scripts are plain .sql files (and action tabs .dbxactions files) and folders are real sub-directories. Nothing is
+/// A library of files: a root directory holding one kind of file (plain .sql scripts, or .dbxactions test sets), whose folders are real sub-directories. Nothing is
 /// stored twice, so a script tab simply points at a file inside it. Every path handed in is resolved and must stay inside the
 /// root (no <c>..</c> tricks); every refusal is a <see cref="ScriptLibraryException"/> with a message for the user, never a
 /// silent failure. Nothing here overwrites an existing file or folder. IO errors (locked file, access denied) propagate as
@@ -38,7 +38,14 @@ public sealed class ScriptLibrary
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     };
 
-    public ScriptLibrary(string root) => Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+    /// <param name="extension">Of the only files listed and created.</param>
+    public ScriptLibrary(string root, string extension = Extension)
+    {
+        Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        FileExtension = extension;
+    }
+
+    public string FileExtension { get; }
 
     /// <summary>Full path of the library folder (may not exist yet: it is created by the first write).</summary>
     public string Root { get; }
@@ -119,10 +126,9 @@ public sealed class ScriptLibrary
         return null;
     }
 
-    private static bool IsScript(string file) =>
-        file.EndsWith(Extension, StringComparison.OrdinalIgnoreCase) || ActionSheetFile.IsActionFile(file);
+    private bool IsScript(string file) => file.EndsWith(FileExtension, StringComparison.OrdinalIgnoreCase);
 
-    private static string ScriptFileName(string name, string extension = Extension) =>
+    private static string ScriptFileName(string name, string extension) =>
         name.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? name : name + extension;
 
     private static void Check(string? name)
@@ -195,8 +201,9 @@ public sealed class ScriptLibrary
     /// Takes a free file name for a new script (<c>name.sql</c>, else <c>name (2).sql</c>...) by creating the empty file, so two
     /// saves can never pick the same name, and returns its path. The caller writes the content.
     /// </summary>
-    public string ReserveNew(string? folder, string name, string extension = Extension)
+    public string ReserveNew(string? folder, string name, string? extension = null)
     {
+        extension ??= FileExtension;
         Check(name);
         var dir = ParentDir(folder);
         Directory.CreateDirectory(dir);
@@ -214,8 +221,9 @@ public sealed class ScriptLibrary
     }
 
     /// <summary>The name <see cref="ReserveNew"/> would give now (nothing is created), for a hint in the save dialog.</summary>
-    public string PreviewNewName(string? folder, string name, string extension = Extension)
+    public string PreviewNewName(string? folder, string name, string? extension = null)
     {
+        extension ??= FileExtension;
         var dir = ParentDir(folder);
         var baseName = Path.GetFileNameWithoutExtension(ScriptFileName(name, extension));
         for (var n = 1; ; n++)

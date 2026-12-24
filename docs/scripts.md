@@ -1,6 +1,6 @@
 # Scripts
 
-Scripts are plain `.sql` files. This page covers keeping them (the library), action files, finding what you ran (the history), query
+Scripts are plain `.sql` files. This page covers keeping them (the library), action files and test sets, finding what you ran (the history), query
 parameters, laying them out (the formatter) and searching them. Running them, one connection per tab and restoring tabs are in
 [Features](features.md#script-runner).
 
@@ -28,6 +28,8 @@ names in natural order (`q2` before `q10`).
 
 ## Action files
 
+![Test sets in the navigator, dark](ui/after/test-sets-dark.png)
+
 An [action tab](claude-code.md#action-tabs) (buttons proposed by Claude, each with its SQL and connection) is saved as a
 `.dbxactions` file: UTF-8 JSON with the title, introduction and icon and, per button, the label, description, connection (id and name), SQL, and
 its section, icon and note, its height, whether its SQL is shown or it is minimised, and the
@@ -35,13 +37,16 @@ checks on its result when it has any. The order of the buttons is the order of t
 It holds no connection password and no result, so it can be shared through Git; what is written in the SQL itself is in the
 file as is.
 
-- **Save** or `Ctrl+S` saves it (the first time with the **Save script** dialog of the library), **Save as…** always uses
+- **Save** or `Ctrl+S` saves it (the first time with the **Save test set** dialog: a name and a test set folder), **Save as…** always uses
   the file dialog. A tab never saved, or whose steps were moved, resized or unfolded since, asks **Save** or **Discard**
   (or cancel) when you close it. Quitting asks nothing: like an unsaved script, the tab has an autosave copy (in
   `scripts\actions\`) and comes back at the next start, still unsaved, without its results. It asks at quit only when
   that copy cannot be written.
-- The library lists these files; **Open script file...**, recent files, reopen closed tab and session restore open them as
-  action tabs. Opening one runs nothing.
+- They are kept apart from the scripts, in the **Test sets** section of the navigator (View > Show test sets), stored in
+  `%APPDATA%\dbExplorer\testsets\`. Folders work as for scripts: new folder, rename, move (or drag), delete; a file is never
+  dragged from one section to the other. Action files an earlier version saved among the scripts are moved there at start,
+  with their sub-folders; nothing is overwritten. **Open script file...**, recent files, reopen closed tab and session
+  restore open them as action tabs. Opening one runs nothing.
 - A connection is found by its id, else by its name when exactly one saved connection has that name. A card whose
   connection is unknown is disabled and says why.
 - A file that cannot be read, or whose connections are all unknown, opens nothing and the status bar says why.

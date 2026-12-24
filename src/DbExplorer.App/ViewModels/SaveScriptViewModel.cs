@@ -27,13 +27,10 @@ public sealed partial class SaveScriptViewModel : ObservableObject
 {
     private readonly ScriptLibrary _library;
 
-    private readonly string _extension;
-
-    /// <param name="extension">Of the file taken: a script's, or an action tab's.</param>
-    public SaveScriptViewModel(ScriptLibrary library, string suggestedName, string? folder = null, string extension = ScriptLibrary.Extension)
+    /// <param name="library">Where to save; its kind of file (script or test set) words the dialog.</param>
+    public SaveScriptViewModel(ScriptLibrary library, string suggestedName, string? folder = null)
     {
         _library = library;
-        _extension = extension;
         Folders = [];
         LoadFolders();
         _selectedFolder = Folders.FirstOrDefault(f => string.Equals(f.Path, folder, StringComparison.OrdinalIgnoreCase)) ?? Folders[0];
@@ -42,6 +39,22 @@ public sealed partial class SaveScriptViewModel : ObservableObject
     }
 
     public ObservableCollection<SaveFolderItem> Folders { get; }
+
+    private bool IsTestSet => ActionSheetFile.IsActionFile(_library.FileExtension);
+
+    private string Noun => IsTestSet ? "test set" : "script";
+
+    public string RootName => IsTestSet ? "Test sets" : "Scripts";
+
+    public string DialogTitle => $"Save {Noun}";
+
+    public string Subtitle => IsTestSet
+        ? "Test sets are listed in the navigator and in File > Recent scripts."
+        : "Scripts in your library are listed in the navigator and in File > Recent scripts.";
+
+    public string NameExample => IsTestSet ? "e.g. Loyalty programme" : "e.g. Orders by status";
+
+    public string NameBoxName => IsTestSet ? "Test set name" : "Script name";
 
     [ObservableProperty] private string _name;
 
@@ -59,7 +72,7 @@ public sealed partial class SaveScriptViewModel : ObservableObject
     public bool CanSave => Error is null;
 
     /// <summary>The tooltip of Save: what it does, or why it is off (the problem with the name).</summary>
-    public string SaveTip => Error is { } error ? $"Cannot save: {error}" : "Save the script in the library (Enter)";
+    public string SaveTip => Error is { } error ? $"Cannot save: {error}" : $"Save the {Noun} in the library (Enter)";
 
     /// <summary>"A script with this name exists: it will be saved as name (2).sql", or null.</summary>
     public string? Hint
@@ -70,17 +83,17 @@ public sealed partial class SaveScriptViewModel : ObservableObject
             try
             {
                 var wanted = ScriptFileName(Name.Trim());
-                var free = _library.PreviewNewName(SelectedFolder.Path, Name.Trim(), _extension);
+                var free = _library.PreviewNewName(SelectedFolder.Path, Name.Trim());
                 return string.Equals(wanted, free, StringComparison.OrdinalIgnoreCase)
                     ? null
-                    : $"\"{wanted}\" already exists in this folder: the script will be saved as \"{free}\".";
+                    : $"\"{wanted}\" already exists in this folder: the {Noun} will be saved as \"{free}\".";
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ScriptLibraryException) { return null; }
         }
     }
 
     private string ScriptFileName(string name) =>
-        name.EndsWith(_extension, StringComparison.OrdinalIgnoreCase) ? name : name + _extension;
+        name.EndsWith(_library.FileExtension, StringComparison.OrdinalIgnoreCase) ? name : name + _library.FileExtension;
 
     partial void OnNameChanged(string value) => Validate();
 
@@ -151,7 +164,7 @@ public sealed partial class SaveScriptViewModel : ObservableObject
         if (Error is not null) return false;
         try
         {
-            SavedPath = _library.ReserveNew(SelectedFolder.Path, Name.Trim(), _extension);
+            SavedPath = _library.ReserveNew(SelectedFolder.Path, Name.Trim());
             return true;
         }
         catch (Exception e) when (e is ScriptLibraryException or IOException or UnauthorizedAccessException)
@@ -170,7 +183,7 @@ public sealed partial class SaveScriptViewModel : ObservableObject
     private void LoadFolders()
     {
         var keep = SelectedFolder?.Path;
-        var items = new List<SaveFolderItem> { new(_library.Root, "Scripts", 0) };
+        var items = new List<SaveFolderItem> { new(_library.Root, RootName, 0) };
         try
         {
             foreach (var f in _library.AllFolders())

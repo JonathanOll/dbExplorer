@@ -75,6 +75,7 @@ public partial class MainViewModel
     private ActionTabViewModel? RestoreActionTab(
         Guid? id, string? path, Dictionary<Guid, SavedScript> copies, List<string> problems)
     {
+        if (path is not null) path = Relocate(path);
         var name = path is null ? "An unsaved action tab" : Path.GetFileName(path);
         if (id is { } key && _actionStore is { } store)
         {
@@ -83,7 +84,7 @@ public partial class MainViewModel
                 try
                 {
                     var saved = ActionAutosave.Parse(copy.Text!);
-                    var file = path ?? copy.FilePath;
+                    var file = path ?? (copy.FilePath is { } kept ? Relocate(kept) : null);
                     if (file is not null && !ActionSheetFile.IsActionFile(file)) file = null;
                     return CreateActionTab(saved.Sheet, saved.FromClaude, file,
                         new ActionRestore(key, saved.Bound, file is null ? null : TryReadActionFile(file)));
@@ -151,7 +152,7 @@ public partial class MainViewModel
         var hooks = new ActionTabHooks(
             () => Tree.Config, ResolveScriptSessionAsync, Guard, Tree.Dialogs,
             (c, label, sql, step) => OpenActionInScript(c, label, sql, tab!.LinkStep(step)), Status, _history,
-            Tree.RefreshSchemaQuietlyAsync, _scriptFiles, _scriptDialogs, _library, OnScriptFileUsed, _actionStore);
+            Tree.RefreshSchemaQuietlyAsync, _scriptFiles, _scriptDialogs, _testSets, OnScriptFileUsed, _actionStore);
         return tab = new ActionTabViewModel(sheet, connection, hooks, fromClaude, filePath, restore);
     }
 

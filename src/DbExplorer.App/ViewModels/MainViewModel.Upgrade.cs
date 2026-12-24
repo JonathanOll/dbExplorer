@@ -75,6 +75,7 @@ public partial class MainViewModel
         ShowFolders = new(() => Tree.ShowFolders, v => { if (v != Tree.ShowFolders) Tree.ToggleFoldersCommand.Execute(null); }),
         ShowGroups = new(() => Tree.ShowGroups, v => { if (v != Tree.ShowGroups) Tree.ToggleGroupsCommand.Execute(null); }),
         ShowScripts = new(() => Tree.ShowScripts, v => { if (v != Tree.ShowScripts) Tree.ToggleScriptsCommand.Execute(null); }),
+        ShowTestSets = new(() => Tree.ShowTestSets, v => { if (v != Tree.ShowTestSets) Tree.ToggleTestSetsCommand.Execute(null); }),
         CopyText = text => CopyToClipboard?.Invoke(text) ?? Task.CompletedTask,
         Keys = Settings.KeyBindingService.Current,
         Confirm = _historyConfirm is { } dialogs ? (title, message) => dialogs.ConfirmAsync(title, message) : null,
