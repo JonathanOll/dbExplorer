@@ -56,8 +56,6 @@ public partial class MainWindow : Window
                     () => this.FindControl<TextBox>("FilterBox")?.Focus(), Avalonia.Threading.DispatcherPriority.Background);
             }
         };
-        this.FindControl<TabControl>("DocTabs")!.AddHandler(PointerReleasedEvent, OnDocTabsPointerReleased, RoutingStrategies.Tunnel);
-        HookTabDrag(this.FindControl<TabControl>("DocTabs")!);
     }
 
     // The grid the palette acts on: the focused one (a script can show several results), else one with a selection, else
@@ -69,19 +67,6 @@ public partial class MainWindow : Window
         return grids.FirstOrDefault(g => g.IsKeyboardFocusWithin)
                ?? grids.FirstOrDefault(g => g.CurrentSlice() is not null)
                ?? grids.FirstOrDefault();
-    }
-
-    // Middle-click on a document tab header closes it, through the same path as the x button (unsaved work is asked about).
-    // On release, like browsers, so a press that slides off the tab does nothing. The tab strip only: the sub-tabs of a table
-    // tab (Data / Structure) are TabItems too and must not close anything.
-    private void OnDocTabsPointerReleased(object? sender, PointerReleasedEventArgs e)
-    {
-        if (e.InitialPressMouseButton != MouseButton.Middle || sender is not TabControl tabs || DataContext is not MainViewModel main) return;
-        if ((e.Source as Visual)?.FindAncestorOfType<TabItem>(includeSelf: true) is not { DataContext: TabViewModel tab } item) return;
-        if (!ReferenceEquals(item.FindAncestorOfType<TabControl>(), tabs)) return;
-        e.Handled = true;
-        if (ReferenceEquals(tab, main.ActiveTab) && !CommitOpenCellEdit()) return;   // like Ctrl+W: a refused half-typed cell stops the close
-        main.CloseTabCommand.Execute(tab);
     }
 
     private ConnectionTreeViewModel? Tree => (DataContext as MainViewModel)?.Tree;

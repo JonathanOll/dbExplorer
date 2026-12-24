@@ -23,6 +23,33 @@ public class TabDetachTests : ShellTestBase
         return (main, a, b, c);
     }
 
+    private static TabViewModel[] Floating(MainViewModel main) => main.FloatingGroups.SelectMany(g => g.Tabs).ToArray();
+
+    private static MainWindow PlacedWindow(MainViewModel main) => new()
+    {
+        DataContext = main, Width = 1200, Height = 700,
+        ToScreen = (w, p) => w.Position + new PixelPoint((int)p.X, (int)p.Y),
+        ToClient = (w, p) => new Point(p.X - w.Position.X, p.Y - w.Position.Y),
+    };
+
+    private static Point Middle(Window window, object tab)
+    {
+        var strip = window is DetachedTabWindow floating ? floating.TabStrip : window.FindControl<TabControl>("DocTabs")!;
+        var header = strip.GetVisualDescendants().OfType<TabItem>().First(i => ReferenceEquals(i.DataContext, tab));
+        return header.TranslatePoint(new Point(header.Bounds.Width / 2, header.Bounds.Height / 2), window)!.Value;
+    }
+
+    // Press on the tab, a first move along the strip (the drag starts), then on to the drop point of the same window.
+    private static async Task Drag(Window window, object tab, Point to)
+    {
+        var from = Middle(window, tab);
+        window.MouseDown(from, MouseButton.Left);
+        window.MouseMove(from + new Point(20, 0), RawInputModifiers.LeftMouseButton);
+        window.MouseMove(to, RawInputModifiers.LeftMouseButton);
+        window.MouseUp(to, MouseButton.Left);
+        await Pump();
+    }
+
     private static async Task Pump()
     {
         for (var i = 0; i < 8; i++)
@@ -33,9 +60,6 @@ public class TabDetachTests : ShellTestBase
         }
     }
 
-    private static TabItem HeaderOf(MainWindow window, object tab) =>
-        window.FindControl<TabControl>("DocTabs")!.GetVisualDescendants().OfType<TabItem>().First(i => ReferenceEquals(i.DataContext, tab));
-
     [AvaloniaFact]
     public async Task Detach_TakesTheTabOffTheStrip_AndKeepsItOpenAndActive()
     {
@@ -45,7 +69,7 @@ public class TabDetachTests : ShellTestBase
 
         Assert.Equal([a, b, c], main.Tabs.ToArray());
         Assert.Equal([a, c], main.DockedTabs.ToArray());
-        Assert.Equal([b], main.DetachedTabs.ToArray());
+        Assert.Equal([b], Floating(main));
         Assert.Same(b, main.ActiveTab);
         Assert.NotNull(main.DockedSelection);
         Assert.NotSame(b, main.DockedSelection);
@@ -63,7 +87,7 @@ public class TabDetachTests : ShellTestBase
         main.DockTab(b);
 
         Assert.Equal([a, b, c], main.DockedTabs.ToArray());
-        Assert.Empty(main.DetachedTabs);
+        Assert.Empty(main.FloatingGroups);
         Assert.Same(b, main.DockedSelection);
         Assert.Same(b, main.ActiveTab);
     }
@@ -77,7 +101,7 @@ public class TabDetachTests : ShellTestBase
         await main.CloseTabCommand.ExecuteAsync(b);
 
         Assert.Equal([a, c], main.Tabs.ToArray());
-        Assert.Empty(main.DetachedTabs);
+        Assert.Empty(main.FloatingGroups);
         Assert.Contains(main.ActiveTab, new[] { a, c });
     }
 
@@ -92,7 +116,7 @@ public class TabDetachTests : ShellTestBase
         main.NextTab();
         Assert.NotSame(b, main.ActiveTab);
 
-        await main.CloseAllTabsCommand.ExecuteAsync(null);
+        await main.CloseAllTabsCommand.ExecuteAsync(main.ActiveTab);
         Assert.Equal([b], main.Tabs.ToArray());
         Assert.True(main.IsEmptyState);
     }
@@ -108,7 +132,7 @@ public class TabDetachTests : ShellTestBase
         main.DetachTab(b);
         await Pump();
         var detached = Assert.Single(window.DetachedWindows);
-        Assert.Same(b, detached.Tab);
+        Assert.Same(b, detached.Group.Selection);
         Assert.True(detached.IsVisible);
         Assert.Same(detached, window.FrontWindow());
 
@@ -133,7 +157,7 @@ public class TabDetachTests : ShellTestBase
         await Pump();
 
         Assert.False(detached.IsVisible);
-        Assert.Equal([b], main.DetachedTabs.ToArray());
+        Assert.Equal([b], Floating(main));
     }
 
     [AvaloniaFact]
@@ -144,16 +168,57 @@ public class TabDetachTests : ShellTestBase
         window.Show();
         await Pump();
 
-        var header = HeaderOf(window, b);
-        var from = header.TranslatePoint(new Point(header.Bounds.Width / 2, header.Bounds.Height / 2), window)!.Value;
-        var outside = new Point(from.X + 40, -80);
-        window.MouseDown(from, MouseButton.Left);
-        window.MouseMove(from + new Point(20, 0), RawInputModifiers.LeftMouseButton);   // the drag starts in the strip
-        window.MouseMove(outside, RawInputModifiers.LeftMouseButton);
-        window.MouseUp(outside, MouseButton.Left);
+        await Drag(window, b, new Point(300, -80));
+
+        Assert.Equal([b], Floating(main));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DraggingAFloatingTabOntoTheMainWindow_MergesItBack()
+    {
+        var (main, a, b, c) = await ThreeTabs();
+        var window = PlacedWindow(main);
+        window.Show();
+        main.DetachTab(b);
+        await Pump();
+        var floating = Assert.Single(window.DetachedWindows);
+        floating.Position = new PixelPoint(3000, 0);
         await Pump();
 
-        Assert.Equal([b], main.DetachedTabs.ToArray());
+        // the middle of the main window, in the floating window's coordinates
+        await Drag(floating, b, window.ToClient(floating, window.ToScreen(window, new Point(700, 400))));
+
+        Assert.Empty(main.FloatingGroups);
+        Assert.Empty(window.DetachedWindows);
+        Assert.Equal([a, c, b], main.DockedTabs.ToArray());
+        Assert.Equal([a, c, b], main.Tabs.ToArray());
+        Assert.Same(b, main.ActiveTab);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DraggingATabOntoAFloatingWindow_JoinsItsStrip()
+    {
+        var (main, a, b, c) = await ThreeTabs();
+        var window = PlacedWindow(main);
+        window.Show();
+        main.DetachTab(b);
+        await Pump();
+        var floating = Assert.Single(window.DetachedWindows);
+        floating.Position = new PixelPoint(3000, 0);
+        await Pump();
+
+        await Drag(window, c, window.ToClient(window, window.ToScreen(floating, new Point(500, 300))));
+
+        Assert.Single(window.DetachedWindows);
+        Assert.Equal([b, c], floating.Group.Tabs.ToArray());
+        Assert.Equal([a], main.DockedTabs.ToArray());
+        Assert.Same(c, floating.Group.Selection);
+
+        floating.Close();
+        await Pump();
+        Assert.Equal([a, b, c], main.DockedTabs.ToArray());
         window.Close();
     }
 }

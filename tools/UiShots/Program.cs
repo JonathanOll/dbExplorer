@@ -353,6 +353,7 @@ internal static partial class Scenes
         ("script", s => Script(s, false)),
         ("script-error", s => Script(s, true)),
         ("detached-tab", DetachedTab),
+        ("tab-drag-ghost", TabDragGhost),
         ("script-caret", ScriptCaret),
         ("script-completion", s => CompletionScene(s, "SELECT c.name, o.total\nFROM orders o\nJOIN customers c ON |")),
         ("script-completion-join", s => CompletionScene(s, "SELECT *\nFROM orders o\nJOIN |")),
@@ -707,6 +708,15 @@ internal static partial class Scenes
         window.Width = 1000;
         window.Height = 680;
         return window;
+    }
+
+    // What follows the pointer while a tab is dragged.
+    private static async Task<Window?> TabDragGhost(Demo d)
+    {
+        await Script(d, error: false);
+        var ghost = DragGhost.For(d.Main.ActiveTab!, d.Window.FindControl<TabControl>("DocTabs")!);
+        ghost.Show();
+        return ghost;
     }
 
     // A runbook: an introduction, three phases, two connections, a manual step, one passed check, one verified result and a

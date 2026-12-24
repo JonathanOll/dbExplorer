@@ -308,12 +308,12 @@ public partial class MainViewModel
             none ?? several);
         yield return Entry("tab.close-right", "Tabs", "Close tabs to the right", "IconClose",
             () => CloseTabsToTheRightCommand.ExecuteAsync(tab),
-            none ?? (DockedTabs.IndexOf(tab!) is var at && at >= 0 && at < DockedTabs.Count - 1 ? null : "There is no tab to the right"));
+            none ?? (GroupOf(tab).Tabs is var row && row.IndexOf(tab!) < row.Count - 1 ? null : "There is no tab to the right"));
         yield return Entry("tab.detach", "Tabs", "Move tab to new window", "IconTabs", Do(() => DetachTab(tab)),
-            none ?? (DockedTabs.Contains(tab!) ? null : "The tab already has its own window"), "float detach pop out");
+            none ?? (CanDetach(tab) ? null : "The tab already has its own window"), "float detach pop out");
         yield return Entry("tab.dock", "Tabs", "Move tab back to main window", "IconTabs", Do(() => DockTab(tab)),
-            none ?? (DetachedTabs.Contains(tab!) ? null : "The tab is in the main window"), "attach dock");
-        yield return Entry("tab.close-all", "Tabs", "Close all tabs", "IconClose", () => CloseAllTabsCommand.ExecuteAsync(null), none);
+            none ?? (IsFloating(tab) ? null : "The tab is in the main window"), "attach dock merge");
+        yield return Entry("tab.close-all", "Tabs", "Close all tabs", "IconClose", () => CloseAllTabsCommand.ExecuteAsync(tab), none);
 
         var noGroup = none ?? (tab!.HasGroupSwitch ? null : "This connection is not in a group with other databases");
         yield return Pick("tab.switch-database", "Tabs", "Switch database of this tab…", "IconGroup",

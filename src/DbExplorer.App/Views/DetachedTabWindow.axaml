@@ -5,8 +5,10 @@
         x:Class="DbExplorer.App.Views.DetachedTabWindow"
         x:DataType="vm:MainViewModel"
         Width="1000" Height="680" MinWidth="560" MinHeight="360">
-  <!-- The DataContext is the MainViewModel, as in the main window: tab views reach its commands through their window. -->
+  <!-- The DataContext is the MainViewModel, as in the main window: tab views and headers reach its commands through it. -->
   <Window.Styles>
+    <!-- a new tab opens in the main window: its button stays there -->
+    <Style Selector="Button.newtab"><Setter Property="IsVisible" Value="False" /></Style>
     <Style Selector="PathIcon.status"><Setter Property="Foreground" Value="{DynamicResource DbxInfo}" /></Style>
     <Style Selector="PathIcon.status.success"><Setter Property="Foreground" Value="{DynamicResource DbxSuccess}" /></Style>
     <Style Selector="PathIcon.status.warn"><Setter Property="Foreground" Value="{DynamicResource DbxWarn}" /></Style>
@@ -14,15 +16,6 @@
   </Window.Styles>
 
   <DockPanel>
-    <Border DockPanel.Dock="Top" Background="{DynamicResource DbxTabStripBg}" BorderBrush="{DynamicResource DbxBorderSubtle}"
-            BorderThickness="0,0,0,1" Padding="10,3,6,3">
-      <Grid x:Name="Header" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-        <Border x:Name="Chip" Width="4" Height="16" CornerRadius="{DynamicResource DbxRadiusXs}" VerticalAlignment="Center" />
-        <TextBlock x:Name="Heading" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-        <Button x:Name="DockButton" Grid.Column="2" Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconTabs}" Content="Move to main window"
-                ToolTip.Tip="Put this tab back in the main window (closing this window does the same)" />
-      </Grid>
-    </Border>
     <Border DockPanel.Dock="Bottom" Background="{DynamicResource DbxWindowBg}" BorderBrush="{DynamicResource DbxBorderSubtle}"
             BorderThickness="0,1,0,0" MinHeight="26" Padding="12,0">
       <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding Status.ShowMessage}">
@@ -33,6 +26,7 @@
                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
       </Grid>
     </Border>
-    <ContentControl x:Name="TabHost" Background="{DynamicResource DbxContentBg}" />
+    <TabControl x:Name="DocTabs" Theme="{StaticResource MainDocTabControl}" ItemContainerTheme="{StaticResource DbxDocTabItem}"
+                ItemTemplate="{StaticResource DbxDocTabHeader}" Background="{DynamicResource DbxContentBg}" />
   </DockPanel>
 </Window>

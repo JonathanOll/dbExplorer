@@ -345,7 +345,7 @@ public partial class MainViewModel : ObservableObject
         (oldValue as PartiQlTabViewModel)?.FlushPersist();
         (oldValue as ActionTabViewModel)?.FlushPersist();
         _treePickedLast = false;
-        if (newValue is not null && DockedTabs.Contains(newValue)) SetProperty(ref _dockedSelection, newValue, nameof(DockedSelection));
+        if (newValue is not null && GroupOf(newValue) is var shown && shown.Tabs.Contains(newValue)) shown.Show(newValue);
         if (!_tabCycling)
         {
             _tabCycle = null;   // changed by something else (a click, a close): the Ctrl+Tab walk is over
@@ -1266,11 +1266,13 @@ public partial class MainViewModel : ObservableObject
             _activationHistory.Remove(tab);
             // The tab that was active before this one; the neighbour only when none is left. Decided before the removal: the
             // tab strip may select another tab on its own while the item disappears.
-            var strip = DockedTabs.Where(t => !ReferenceEquals(t, tab)).ToList();   // closing never jumps to a detached window
+            // Closing stays in its window: the tab used before there, else the neighbour.
+            var group = GroupOf(tab);
+            var strip = group.Tabs.Where(t => !ReferenceEquals(t, tab)).ToList();
             var next = _activationHistory.LastOrDefault(strip.Contains)
-                ?? (strip.Count > 0 ? strip[Math.Clamp(DockedTabs.IndexOf(tab), 0, strip.Count - 1)] : null);
+                ?? (strip.Count > 0 ? strip[Math.Clamp(group.Tabs.IndexOf(tab), 0, strip.Count - 1)] : null);
             Tabs.RemoveAt(index);
-            if (wasActive || ActiveTab is null || ReferenceEquals(ActiveTab, tab)) ActiveTab = next;
+            if (wasActive || ActiveTab is null || ReferenceEquals(ActiveTab, tab)) ActiveTab = next ?? Docked.Selection;
         }
         catch (Exception e)
         {
@@ -1325,7 +1327,7 @@ public partial class MainViewModel : ObservableObject
     private async Task CloseOtherTabsAsync(TabViewModel? keep)
     {
         if (keep is null) return;
-        foreach (var tab in DockedTabs.Where(t => !ReferenceEquals(t, keep)).ToList())
+        foreach (var tab in GroupOf(keep).Tabs.Where(t => !ReferenceEquals(t, keep)).ToList())
         {
             if (!Tabs.Contains(tab)) continue;
             await CloseTabAsync(tab);
@@ -1337,9 +1339,10 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task CloseTabsToTheRightAsync(TabViewModel? from)
     {
-        var index = from is null ? -1 : DockedTabs.IndexOf(from);
+        var strip = GroupOf(from).Tabs;
+        var index = from is null ? -1 : strip.IndexOf(from);
         if (index < 0) return;
-        foreach (var tab in DockedTabs.Skip(index + 1).ToList())
+        foreach (var tab in strip.Skip(index + 1).ToList())
         {
             await CloseTabAsync(tab);
             if (Tabs.Contains(tab)) return;
@@ -1348,9 +1351,9 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>Closes every tab.</summary>
     [RelayCommand]
-    private async Task CloseAllTabsAsync()
+    private async Task CloseAllTabsAsync(TabViewModel? of)
     {
-        foreach (var tab in DockedTabs.ToList())
+        foreach (var tab in GroupOf(of).Tabs.ToList())
         {
             await CloseTabAsync(tab);
             if (Tabs.Contains(tab)) return;
@@ -1587,27 +1590,28 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     public void WalkTab(int step)
     {
-        if (DockedTabs.Count == 0) return;
-        if (ActiveTab is null || !DockedTabs.Contains(ActiveTab))
+        var strip = GroupOf(ActiveTab).Tabs;
+        if (strip.Count == 0) return;
+        if (ActiveTab is null || !strip.Contains(ActiveTab))
         {
             // Nothing is active: there is no "previous one" to speak of, take the ends of the strip.
             _tabCycle = null;
-            ActiveTab = DockedTabs[step > 0 ? 0 : DockedTabs.Count - 1];
+            ActiveTab = strip[step > 0 ? 0 : strip.Count - 1];
             return;
         }
         if (_tabCycle is null)
         {
             // Active tab first, then the used ones (most recent first), then the tabs never activated, in strip order.
             _tabCycle = [ActiveTab];
-            _tabCycle.AddRange(Enumerable.Reverse(_activationHistory).Where(t => t != ActiveTab && DockedTabs.Contains(t)));
-            _tabCycle.AddRange(DockedTabs.Where(t => !_tabCycle.Contains(t)));
+            _tabCycle.AddRange(Enumerable.Reverse(_activationHistory).Where(t => t != ActiveTab && strip.Contains(t)));
+            _tabCycle.AddRange(strip.Where(t => !_tabCycle.Contains(t)));
             _tabCycleIndex = 0;
         }
         var count = _tabCycle.Count;
         for (var i = 0; i < count; i++)   // a tab closed during the walk is skipped
         {
             _tabCycleIndex = (_tabCycleIndex + step + count) % count;
-            if (DockedTabs.Contains(_tabCycle[_tabCycleIndex])) break;
+            if (strip.Contains(_tabCycle[_tabCycleIndex])) break;
         }
         _tabCycling = true;
         try { ActiveTab = _tabCycle[_tabCycleIndex]; }
