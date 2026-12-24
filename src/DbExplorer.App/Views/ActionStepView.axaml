@@ -197,10 +197,20 @@
   <Grid RowDefinitions="Auto,*" ColumnDefinitions="48,*">
     <!-- the section, above its first step -->
     <Panel Name="SectionRow" Classes="among" Grid.ColumnSpan="2">
-      <Grid ColumnDefinitions="Auto,*" Margin="4,14,0,12" IsVisible="{Binding SectionHeading, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Grid ColumnDefinitions="Auto,*,Auto" Margin="4,14,0,12" IsVisible="{Binding SectionHeading, Converter={x:Static ObjectConverters.IsNotNull}}">
         <TextBlock Text="{Binding SectionHeading}" FontSize="{DynamicResource DbxH2FontSize}" FontWeight="SemiBold"
                    TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="2" />
         <Border Grid.Column="1" Height="1" Margin="12,2,0,0" VerticalAlignment="Center" Background="{DynamicResource DbxBorder}" />
+        <Button Grid.Column="2" Theme="{StaticResource DbxToolButton}" Classes="runstep" Margin="12,0,0,0"
+                Content="{Binding SectionRunText}" Tag="{StaticResource IconPlayAll}"
+                IsVisible="{Binding !IsSectionRunning}"
+                Command="{Binding $parent[views:ActionTabView].((vm:ActionTabViewModel)DataContext).RunSectionCommand}"
+                CommandParameter="{Binding}" ToolTip.Tip="{Binding SectionRunTip}" AutomationProperties.Name="{Binding SectionRunName}" />
+        <Button Grid.Column="2" Theme="{StaticResource DbxToolButton}" Classes="runstep" Margin="12,0,0,0"
+                Content="{Binding SectionRunText}" Tag="{StaticResource IconStop}"
+                IsVisible="{Binding IsSectionRunning}"
+                Command="{Binding $parent[views:ActionTabView].((vm:ActionTabViewModel)DataContext).RunSectionCommand}"
+                CommandParameter="{Binding}" ToolTip.Tip="{Binding SectionRunTip}" AutomationProperties.Name="{Binding SectionRunName}" />
       </Grid>
     </Panel>
 

@@ -263,7 +263,12 @@ public sealed partial class ActionCardViewModel : ObservableObject
 
     // Not the async command's own guard: a second click while it runs must do nothing, from any caller.
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private async Task RunAsync()
+    private Task RunAsync() => RunStepAsync(approved: false);
+
+    /// <summary>Runs the step after the section confirmed its writes.</summary>
+    internal Task RunInSectionAsync() => RunStepAsync(approved: true);
+
+    private async Task RunStepAsync(bool approved)
     {
         if (IsRunning || _closed) return;
         Refresh();
@@ -292,7 +297,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
                 StatusText = "Nothing to run.";
                 return;
             }
-            if (await ConfirmAsync(config, statements) is not { } readOnly)
+            if (await ConfirmAsync(config, statements, approved) is not { } readOnly)
             {
                 StatusText = "Nothing was run.";
                 return;
@@ -413,11 +418,12 @@ public sealed partial class ActionCardViewModel : ObservableObject
     /// a confirmed run can write; a read-only connection refuses writes by itself. Whatever <see cref="ProductionWrites.MayWrite"/>
     /// lets through, the read-only guard of the runner accepts too (the former starts with the latter).
     /// </summary>
-    private async Task<bool?> ConfirmAsync(ConnectionConfig config, IReadOnlyList<ScriptStatement> statements)
+    private async Task<bool?> ConfirmAsync(ConnectionConfig config, IReadOnlyList<ScriptStatement> statements, bool approved)
     {
         if (config.ReadOnly) return true;
         var writes = ProductionWrites.In(statements.Select(s => s.Text), config.Kind, PlanMode.None);
         if (writes.Count == 0) return true;
+        if (approved && !_hooks.Guard.IsProduction(config)) return false;
 
         var everyRow = ScriptTabViewModel.FindUnboundedWrites(statements, Sql, config.Kind)
             .Select(f => f.Verb).Distinct()
