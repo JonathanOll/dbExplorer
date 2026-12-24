@@ -15,7 +15,13 @@
     <Style Selector="PathIcon.status.error"><Setter Property="Foreground" Value="{DynamicResource DbxError}" /></Style>
   </Window.Styles>
 
-  <DockPanel>
+  <!-- hidden until the views are built, then faded in (see the code-behind) -->
+  <DockPanel x:Name="Body" Opacity="0">
+    <DockPanel.Transitions>
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.15" Easing="CubicEaseOut" />
+      </Transitions>
+    </DockPanel.Transitions>
     <Border DockPanel.Dock="Bottom" Background="{DynamicResource DbxWindowBg}" BorderBrush="{DynamicResource DbxBorderSubtle}"
             BorderThickness="0,1,0,0" MinHeight="26" Padding="12,0">
       <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding Status.ShowMessage}">

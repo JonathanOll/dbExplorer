@@ -11,7 +11,9 @@ namespace DbExplorer.App.Views;
 /// <summary>The see-through picture of the dragged tab (its header and what it shows) that follows the pointer.</summary>
 internal sealed class DragGhost : Window
 {
-    private const double PreviewWidth = 420;
+    // The top left corner of what the tab shows, at its real size: scaled down, its text cannot be read.
+    private const double PreviewWidth = 560;
+    private const double PreviewHeight = 340;
 
     private DragGhost()
     {
@@ -32,10 +34,10 @@ internal sealed class DragGhost : Window
         var title = new TextBlock { Text = tab.TabTitle.TrimStart('•', ' '), Margin = new Thickness(12, 6), MaxWidth = 260, TextTrimming = TextTrimming.CharacterEllipsis };
         var header = new Border { Child = title, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
         Theme(header, Border.BackgroundProperty, "DbxContentBg");
-        var body = new Border { Width = PreviewWidth, Height = PreviewWidth * 0.6, BorderThickness = new Thickness(2), Child = Snapshot(tabs) };
+        var body = new Border { Width = PreviewWidth, Height = PreviewHeight, BorderThickness = new Thickness(2), ClipToBounds = true, Child = Snapshot(tabs) };
         Theme(body, Border.BackgroundProperty, "DbxContentBg");
         Theme(body, Border.BorderBrushProperty, "DbxAccent");
-        return new DragGhost { Content = new StackPanel { Opacity = 0.65, Children = { header, body } } };
+        return new DragGhost { Content = new StackPanel { Opacity = 0.85, Children = { header, body } } };
     }
 
     private static void Theme(Border border, AvaloniaProperty property, string key) =>
@@ -45,9 +47,16 @@ internal sealed class DragGhost : Window
     {
         var content = tabs.GetVisualDescendants().OfType<ContentPresenter>().FirstOrDefault(p => p.Name == "PART_SelectedContentHost");
         if (content is null || content.Bounds.Width < 1 || content.Bounds.Height < 1) return null;
-        var bitmap = new RenderTargetBitmap(new PixelSize((int)content.Bounds.Width, (int)content.Bounds.Height));
+        // One bitmap pixel per screen pixel.
+        var scale = TopLevel.GetTopLevel(tabs)?.RenderScaling ?? 1;
+        var size = content.Bounds.Size;
+        var bitmap = new RenderTargetBitmap(PixelSize.FromSize(size, scale), new Vector(96 * scale, 96 * scale));
         bitmap.Render(content);
-        return new Image { Source = bitmap, Stretch = Stretch.UniformToFill, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top };
+        return new Image
+        {
+            Source = bitmap, Width = size.Width, Height = size.Height, Stretch = Stretch.Fill,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
+        };
     }
 
     /// <summary>Puts the header under the pointer, as if the tab were held by it.</summary>

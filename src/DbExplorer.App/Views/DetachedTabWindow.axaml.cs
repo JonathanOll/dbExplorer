@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using DbExplorer.App.ViewModels;
 
@@ -22,12 +23,8 @@ public partial class DetachedTabWindow : Window
         (_host, _main, Group) = (host, main, group);
         DataContext = main;
         TabStrip = this.FindControl<TabControl>("DocTabs")!;
-        TabStrip.ItemsSource = group.Tabs;
-        TabStrip.SelectedItem = group.Selection;
-        TabStrip.SelectionChanged += (_, e) =>
-        {
-            if (ReferenceEquals(e.Source, TabStrip)) Group.Selection = TabStrip.SelectedItem as TabViewModel;
-        };
+        // Building a tab view takes a moment: the empty window shows at once, the views come right after its first paint.
+        Opened += (_, _) => Dispatcher.UIThread.Post(Load, DispatcherPriority.Background);
         group.PropertyChanged += OnGroupChanged;
         _ = new TabDragController(host, this, TabStrip, group, CommitOpenCellEdit);
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
@@ -41,11 +38,34 @@ public partial class DetachedTabWindow : Window
         AddHandler(PointerPressedEvent, (_, _) => Focused(), RoutingStrategies.Tunnel, handledEventsToo: true);
         Closed += (_, _) =>
         {
+            _closed = true;
+            ViewsReady?.Invoke();
+            ViewsReady = null;
             group.PropertyChanged -= OnGroupChanged;
             if (_titled is not null) _titled.PropertyChanged -= OnTabChanged;
             TabStrip.ItemsSource = null;   // the view lets go of the tab before another is built
         };
         ShowTitle();
+    }
+
+    private bool _closed;
+
+    /// <summary>Raised once, when the views are built (or the window closed before that).</summary>
+    internal event Action? ViewsReady;
+
+    private void Load()
+    {
+        if (_closed) return;
+        TabStrip.ItemsSource = Group.Tabs;
+        TabStrip.SelectedItem = Group.Selection;
+        // Hooked once filled: the tab control selects the first tab it is given, which is not the user's choice.
+        TabStrip.SelectionChanged += (_, e) =>
+        {
+            if (ReferenceEquals(e.Source, TabStrip)) Group.Selection = TabStrip.SelectedItem as TabViewModel;
+        };
+        this.FindControl<DockPanel>("Body")!.Opacity = 1;
+        ViewsReady?.Invoke();
+        ViewsReady = null;
     }
 
     /// <summary>The tabs of this window.</summary>

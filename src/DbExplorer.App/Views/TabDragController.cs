@@ -92,15 +92,22 @@ internal sealed class TabDragController
         var wasDragging = _dragging;
         var drop = _drop;
         var screen = wasDragging ? _host.ToScreen(_window, e.GetPosition(_window)) : default;
+        // Dropped outside every window: the preview stays until the new window can replace it.
+        DragGhost? ghost = null;
+        if (drop is { Group: null }) (ghost, _ghost) = (_ghost, null);
         End();
         if (!wasDragging) return;
         if (e.Pointer.Captured == _tabs) e.Pointer.Capture(null);
         e.Handled = true;
-        if (press is not { } p || drop is null || _window.DataContext is not MainViewModel main) return;
-        // A view about to be rebuilt elsewhere first stages what is half typed in it.
-        if (drop.Group != _group && ReferenceEquals(p.Tab, _group.Selection) && !_commit()) return;
+        if (press is not { } p || drop is null || _window.DataContext is not MainViewModel main
+            // a view about to be rebuilt elsewhere first stages what is half typed in it
+            || (drop.Group != _group && ReferenceEquals(p.Tab, _group.Selection) && !_commit()))
+        {
+            ghost?.Close();
+            return;
+        }
         if (drop.Group is { } group) main.MoveToGroup(p.Tab, group, drop.Index);
-        else _host.Float(p.Tab, screen);
+        else _host.Float(p.Tab, screen, ghost);
     }
 
     // On release, like browsers, so a press that slides off the tab does nothing. This strip only: the sub-tabs of a table

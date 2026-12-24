@@ -22,6 +22,9 @@ public partial class MainWindow
 
     internal Func<Window, PixelPoint, Point> ToClient { get; set; } = (window, point) => window.PointToClient(point);
 
+    /// <summary>The preview of the dropped tab, for the next floating window to close once it can replace it.</summary>
+    private DragGhost? _ghost;
+
     /// <summary>The floating windows now open.</summary>
     internal IReadOnlyCollection<DetachedTabWindow> DetachedWindows => _floating.Values;
 
@@ -50,18 +53,28 @@ public partial class MainWindow
     }
 
     /// <summary>A tab dropped outside every window: a new one there, or the window it is alone in moves there.</summary>
-    internal void Float(TabViewModel tab, PixelPoint at)
+    internal void Float(TabViewModel tab, PixelPoint at, DragGhost? ghost)
     {
-        if (DataContext is not MainViewModel main) return;
+        if (DataContext is not MainViewModel main)
+        {
+            ghost?.Close();
+            return;
+        }
         var group = main.GroupOf(tab);
         if (group != main.Docked && group.Tabs.Count == 1 && _floating.TryGetValue(group, out var own))
         {
             own.Position = at;
+            ghost?.Close();
             return;
         }
-        _floatAt = at;
+        (_floatAt, _ghost) = (at, ghost);
         try { main.DetachTab(tab); }
-        finally { _floatAt = null; }
+        finally
+        {
+            _floatAt = null;
+            _ghost?.Close();   // no window took it over
+            _ghost = null;
+        }
     }
 
     private void HookDetachedWindows(MainViewModel main)
@@ -103,6 +116,11 @@ public partial class MainWindow
             window.Position = at;
         }
         _floating[group] = window;
+        if (_ghost is { } ghost)
+        {
+            _ghost = null;
+            window.ViewsReady += ghost.Close;
+        }
         // Closed by the user: its tabs go back to the main window (Ctrl+W is what closes a tab).
         window.Closed += (_, _) =>
         {
