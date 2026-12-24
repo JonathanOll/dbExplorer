@@ -97,7 +97,7 @@ public partial class ActionTabView : UserControl
 
     private void OnTabChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ActionTabViewModel.Enlarged)) Sync();
+        if (e.PropertyName is nameof(ActionTabViewModel.Enlarged) or nameof(ActionTabViewModel.Width)) Sync();
     }
 
     private void OnCardChanged(object? sender, PropertyChangedEventArgs e)
@@ -115,7 +115,7 @@ public partial class ActionTabView : UserControl
         if (_tab is null) return;
         var enlarged = _tab.Enlarged;
         DocumentHeader.IsVisible = enlarged is null;
-        Page.MaxWidth = enlarged is null ? PageWidth : double.PositiveInfinity;
+        Page.MaxWidth = enlarged is null ? _tab.Width ?? PageWidth : double.PositiveInfinity;
         Page.Margin = enlarged is null ? new Thickness(28, 28, 28, 36) : new Thickness(12, 12, 12, 0);
         foreach (var step in StepViews)
         {
@@ -128,7 +128,7 @@ public partial class ActionTabView : UserControl
         }
     }
 
-    // Alt+arrows move the focused step, Shift+Alt+Up/Down change its height, Alt+M minimises it (Shift+Alt+M all of them),
+    // Alt+arrows move the focused step, Shift+Alt+Up/Down change its height, Shift+Alt+Left/Right the width of all, Alt+M minimises it (Shift+Alt+M all of them),
     // Escape cancels a drag or a resize, or leaves the enlarged step.
     private void OnStepKeyDown(object? sender, KeyEventArgs e)
     {
@@ -167,6 +167,10 @@ public partial class ActionTabView : UserControl
             var focused = source as IInputElement;
             _tab.MoveBy(card, by);
             focused?.Focus(NavigationMethod.Tab);
+        }
+        else if (e.KeyModifiers == (KeyModifiers.Alt | KeyModifiers.Shift) && e.Key is Key.Left or Key.Right)
+        {
+            if (_tab.Enlarged is null) _tab.Width = (int)Math.Round(Page.Bounds.Width) + by * WidthStep;
         }
         else if (e.KeyModifiers == (KeyModifiers.Alt | KeyModifiers.Shift) && e.Key is Key.Up or Key.Down)
         {

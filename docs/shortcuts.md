@@ -86,6 +86,7 @@ layout a punctuation key keeps its place in the shortcut but prints another char
 | `Ctrl+W` | anywhere | Close the active tab |
 | `Alt+Up` / `Alt+Left`, `Alt+Down` / `Alt+Right` | action tab, a step focused | Move the step one place up / down |
 | `Shift+Alt+Up` / `Shift+Alt+Down` | action tab, a step focused | Make the step shorter / taller |
+| `Shift+Alt+Left` / `Shift+Alt+Right` | action tab, a step focused | Make every step narrower / wider |
 | `Alt+M` | action tab, a step focused | Minimise the step to its title row, or restore it |
 | `Shift+Alt+M` | action tab | Minimise every step, or restore them all |
 | `Esc` | action tab | Cancel a step drag or resize, or leave the enlarged step |

@@ -54,6 +54,7 @@ public sealed partial class ActionTabViewModel : TabViewModel
         _sheetTitle = sheet.Title;
         _description = sheet.Description;
         _icon = sheet.Icon;
+        _width = sheet.Width;
         FromClaude = fromClaude;
         Id = restore?.Id ?? Guid.NewGuid();
         var config = hooks.GetConfig();
@@ -95,7 +96,7 @@ public sealed partial class ActionTabViewModel : TabViewModel
 
     /// <summary>What a file holds: the actions, never their results.</summary>
     public ActionSheet ToSheet() =>
-        new(_sheetTitle, Cards.Select(c => c.ToAction()).ToList()) { Description = Description, Icon = Icon };
+        new(_sheetTitle, Cards.Select(c => c.ToAction()).ToList()) { Description = Description, Icon = Icon, Width = Width };
 
     /// <summary>Stops every run (the tab is closing).</summary>
     public void CancelRuns()

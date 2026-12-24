@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DbExplorer.Core.Scripting;
 
@@ -11,12 +12,23 @@ public sealed partial class ActionTabViewModel
     // What the file holds; null for a tab without a file.
     private List<(ActionCard Action, bool Sql, int? Height, bool Minimised)>? _savedLayout;
 
+    private int? _savedWidth;
     private string _savedTitle = "";
     private (string? Description, string? Icon) _savedHeader;
 
     /// <summary>The tab differs from the file: its layout, or what Claude changed in it.</summary>
     public bool IsLayoutDirty => _savedLayout is { } saved
-        && (_savedTitle != _sheetTitle || _savedHeader != (Description, Icon) || !saved.SequenceEqual(Layout()));
+        && (_savedTitle != _sheetTitle || _savedHeader != (Description, Icon) || _savedWidth != Width || !saved.SequenceEqual(Layout()));
+
+    /// <summary>The width of the column of steps; null for the usual one.</summary>
+    [ObservableProperty] private int? _width;
+
+    partial void OnWidthChanged(int? value)
+    {
+        if (value is { } width && Math.Clamp(width, ActionSheet.MinWidth, ActionSheet.MaxWidth) is var clamped && clamped != width)
+            Width = clamped;
+        else OnLayoutChanged();
+    }
 
     public bool AllSqlShown => Cards.All(c => c.IsSqlVisible);
 
@@ -72,6 +84,7 @@ public sealed partial class ActionTabViewModel
             // A restored tab is compared with the file as it is now; an unreadable file leaves it unsaved.
             _savedTitle = restore is null ? _sheetTitle : restore.Saved?.Title ?? "";
             _savedHeader = restore is null ? (Description, Icon) : (restore.Saved?.Description, restore.Saved?.Icon);
+            _savedWidth = restore is null ? Width : restore.Saved?.Width;
             _savedLayout = restore is null ? Layout()
                 : restore.Saved?.Actions.Select(a => (Key(a), a.ShowSql, a.Height, a.Minimised)).ToList() ?? [];
         }

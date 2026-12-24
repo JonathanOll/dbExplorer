@@ -326,6 +326,8 @@ public static class ShortcutCatalogue
         X(ShortcutScope.ActionTab, "Action tab", "action.move-later", "Move step down", "Move the focused step one place down", "Alt+Down", "Alt+Right"),
         X(ShortcutScope.ActionTab, "Action tab", "action.shorter", "Shorter step", "Make the focused step shorter", "Shift+Alt+Up"),
         X(ShortcutScope.ActionTab, "Action tab", "action.taller", "Taller step", "Make the focused step taller", "Shift+Alt+Down"),
+        X(ShortcutScope.ActionTab, "Action tab", "action.narrower", "Narrower steps", "Make every step narrower", "Shift+Alt+Left"),
+        X(ShortcutScope.ActionTab, "Action tab", "action.wider", "Wider steps", "Make every step wider", "Shift+Alt+Right"),
         X(ShortcutScope.ActionTab, "Action tab", "action.minimise", "Minimise step", "Minimise or restore the focused step", "Alt+M"),
         X(ShortcutScope.ActionTab, "Action tab", "action.minimise-all", "Minimise all steps", "Minimise or restore every step", "Shift+Alt+M"),
         T(ShortcutScope.ActionTab, "Action tab", "action.restore", "Back to all steps", "Esc (step)", "Cancel a drag, or leave the enlarged step"),

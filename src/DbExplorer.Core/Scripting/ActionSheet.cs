@@ -52,6 +52,13 @@ public sealed record ActionCard(string Label, string? Description, Guid Connecti
 /// <summary>The content of an action tab. It holds no secret and no result.</summary>
 public sealed record ActionSheet(string Title, IReadOnlyList<ActionCard> Actions)
 {
+    /// <summary>Bounds of a width given by the user.</summary>
+    public const int MinWidth = 600;
+    public const int MaxWidth = 4000;
+
+    /// <summary>The width the user gave the column of steps, in pixels; null for the usual one.</summary>
+    public int? Width { get; init; }
+
     /// <summary>The introduction under the title.</summary>
     public string? Description { get; init; }
 
@@ -90,11 +97,12 @@ public static class ActionSheetFile
     private sealed record Document(int Version, string Title,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Icon,
-        IReadOnlyList<ActionCard> Actions);
+        IReadOnlyList<ActionCard> Actions,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Width);
 
     public static bool IsActionFile(string path) => path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
 
-    public static string Serialize(ActionSheet s) => JsonSerializer.Serialize(new Document(Version, s.Title, s.Description, s.Icon, s.Actions), Json) + "\n";
+    public static string Serialize(ActionSheet s) => JsonSerializer.Serialize(new Document(Version, s.Title, s.Description, s.Icon, s.Actions, s.Width), Json) + "\n";
 
     /// <summary>Reads a file's text. Throws <see cref="FormatException"/>, whose message is for the user.</summary>
     public static ActionSheet Parse(string json)
@@ -118,6 +126,7 @@ public static class ActionSheetFile
             {
                 Description = Filled(root, "description", MaxIntro, keepLines: true),
                 Icon = Icon(root),
+                Width = Number(root, "width", ActionSheet.MinWidth, ActionSheet.MaxWidth),
             };
         }
         // The two last ones: a broken surrogate pair, raw or escaped.
