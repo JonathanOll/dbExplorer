@@ -3,7 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace DbExplorer.App.ViewModels;
 
-/// <summary>A tile minimised to its header, which still says how the action went.</summary>
+/// <summary>A step minimised to its title row, which still says how the action went.</summary>
 public sealed partial class ActionCardViewModel
 {
     [ObservableProperty]
@@ -19,7 +19,7 @@ public sealed partial class ActionCardViewModel
     [RelayCommand]
     private void ToggleMinimised() => IsMinimised = !IsMinimised;
 
-    public string MinimiseTip => (IsMinimised ? "Restore the tile" : "Minimise the tile") + " (Alt+M)";
+    public string MinimiseTip => (IsMinimised ? "Restore the step" : "Minimise the step") + " (Alt+M)";
 
     public string MinimiseName => $"Minimise or restore {Label}";
 

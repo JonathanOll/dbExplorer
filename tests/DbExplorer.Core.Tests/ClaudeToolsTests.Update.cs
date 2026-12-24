@@ -6,7 +6,7 @@ namespace DbExplorer.Core.Tests;
 public sealed partial class ClaudeToolsTests
 {
     private ClaudeActionTab ActionTab(params Guid[] connections) => new(Guid.NewGuid(), "seed",
-        connections.Select((c, i) => new ClaudeActionInfo(Guid.NewGuid(), c, "x", "a" + i, null, $"select {i} -- {Password}", "half")).ToList());
+        connections.Select((c, i) => new ClaudeActionInfo(Guid.NewGuid(), c, "x", "a" + i, null, $"select {i} -- {Password}")).ToList());
 
     [Fact]
     public async Task ActiveActionTab_IsCheckedAgain_AndScrubbed()
@@ -25,6 +25,45 @@ public sealed partial class ClaudeToolsTests
             _app.Reply = new ClaudeAppReply(true) { ActionTab = ActionTab(_data.Id, other) };
             Assert.DoesNotContain("select", await Refused("get_active_tab"));
         }
+    }
+
+    [Fact]
+    public async Task ActiveActionTab_GivesThePresentation_Scrubbed()
+    {
+        var tab = ActionTab(_data.Id);
+        tab = tab with
+        {
+            Description = $"intro {Password}", Icon = "money",
+            Actions = [tab.Actions[0] with { Section = $"s {Password}", Icon = "add", Note = $"note {Password}" }],
+        };
+        _app.Reply = new ClaudeAppReply(true) { ActionTab = tab };
+
+        var read = await Ok("get_active_tab");
+
+        Assert.Equal(("intro ***", "money"), (read.GetProperty("description").GetString(), read.GetProperty("icon").GetString()));
+        var action = read.GetProperty("actions")[0];
+        Assert.Equal("s ***", action.GetProperty("section").GetString());
+        Assert.Equal("add", action.GetProperty("icon").GetString());
+        Assert.Equal("note ***", action.GetProperty("note").GetString());
+    }
+
+    [Fact]
+    public async Task UpdateActions_TakesAnEmptyTextAsARemoval()
+    {
+        _app.Reply = new ClaudeAppReply(true);
+        var id = Guid.NewGuid().ToString();
+
+        var reply = await Call("update_action_tab", new
+        {
+            tab = Guid.NewGuid().ToString(), description = "", icon = "",
+            actions = new object[] { new { id, label = "a", connection = "schema", section = "", icon = "", note = "" } },
+        });
+
+        Assert.False(reply.IsError, reply.Text);
+        var request = Assert.Single(_app.Requests);
+        Assert.Equal(("", ""), (request.Description, request.Icon));
+        var action = request.Actions![0];
+        Assert.Equal(("", "", ""), (action.Section, action.Icon, action.Note));
     }
 
     [Fact]
@@ -80,7 +119,7 @@ public sealed partial class ClaudeToolsTests
         Assert.Equal((ClaudeAppRequest.UpdateActions, tab, (string?)null), (request.Op, request.TabId!.Value, request.Title));
         Assert.Equal(
         [
-            new ClaudeAction(_schema.Id, "keep", null, null, null, id),
+            new ClaudeAction(_schema.Id, "keep", null, null, id),
             new ClaudeAction(_data.Id, "new", null, "delete from customer"),
         ], request.Actions!);
     }

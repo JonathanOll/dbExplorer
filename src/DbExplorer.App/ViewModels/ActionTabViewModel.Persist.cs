@@ -37,7 +37,7 @@ public sealed partial class ActionTabViewModel
         PreparePersist()();
     }
 
-    // The content is taken now, on the caller's thread: the tiles must not be read from the timer's.
+    // The content is taken now, on the caller's thread: the steps must not be read from the timer's.
     private Action PreparePersist()
     {
         var store = _hooks.Store!;

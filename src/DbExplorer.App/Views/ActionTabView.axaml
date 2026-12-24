@@ -4,7 +4,36 @@
              xmlns:views="using:DbExplorer.App.Views"
              x:Class="DbExplorer.App.Views.ActionTabView"
              x:DataType="vm:ActionTabViewModel">
-  <DockPanel Background="{DynamicResource DbxContentBg}">
+  <UserControl.Styles>
+    <Style Selector="Border.chip">
+      <Setter Property="Background" Value="{DynamicResource DbxSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DbxBorderSubtle}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource DbxRadius}" />
+      <Setter Property="Padding" Value="9,0,8,0" />
+      <Setter Property="Height" Value="28" />
+    </Style>
+    <Style Selector="Border.segmentbar">
+      <Setter Property="Height" Value="4" />
+      <Setter Property="Margin" Value="0,0,3,0" />
+      <Setter Property="CornerRadius" Value="{DynamicResource DbxRadiusXs}" />
+      <Setter Property="Background" Value="{DynamicResource DbxBorder}" />
+    </Style>
+    <Style Selector="Border.segmentbar.running">
+      <Setter Property="Background" Value="{DynamicResource DbxAccent}" />
+    </Style>
+    <Style Selector="Border.segmentbar.passed">
+      <Setter Property="Background" Value="{DynamicResource DbxSuccess}" />
+    </Style>
+    <Style Selector="Border.segmentbar.failed">
+      <Setter Property="Background" Value="{DynamicResource DbxError}" />
+    </Style>
+    <Style Selector="Border.segmentbar.warning">
+      <Setter Property="Background" Value="{DynamicResource DbxWarn}" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel Background="{DynamicResource DbxWindowBg}">
     <Border DockPanel.Dock="Top" Classes="banner error" IsVisible="{Binding ProductionNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
       <Grid ColumnDefinitions="Auto,*">
         <PathIcon Classes="bi" Data="{StaticResource IconWarning}" Margin="0,0,8,0" VerticalAlignment="Center" />
@@ -12,12 +41,13 @@
       </Grid>
     </Border>
     <Border DockPanel.Dock="Top" Classes="toolbar">
-      <Grid ColumnDefinitions="Auto,*,Auto">
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="12,0,0,0" VerticalAlignment="Center">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Classes="dim" Margin="8,0,0,0" Text="{Binding Hint}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                   ToolTip.Tip="{Binding Hint}" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" Margin="12,0,0,0" VerticalAlignment="Center">
           <Button Theme="{StaticResource DbxToolButton}" Tag="{StaticResource IconCode}" Content="{Binding SqlToggleText}"
-                  Command="{Binding ToggleAllSqlCommand}" ToolTip.Tip="Show or hide the SQL of every tile"
-                  AutomationProperties.Name="Show or hide the SQL of every tile" />
-          <!-- icon only: the hint beside the title needs the room -->
+                  Command="{Binding ToggleAllSqlCommand}" ToolTip.Tip="Show or hide the SQL of every step"
+                  AutomationProperties.Name="Show or hide the SQL of every step" />
           <Button Theme="{StaticResource DbxToolButton}" Command="{Binding ToggleAllMinimisedCommand}"
                   ToolTip.Tip="{Binding MinimiseToggleText, StringFormat='{}{0} (Shift+Alt+M)'}"
                   AutomationProperties.Name="{Binding MinimiseToggleText}">
@@ -32,10 +62,6 @@
           <Button Theme="{StaticResource DbxToolButton}" Content="Save as…" Command="{Binding SaveAsCommand}"
                   ToolTip.Tip="Save the actions to another file" AutomationProperties.Name="Save the actions to another file" />
         </StackPanel>
-        <TextBlock Classes="title" Text="{Binding Heading}" MaxWidth="360" Margin="8,0,12,0" VerticalAlignment="Center"
-                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Heading}" />
-        <TextBlock Grid.Column="1" Classes="dim" Text="{Binding Hint}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                   ToolTip.Tip="{Binding Hint}" />
       </Grid>
     </Border>
 
@@ -55,13 +81,68 @@
     </Border>
 
     <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled">
-      <Panel Margin="12">
-        <views:TilePanel x:Name="Tiles" />
-        <!-- where a dragged tile would land -->
-        <Canvas IsHitTestVisible="False">
-          <Border Name="DropLine" IsVisible="False" CornerRadius="{DynamicResource DbxRadiusXs}" Background="{DynamicResource DbxAccent}" />
-        </Canvas>
-      </Panel>
+      <StackPanel Name="Page" MaxWidth="880" Margin="28,28,28,36">
+        <!-- the head of the document -->
+        <Grid Name="DocumentHeader" ColumnDefinitions="48,*" Margin="0,0,0,24">
+          <Border Width="36" Height="36" HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="{DynamicResource DbxCardRadius}"
+                  Background="{DynamicResource DbxAccentSoft}">
+            <PathIcon Width="18" Height="18" Data="{Binding IconKey, Converter={x:Static views:Icons.ByKey}}"
+                      Foreground="{DynamicResource DbxAccent}" />
+          </Border>
+          <StackPanel Grid.Column="1">
+            <TextBlock Name="Heading" Text="{Binding Heading}" FontSize="{DynamicResource DbxH1FontSize}" FontWeight="SemiBold"
+                       TextWrapping="Wrap" MinHeight="36" Padding="0,4,0,0" AutomationProperties.HeadingLevel="1" />
+            <TextBlock Classes="dim" Margin="0,2,0,0" Text="{Binding Description}" TextWrapping="Wrap" LineHeight="20"
+                       IsVisible="{Binding HasDescription}" />
+            <ItemsControl ItemsSource="{Binding Connections}" Margin="0,12,0,0">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ActionConnectionChip">
+                  <Border Classes="chip">
+                    <StackPanel Orientation="Horizontal">
+                      <Border Width="3" Height="12" CornerRadius="{DynamicResource DbxRadiusXs}" Background="{Binding ChipColor}" />
+                      <views:EngineIcon Kind="{Binding Kind}" Width="12" Height="12" Margin="7,0,6,0" />
+                      <TextBlock Classes="small" Text="{Binding Name}" MaxWidth="240" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <views:EnvironmentBadge Environment="{Binding Environment}" Margin="8,0,0,0" />
+                      <PathIcon Classes="dim" Data="{StaticResource IconLock}" Width="11" Height="11" Margin="7,0,0,0"
+                                IsVisible="{Binding IsReadOnly}" ToolTip.Tip="Read-only: this connection refuses writes."
+                                AutomationProperties.Name="Read-only connection" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <!-- how far the runbook was run: one segment per step, and the same in words -->
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,14,0,0">
+              <ItemsControl ItemsSource="{Binding Cards}" Width="220" VerticalAlignment="Center">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ActionCardViewModel">
+                    <Border Background="Transparent" Height="14" ToolTip.Tip="{Binding StateTip}"
+                            AutomationProperties.Name="{Binding StateTip}">
+                      <Border Classes="segmentbar" Classes.running="{Binding IsRunning}" Classes.passed="{Binding IsPassed}"
+                              Classes.failed="{Binding IsFailed}" Classes.warning="{Binding IsWarning}" />
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Name="Summary" Classes="dim small" Text="{Binding RunSummary}" VerticalAlignment="Center" />
+            </StackPanel>
+          </StackPanel>
+        </Grid>
+
+        <Panel>
+          <StackPanel x:Name="Steps" />
+          <!-- where a dragged step would land -->
+          <Canvas IsHitTestVisible="False">
+            <Border Name="DropLine" IsVisible="False" CornerRadius="{DynamicResource DbxRadiusXs}" Background="{DynamicResource DbxAccent}" />
+          </Canvas>
+        </Panel>
+      </StackPanel>
     </ScrollViewer>
   </DockPanel>
 </UserControl>

@@ -60,31 +60,72 @@ public sealed class ActionSheetTests
     public void Layout_IsOptional_AndKeptWhenWritten()
     {
         var old = ActionSheetFile.Parse(Json(new[] { RawCard() })).Actions[0];
-        Assert.Null(old.Width);
+        Assert.Null(old.Height);
         Assert.False(old.ShowSql);
         var plain = ActionSheetFile.Serialize(new ActionSheet("t", [Card()]));
-        Assert.DoesNotContain("width", plain);
-        Assert.DoesNotContain("showSql", plain);
+        foreach (var name in new[] { "width", "columns", "showSql", "section", "icon", "note" }) Assert.DoesNotContain(name, plain);
 
-        var sheet = new ActionSheet("t", [Card() with { Width = TileWidth.TwoThirds, ShowSql = true }]);
+        var sheet = new ActionSheet("t", [Card() with { ShowSql = true }]);
         var json = ActionSheetFile.Serialize(sheet);
-        Assert.Contains("\"width\": \"two_thirds\"", json);
         Assert.Contains("\"showSql\": true", json);
         Assert.Equal(sheet.Actions, ActionSheetFile.Parse(json).Actions);
     }
 
+    [Fact]
+    public void Presentation_RoundTrips_OnTheSheetAndItsActions()
+    {
+        var sheet = new ActionSheet("t", [Card() with { Section = "Prepare", Icon = "user", Note = "Log in first.\nThen wait." }])
+        {
+            Description = "What this is for.",
+            Icon = "money",
+        };
+
+        var back = ActionSheetFile.Parse(ActionSheetFile.Serialize(sheet));
+
+        Assert.Equal(("What this is for.", "money"), (back.Description, back.Icon));
+        Assert.Equal(sheet.Actions, back.Actions);
+    }
+
+    [Fact]
+    public void Presentation_IsCleaned_AnEmptyOneIsNone_AndAnUnknownIconIsIgnored()
+    {
+        var json = JsonSerializer.Serialize(new
+        {
+            version = 1,
+            title = "t",
+            description = "  ",
+            icon = "unicorn",
+            actions = new[]
+            {
+                new { label = "a", connectionName = "shop", sql = "select 1", section = "a\nb\u202E", icon = "IconUser", note = "x\u200By" },
+            },
+        });
+
+        var sheet = ActionSheetFile.Parse(json);
+
+        Assert.Null(sheet.Description);
+        Assert.Null(sheet.Icon);
+        Assert.Equal("a b", sheet.Actions[0].Section);
+        Assert.Null(sheet.Actions[0].Icon);
+        Assert.Equal("xy", sheet.Actions[0].Note);
+    }
+
     [Theory]
-    [InlineData(1, TileWidth.Full)]
-    [InlineData(2, TileWidth.Half)]
-    [InlineData(3, TileWidth.Third)]
-    [InlineData(4, TileWidth.Half)]
-    [InlineData(7, TileWidth.Third)]
-    public void DefaultWidth_FollowsTheNumberOfActions(int count, TileWidth expected) => Assert.Equal(expected, TileWidths.Default(count));
+    [InlineData("\"width\":\"two_thirds\"")]
+    [InlineData("\"width\":\"huge\"")]
+    [InlineData("\"columns\":5")]
+    public void Parse_IgnoresTheTileWidthOfOlderFiles(string width)
+    {
+        var sheet = ActionSheetFile.Parse(
+            "{\"version\":1,\"actions\":[{\"label\":\"a\",\"connectionName\":\"shop\",\"sql\":\"select 1\"," + width + "}]}");
+
+        var written = ActionSheetFile.Serialize(sheet);
+        Assert.DoesNotContain("width", written);
+        Assert.DoesNotContain("columns", written);
+    }
 
     public static TheoryData<string> Broken() => new()
     {
-        Json(new object[] { new { label = "a", connectionName = "shop", sql = "select 1", width = "huge" } }),
-        Json(new object[] { new { label = "a", connectionName = "shop", sql = "select 1", width = 4 } }),
         Json(new object[] { new { label = "a", connectionName = "shop", sql = "select 1", showSql = "yes" } }),
         "",
         "not json",
@@ -109,27 +150,25 @@ public sealed class ActionSheetTests
         Json(new[] { RawCard(label: new string('a', 81)) }),
         Json(new[] { RawCard(description: new string('a', 501)) }),
         Json(new[] { RawCard(sql: new string('a', 100_001)) }),
+        Json(new object[] { new { label = "a", connectionName = "shop", sql = "select 1", section = new string('a', 81) } }),
+        Json(new object[] { new { label = "a", connectionName = "shop", sql = "select 1", note = new string('a', 501) } }),
+        Json(new object[] { new { label = "a", connectionName = "shop", sql = "select 1", icon = 3 } }),
+        "{\"version\":1,\"description\":\"" + new string('a', 1001) + "\",\"actions\":[{\"label\":\"a\",\"connectionName\":\"shop\",\"sql\":\"s\"}]}",
         """{"version":1,"title":"t","actions":[{"label":"\ud800","connectionName":"shop","sql":"select 1"}]}""",
         "{\"version\":1,\"actions\":" + new string('[', 200) + new string(']', 200) + "}",
         new string(' ', ActionSheetFile.MaxFileBytes + 1),
     };
 
     [Fact]
-    public void ACustomSize_IsKept_AndAPresetStaysReadableByOlderBuilds()
+    public void AHeight_IsKept()
     {
-        var sheet = new ActionSheet("t", [Card() with { Width = (TileWidth)5, Height = 320 }]);
+        var sheet = new ActionSheet("t", [Card() with { Height = 320 }]);
         var json = ActionSheetFile.Serialize(sheet);
-        Assert.Contains("\"columns\": 5", json);
         Assert.Contains("\"height\": 320", json);
-        Assert.DoesNotContain("\"width\"", json);
         Assert.Equal(sheet.Actions, ActionSheetFile.Parse(json).Actions);
-        Assert.DoesNotContain("columns", ActionSheetFile.Serialize(new ActionSheet("t", [Card() with { Width = TileWidth.Half }])));
     }
 
     [Theory]
-    [InlineData("\"columns\":2")]
-    [InlineData("\"columns\":13")]
-    [InlineData("\"columns\":\"5\"")]
     [InlineData("\"height\":10")]
     [InlineData("\"height\":100000")]
     [InlineData("\"height\":200.5")]

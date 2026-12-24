@@ -24,8 +24,12 @@ public static class ClaudeToolCatalog
         "connection with access \"schema\" gives no table data. Nothing can be written: to propose a change, or any SQL " +
         "the user should run, use open_script_tab, which shows it in the dbExplorer window without running it. " +
         "When the user asks for scripts to test a feature or a user story, to set up or clean up data, or for several SQL " +
-        "steps to run, do not write them in the chat: use open_action_tab, one button per step, typically insert, check " +
+        "steps to run, do not write them in the chat: use open_action_tab, one step per button, typically insert, check " +
         "and delete. The delete step removes only what the insert step added. " +
+        "Write it as a short runbook that reads well: a title, a 'description' that says in a sentence or two what the tab is " +
+        "for, a 'section' on the steps when there are phases (for example Prepare, Verify, Clean up), short labels that start " +
+        "with a verb, an 'icon' on each step, one short description per step, and a 'note' for what the user must do by hand " +
+        "before a step (log in, click something in the application, wait for a job). " +
         "Give every verification step 'checks' or 'expect_rows', so dbExplorer shows it green or red: typically a query " +
         "returning the expected and the actual value side by side, checked with operator equals. " +
         "When the user wants to change a tab that is already open (\"add a button that...\", \"change the delete script\"), " +
@@ -44,9 +48,29 @@ public static class ClaudeToolCatalog
     private const string Operators =
         "[\"equals\",\"not_equals\",\"greater\",\"greater_or_equal\",\"less\",\"less_or_equal\",\"is_null\",\"not_null\"]";
 
+    private static string Icons(params string[] more) =>
+        "[" + string.Join(",", ActionIcons.Names.Concat(more).Select(n => "\"" + n + "\"")) + "]";
+
+    private static string Text(string name, int maxLength, string description) =>
+        "\"" + name + "\":{\"type\":\"string\",\"maxLength\":" + maxLength + ",\"description\":\"" + description + "\"}";
+
+    // 'removes' is said in an update, where "" takes a value away and leaving it out keeps it.
+    private static string Icon(string description, params string[] removes) =>
+        "\"icon\":{\"type\":\"string\",\"enum\":" + Icons(removes) + ",\"description\":\"" + description + "\"}";
+
+    private static string Presentation(params string[] removes) =>
+        Text("section", ActionSheetFile.MaxSection, "Heading shared by consecutive steps of one phase.") + "," +
+        Icon("Default: chosen from what the SQL does.", removes) + "," +
+        Text("note", ActionSheetFile.MaxNote, "Shown as a callout: what the user must do by hand before this step.");
+
+    private static string SheetFields(params string[] removes) =>
+        Text("description", ActionSheetFile.MaxIntro, "Introduction under the title: what this tab is for.") + "," +
+        Icon("Icon of the tab.", removes);
+
     private const string ActionFields =
-        "\"label\":{\"type\":\"string\",\"maxLength\":80,\"description\":\"What the button does.\"}," + Connection +
-        ",\"sql\":{\"type\":\"string\",\"maxLength\":100000},\"description\":{\"type\":\"string\",\"maxLength\":500}," +
+        "\"label\":{\"type\":\"string\",\"maxLength\":80,\"description\":\"Short, starting with a verb: what the step does.\"}," + Connection +
+        ",\"sql\":{\"type\":\"string\",\"maxLength\":100000},\"description\":{\"type\":\"string\",\"maxLength\":500," +
+        "\"description\":\"One or two sentences under the label.\"}," +
         "\"checks\":{\"type\":\"array\",\"maxItems\":10,\"description\":\"Rules on every row of the last result, shown green or red. " +
         "Compare 'column' with 'other_column' or with 'value' (neither for is_null / not_null).\",\"items\":" +
         "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"column\":{\"type\":\"string\"}," +
@@ -55,8 +79,7 @@ public static class ClaudeToolCatalog
         "\"required\":[\"column\",\"operator\"]}}," +
         "\"expect_rows\":{\"type\":\"object\",\"additionalProperties\":false,\"description\":\"How many rows the last result must have, " +
         "e.g. equals 0 for a query that lists wrong rows.\",\"properties\":{\"operator\":{\"type\":\"string\"}," +
-        "\"value\":{\"type\":\"integer\",\"minimum\":0}},\"required\":[\"operator\",\"value\"]}," +
-        "\"width\":{\"type\":\"string\",\"enum\":[\"third\",\"half\",\"two_thirds\",\"full\"],";
+        "\"value\":{\"type\":\"integer\",\"minimum\":0}},\"required\":[\"operator\",\"value\"]}";
 
     private static string Actions(string extra, params string[] required) =>
         "\"actions\":{\"type\":\"array\",\"minItems\":1,\"maxItems\":" + ActionSheetFile.MaxActions + ",\"items\":" +
@@ -104,28 +127,28 @@ public static class ClaudeToolCatalog
             "Use literal values: query parameters are not supported. You do not receive the results. " +
             "Add 'checks' or 'expect_rows' to verification steps: e.g. SELECT the expected and the actual value side by side and " +
             "check actual equals other_column expected. dbExplorer then shows green or red to the user. " +
-            "The buttons are tiles in a 12-column grid, filled left to right in the order of the list: choose each width so " +
-            "that rows are full. Short related steps go side by side as thirds (insert, check, delete); a query with many " +
-            "columns gets two_thirds or full. The SQL is folded until the user asks for it, so the label and description " +
-            "must say what a button does.",
-            Object("\"title\":{\"type\":\"string\",\"description\":\"Short tab name.\"}," +
-                   Actions(ActionFields + "\"description\":\"Tile width. Default: chosen from the number of actions.\"}",
-                       "label", "connection", "sql"), "actions"), ReadOnly: false),
+            "The tab reads as a runbook: a title and a 'description', then the steps from top to bottom in the order of the list, " +
+            "on a timeline. Group phases with 'section', give each step a short label starting with a verb, an 'icon' and one " +
+            "description, and put manual work in 'note'. The SQL is folded until the user asks for it, so the label and " +
+            "description must say what a step does.",
+            Object("\"title\":{\"type\":\"string\",\"description\":\"Short tab name.\"}," + SheetFields() + "," +
+                   Actions(ActionFields + "," + Presentation(), "label", "connection", "sql"), "actions"), ReadOnly: false),
         new(UpdateActions, "Change an open action tab",
             "Changes an action tab that is already open: use it, not open_action_tab, to add, fix, reorder or remove its " +
-            "buttons. Read the tab with get_active_tab first. 'actions' is the whole new list in display order: give the 'id' " +
+            "steps. Read the tab with get_active_tab first. 'actions' is the whole new list in display order: give the 'id' " +
             "of every action you keep (one left out is removed, one without id is new). For an action you keep, leave out 'sql', " +
-            "'description', 'width' or both 'checks' and 'expect_rows' to leave it as it is ('checks': [] removes the rules), and " +
-            "always leave out an 'sql' that you read with 'sql_cut'. An " +
-            "action that is running cannot be changed or removed. The user sees what changed and can undo it. Nothing runs.",
+            "'description', 'section', 'icon', 'note' or both 'checks' and 'expect_rows' to leave it as it is (\"\" removes a text " +
+            "or the icon, 'checks': [] removes the rules), and always leave out an 'sql' that you read with 'sql_cut'. The tab's " +
+            "'description' and 'icon' work the same way. An action that is running cannot be changed or removed. The user sees " +
+            "what changed and can undo it. Nothing runs.",
             Object("\"tab\":{\"type\":\"string\",\"description\":\"Tab id from get_active_tab or open_action_tab.\"}," +
-                   "\"title\":{\"type\":\"string\",\"description\":\"Only to rename the tab.\"}," +
+                   "\"title\":{\"type\":\"string\",\"description\":\"Only to rename the tab.\"}," + SheetFields("") + "," +
                    Actions("\"id\":{\"type\":\"string\",\"description\":\"The action this one is; omit for a new one.\"}," +
-                       ActionFields + "\"description\":\"Tile width.\"}", "label", "connection"),
+                       ActionFields + "," + Presentation(""), "label", "connection"),
                 "tab", "actions"), ReadOnly: false),
         new(ActiveTab, "Read the active tab",
             "The script tab in front in dbExplorer (SQL and the error of its last run), or the action tab in front (tab id, " +
-            "title and each action's id, label, description, connection, SQL and width; never results), when its connections " +
+            "title, description, icon and each action's id, label, section, icon, description, note, connection and SQL; never results), when its connections " +
             "are allowed.",
             Object("")),
     ];

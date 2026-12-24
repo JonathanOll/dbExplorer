@@ -319,18 +319,16 @@ public static class ShortcutCatalogue
         X(ShortcutScope.ClaudePanel, "Claude panel", "claude.stop-or-close", "Stop or close", "Stop the question, then close the panel", "Escape"),
     ];
 
-    // ActionTabView: the keys of a focused tile.
+    // ActionTabView: the keys of a focused step.
     private static ShortcutCommand[] FixedActionTab() =>
     [
-        X(ShortcutScope.ActionTab, "Action tab", "action.move-earlier", "Move tile back", "Move the focused tile one place back", "Alt+Left", "Alt+Up"),
-        X(ShortcutScope.ActionTab, "Action tab", "action.move-later", "Move tile forward", "Move the focused tile one place forward", "Alt+Right", "Alt+Down"),
-        X(ShortcutScope.ActionTab, "Action tab", "action.narrower", "Narrower tile", "Make the focused tile narrower", "Shift+Alt+Left"),
-        X(ShortcutScope.ActionTab, "Action tab", "action.wider", "Wider tile", "Make the focused tile wider", "Shift+Alt+Right"),
-        X(ShortcutScope.ActionTab, "Action tab", "action.shorter", "Shorter tile", "Make the focused tile shorter", "Shift+Alt+Up"),
-        X(ShortcutScope.ActionTab, "Action tab", "action.taller", "Taller tile", "Make the focused tile taller", "Shift+Alt+Down"),
-        X(ShortcutScope.ActionTab, "Action tab", "action.minimise", "Minimise tile", "Minimise or restore the focused tile", "Alt+M"),
-        X(ShortcutScope.ActionTab, "Action tab", "action.minimise-all", "Minimise all tiles", "Minimise or restore every tile", "Shift+Alt+M"),
-        T(ShortcutScope.ActionTab, "Action tab", "action.restore", "Back to all tiles", "Esc (tile)", "Cancel a drag, or leave the enlarged tile"),
+        X(ShortcutScope.ActionTab, "Action tab", "action.move-earlier", "Move step up", "Move the focused step one place up", "Alt+Up", "Alt+Left"),
+        X(ShortcutScope.ActionTab, "Action tab", "action.move-later", "Move step down", "Move the focused step one place down", "Alt+Down", "Alt+Right"),
+        X(ShortcutScope.ActionTab, "Action tab", "action.shorter", "Shorter step", "Make the focused step shorter", "Shift+Alt+Up"),
+        X(ShortcutScope.ActionTab, "Action tab", "action.taller", "Taller step", "Make the focused step taller", "Shift+Alt+Down"),
+        X(ShortcutScope.ActionTab, "Action tab", "action.minimise", "Minimise step", "Minimise or restore the focused step", "Alt+M"),
+        X(ShortcutScope.ActionTab, "Action tab", "action.minimise-all", "Minimise all steps", "Minimise or restore every step", "Shift+Alt+M"),
+        T(ShortcutScope.ActionTab, "Action tab", "action.restore", "Back to all steps", "Esc (step)", "Cancel a drag, or leave the enlarged step"),
     ];
 
     // The overlays: quick open, command palette, search.

@@ -357,9 +357,12 @@ public partial class ResultGrid : UserControl
             var untouched = current.IsAbsolute && (Math.Abs(current.Value - DefaultWidth(columns[i])) < 0.5
                 || (_autoWidths.TryGetValue(i, out var previous) && Math.Abs(current.Value - previous) < 0.5));
             if (!untouched) continue;
-            var width = Math.Clamp(Math.Max(DefaultWidth(columns[i]), longest[i] * 7.2 + 24), 96, 380);
+            // A right-aligned header keeps room for its glyphs beside the name: without it a short name is cut.
+            var header = numbers[i] > 0 ? columns[i].Name.Length * 8 + 72 : 0;
+            var width = Math.Clamp(Math.Max(Math.Max(DefaultWidth(columns[i]), header), longest[i] * 7.2 + 24), 96, 380);
             _autoWidths[i] = width;
             Grid.Columns[i].Width = new DataGridLength(width);
+            if (numbers[i] > 0 && i < _headers.Count) AlignHeaderRight(_headers[i].Line, _headers[i].Title, width);
         }
     }
 
@@ -676,10 +679,10 @@ public partial class ResultGrid : UserControl
     /// </summary>
     private static void AlignHeaderRight(Avalonia.Controls.Grid line, TextBlock title, double width)
     {
+        title.MaxWidth = Math.Max(40, width - 70);   // an Auto cell does not trim: cap the name instead
         if (line.ColumnDefinitions.Count == 6) return;
         line.ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto,Auto,Auto");
         foreach (var child in line.Children) Avalonia.Controls.Grid.SetColumn(child, Avalonia.Controls.Grid.GetColumn(child) + 1);
-        title.MaxWidth = Math.Max(40, width - 70);   // an Auto cell does not trim: cap the name instead
     }
 
     private static void AddTo(Avalonia.Controls.Grid grid, Control child, int column, Thickness margin)

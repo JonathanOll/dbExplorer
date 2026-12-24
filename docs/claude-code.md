@@ -86,42 +86,45 @@ databases, check it, then delete it").
 
 ![An action tab](ui/after/action-tab-light.png)
 
-The tab is a grid of tiles, one per step. Claude chooses their order and width (a third, half, two thirds or the full
-tab), so that for example insert, check and delete sit side by side. A tile shows its label, a **Writes** or
-**Destructive** mark when it changes data, the connection with its environment (and a lock when it is read-only), the
-description and **Run** (**Stop** while it runs). Each tile can use another connection, among those Claude Code is allowed
-to use (never production, never DynamoDB). Query parameters are not supported: the SQL holds literal values.
+The tab reads like a short runbook, in one column. At the top: its icon, title, introduction, the connections it uses
+(colour, engine, name, environment, lock) and how far it was run ("2 of 5 run · 1 failed", with one bar segment per
+step). Under it the steps, from top to bottom, on a timeline, grouped under a heading when Claude names phases. The marker
+of a step shows its icon, then a spinner, a green check, a red cross or an amber warning once it ran or was verified (the
+tooltip says it in words). Beside it the title, a **Writes** or **Destructive** mark when it changes data, **Run** (**Stop**
+while it runs), the description and, when there is one, a note: what to do by hand before the step. Each step can use
+another connection, among those Claude Code is allowed to use (never production, never DynamoDB); it is named on the step
+when the tab has several. Query parameters are not supported: the SQL holds literal values.
 
-- **SQL** is folded: the `< >` button of a tile shows it, **Show all SQL** shows them all. **Open in script** opens it in a
-  script tab, to edit it.
-- **Move** a tile by dragging its title, or with `Alt+arrows` when it has the focus.
-- **Resize** a tile by dragging its right edge, bottom edge or corner: the width snaps to 12 columns, the height is free,
-  and the SQL and the result take the room (they scroll inside). `Esc` cancels a resize in progress; a double click on the
-  edge makes that size automatic again. With the keyboard: `Shift+Alt+Left` / `Right` steps through third, half, two thirds
-  and full, `Shift+Alt+Up` / `Down` changes the height; the size button has **Automatic height**. In a narrow window the
-  tiles widen by themselves.
+Claude chooses the title, introduction, tab icon, sections, step icons and notes (see the tool `open_action_tab`); a step
+without an icon takes one from what its SQL does. A status, a verdict, filters and results appear only once there is
+something to show.
 
-![Resized tiles](ui/after/action-tab-resized-light.png)
+The small buttons of a step appear when the pointer or the keyboard is in it:
 
-- **Minimise** a tile with the chevron in its header, a double click on the header or `Alt+M`: only the header stays,
-  with **Run** / **Stop** and how the last run went (verdict, status or **Failed**, with the error in its tooltip). It
-  keeps its width, its result and its size, and running it does not open it. **Minimise all** / **Restore all** on the
-  toolbar (`Shift+Alt+M`) does every tile.
+- **SQL** is folded: `< >` shows it, **Show all SQL** shows them all. **Open in script** opens it in a script tab, to edit it.
+- **Enlarge** a step to read a large result (`Esc` goes back). A result can be folded or cleared under its status line.
+- **Minimise** a step with the chevron, a double click on its title row or `Alt+M`: only the title row stays, with **Run** /
+  **Stop** and how the last run went (verdict, status or **Failed**, with the error in its tooltip). It keeps its result
+  and its height, and running it does not open it. **Minimise all** / **Restore all** on the toolbar (`Shift+Alt+M`) does
+  every step.
 
-![Minimised tiles](ui/after/action-tab-minimised-light.png)
+![Minimised steps](ui/after/action-tab-minimised-light.png)
 
-- **Enlarge** a tile to read a large result (`Esc` goes back). A result can be folded or cleared under its status line.
+- **Move** a step by dragging its title row, or with `Alt+Up` / `Down` when it has the focus.
+- **Change the height** of a step by dragging the bottom edge of its card (or `Shift+Alt+Up` / `Down`): the SQL and the
+  result take the room and scroll inside. `Esc` cancels a resize in progress; a double click on the edge makes it
+  automatic again.
 
 - Nothing runs when the tab opens, or when a saved one is opened.
-- **Run** on a tile recognised as only reading runs at once; a function of your own that writes is not recognised. A card
+- **Run** on a step recognised as only reading runs at once; a function of your own that writes is not recognised. A step
   that may write asks first, with the connection, the environment and the whole SQL; `DROP`, `TRUNCATE`, `ALTER` and
   `DELETE` are counted, and an `UPDATE` or `DELETE` without `WHERE` is named. On production the confirmation lists the
   destructive statements first. A run that was not asked about is read-only, and so is a read-only connection: both refuse
   writes.
-- Each run has its own connection, statements autocommit and the first error stops the tile. A transaction the SQL leaves
+- Each run has its own connection, statements autocommit and the first error stops the step. A transaction the SQL leaves
   open is rolled back.
-- The result shows in the tile (at most 20 statements, errors and result sets first) and is not sent to Claude.
-- The tab, with its order, tile sizes, unfolded SQL and minimised tiles, can be [saved to a file](scripts.md#action-files) with **Save** or
+- The result shows in the step (at most 20 statements, errors and result sets first) and is not sent to Claude.
+- The tab, with its order, step heights, unfolded SQL and minimised steps, can be [saved to a file](scripts.md#action-files) with **Save** or
   **Save as…**. Saved or not, it is still there after closing and reopening dbExplorer.
 
 ### Checks: green or red
@@ -134,7 +137,7 @@ have. No expression, no code, at most 10 rules per action.
 ![Checks](ui/after/action-tab-checks-light.png)
 
 - The rules apply to the **last** result set of the run. Compared cells are green with `✓` or red with `✗`; the tooltip
-  gives the rule and the values. The tile shows the verdict, and **All / Failures / OK** filters the rows (sort, copy and
+  gives the rule and the values. The step shows the verdict, and **All / Failures / OK** filters the rows (sort, copy and
   export act on what is shown).
 - Numbers compare by value whatever their type (exactly; a floating point side compares as doubles). Two texts are equal
   only when identical, and are ordered as numbers when both are numbers. A text compared with a number, date or boolean is

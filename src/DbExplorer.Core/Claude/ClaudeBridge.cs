@@ -20,14 +20,25 @@ public sealed record ClaudeAppRequest(string Op, Guid? ConnectionId = null, stri
     public const string OpenScript = "open_script";
     public const string ActiveTab = "get_active_tab";
     public const string UpdateActions = "update_actions";
+
+    /// <summary>The tab's introduction; null in an update keeps it, empty removes it.</summary>
+    public string? Description { get; init; }
+
+    /// <summary>The tab's icon name, like <see cref="Description"/>.</summary>
+    public string? Icon { get; init; }
 }
 
 /// <summary>One button Claude proposes: the SQL it runs and on which connection.</summary>
 /// <param name="Id">In an update, the action of the tab this one is; null for a new one. What an existing action leaves null
-/// (description, SQL, width) stays as it is.</param>
-public sealed record ClaudeAction(Guid ConnectionId, string Label, string? Description, string? Sql, string? Width = null,
-    Guid? Id = null)
+/// (description, SQL, section, icon, note) stays as it is; an empty text removes it.</param>
+public sealed record ClaudeAction(Guid ConnectionId, string Label, string? Description, string? Sql, Guid? Id = null)
 {
+    public string? Section { get; init; }
+
+    public string? Icon { get; init; }
+
+    public string? Note { get; init; }
+
     /// <summary>Rules on the result; null in an update keeps those of the action.</summary>
     public ActionChecks? Checks { get; init; }
 }
@@ -35,6 +46,10 @@ public sealed record ClaudeAction(Guid ConnectionId, string Label, string? Descr
 /// <summary>The action tab in front of the user, without any result.</summary>
 public sealed record ClaudeActionTab(Guid TabId, string Title, IReadOnlyList<ClaudeActionInfo> Actions)
 {
+    public string? Description { get; init; }
+
+    public string? Icon { get; init; }
+
     /// <summary>The tab as Claude gets it: stored secrets masked, then long SQL cut.</summary>
     public ClaudeActionTab AsServed(AppConfig config, ISecretProtector protector) =>
         // Scrubbed before it is cut, so no part of a secret survives at an edge.
@@ -65,8 +80,15 @@ public sealed record ClaudeActionTab(Guid TabId, string Title, IReadOnlyList<Cla
 }
 
 public sealed record ClaudeActionInfo(Guid Id, Guid ConnectionId, string ConnectionName, string Label, string? Description,
-    string Sql, string? Width, bool SqlCut = false,
-    ActionChecks? Checks = null);
+    string Sql, bool SqlCut = false,
+    ActionChecks? Checks = null)
+{
+    public string? Section { get; init; }
+
+    public string? Icon { get; init; }
+
+    public string? Note { get; init; }
+}
 
 /// <summary>The script tab in front of the user.</summary>
 /// <param name="LastError">The error of the tab's last run; null when there is none or it may not be shared.</param>

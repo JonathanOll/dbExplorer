@@ -136,9 +136,18 @@ public partial class MainViewModel
         if (TooManyProposals() is { } full) return full;
 
         var cards = proposals.Select(p => new ActionCard(p.Label, p.Description is { Length: > 0 } d ? d : null,
-            p.Connection.Id, p.Connection.Name, p.Sql!) { Width = p.Width, Checks = p.Checks is { IsEmpty: false } checks ? checks : null })
+            p.Connection.Id, p.Connection.Name, p.Sql!)
+            {
+                Section = Filled(p.Section), Icon = Filled(p.Icon), Note = Filled(p.Note),
+                Checks = p.Checks is { IsEmpty: false } checks ? checks : null,
+            })
             .ToList();
-        if (CreateActionTab(new ActionSheet(ProposedTitle(request) ?? "", cards), fromClaude: true) is not { } tab)
+        var sheet = new ActionSheet(ProposedTitle(request) ?? "", cards)
+        {
+            Description = Filled(Shown(request.Description, ActionSheetFile.MaxIntro, keepLines: true)),
+            Icon = ActionIcons.IsKnown(request.Icon) ? request.Icon : null,
+        };
+        if (CreateActionTab(sheet, fromClaude: true) is not { } tab)
             return new ClaudeAppReply(false, "These connections no longer exist.");
         _proposedTabs.Add(tab.Id);
         Tabs.Add(tab);
@@ -156,7 +165,9 @@ public partial class MainViewModel
         if (_closingTab || _confirmingExit) return new ClaudeAppReply(false, "dbExplorer is waiting for the user's answer: try again.");
         if (ReadProposals(request, updating: true, out var proposals) is { } refusal) return refusal;
         var served = ActionTabInfo(tab).AsServed(Tree.Config, Tree.Protector).Actions.ToDictionary(a => a.Id);
-        if (tab.ApplyClaudeUpdate(ProposedTitle(request), proposals, served) is { } why) return new ClaudeAppReply(false, why);
+        if (request.Icon is { Length: > 0 } && !ActionIcons.IsKnown(request.Icon)) return new ClaudeAppReply(false, "The tab has an unknown icon.");
+        var header = new ProposedHeader(ProposedTitle(request), Shown(request.Description, ActionSheetFile.MaxIntro, keepLines: true), request.Icon);
+        if (tab.ApplyClaudeUpdate(header, proposals, served) is { } why) return new ClaudeAppReply(false, why);
 
         ActiveTab = tab;
         _claude?.BringToFront?.Invoke();
@@ -174,6 +185,16 @@ public partial class MainViewModel
         if (title.Length > 60) title = title[..60];
         return title.Length == 0 ? null : title;
     }
+
+    // Cleaned and cut to what the tab shows; null when it was not given.
+    private static string? Shown(string? text, int maxLength, bool keepLines)
+    {
+        if (text is null) return null;
+        var shown = Visible(text, keepLines).Trim();
+        return shown.Length > maxLength ? shown[..maxLength] : shown;
+    }
+
+    private static string? Filled(string? text) => text is { Length: > 0 } ? text : null;
 
     // The same checks for a new tab and an update; only an action of the tab may come without SQL.
     private ClaudeAppReply? ReadProposals(ClaudeAppRequest request, bool updating, out List<ProposedAction> proposals)
@@ -196,15 +217,15 @@ public partial class MainViewModel
                 return new ClaudeAppReply(false, "The SQL of an action is empty or too long.");
             var label = Visible(action.Label ?? "", keepLines: false).Trim();
             if (label.Length is 0 or > 80) return new ClaudeAppReply(false, "An action needs a label of at most 80 characters.");
-            var description = action.Description is null ? null : Visible(action.Description, keepLines: true).Trim();
-            if (description is { Length: > 500 }) description = description[..500];
-            if (action.Width is not null && TileWidths.Parse(action.Width) is null)
-                return new ClaudeAppReply(false, "An action has an unknown width.");
+            var description = Shown(action.Description, 500, keepLines: true);
+            if (action.Icon is { Length: > 0 } && !ActionIcons.IsKnown(action.Icon))
+                return new ClaudeAppReply(false, "An action has an unknown icon.");
             ActionChecks? checks;
             try { checks = action.Checks?.Validated(); }
             catch (FormatException e) { return new ClaudeAppReply(false, e.Message); }
-            proposals.Add(new ProposedAction(id, connection, label, description,
-                sql, TileWidths.Parse(action.Width), checks));
+            proposals.Add(new ProposedAction(id, connection, label, description, sql, checks,
+                Shown(action.Section, ActionSheetFile.MaxSection, keepLines: false), action.Icon,
+                Shown(action.Note, ActionSheetFile.MaxNote, keepLines: true)));
         }
         return null;
     }
@@ -227,9 +248,9 @@ public partial class MainViewModel
     private static ClaudeActionTab ActionTabInfo(ActionTabViewModel tab)
     {
         var actions = tab.Cards.Select(c => new ClaudeActionInfo(c.Id, c.Connection!.Id, c.ConnectionName, c.Label, c.Description,
-            c.Sql, TileWidths.IsPreset(c.Width) ? TileWidths.Name(c.Width) : null,
-            Checks: c.Checks)).ToList();
-        return new ClaudeActionTab(tab.Id, tab.SheetTitle, actions);
+            c.Sql, Checks: c.Checks)
+            { Section = c.Section, Icon = c.Source.Icon, Note = c.Note }).ToList();
+        return new ClaudeActionTab(tab.Id, tab.SheetTitle, actions) { Description = tab.Description, Icon = tab.Icon };
     }
 
     /// <summary>What is shown is what would run: see <see cref="VisibleText.Clean"/>.</summary>

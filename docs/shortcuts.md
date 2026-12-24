@@ -84,12 +84,11 @@ layout a punctuation key keeps its place in the shortcut but prints another char
 | `Ctrl+Shift+F5` | script tab on a connection in a group | Run the whole script on every database of the group (read-only) |
 | `Ctrl+S` | script tab / action tab / table tab | Save the script or the action tab (the first time: name and library folder) / review the SQL and apply staged edits |
 | `Ctrl+W` | anywhere | Close the active tab |
-| `Alt+Left` / `Alt+Up`, `Alt+Right` / `Alt+Down` | action tab, a tile focused | Move the tile one place back / forward |
-| `Shift+Alt+Left` / `Shift+Alt+Right` | action tab, a tile focused | Make the tile narrower / wider |
-| `Shift+Alt+Up` / `Shift+Alt+Down` | action tab, a tile focused | Make the tile shorter / taller |
-| `Alt+M` | action tab, a tile focused | Minimise the tile to its header, or restore it |
-| `Shift+Alt+M` | action tab | Minimise every tile, or restore them all |
-| `Esc` | action tab | Cancel a tile drag or resize, or leave the enlarged tile |
+| `Alt+Up` / `Alt+Left`, `Alt+Down` / `Alt+Right` | action tab, a step focused | Move the step one place up / down |
+| `Shift+Alt+Up` / `Shift+Alt+Down` | action tab, a step focused | Make the step shorter / taller |
+| `Alt+M` | action tab, a step focused | Minimise the step to its title row, or restore it |
+| `Shift+Alt+M` | action tab | Minimise every step, or restore them all |
+| `Esc` | action tab | Cancel a step drag or resize, or leave the enlarged step |
 | `Ctrl+Tab` | anywhere | The tab used before this one (back and forth between two tabs); keep Ctrl held and press Tab again for the one before that, and so on, like Visual Studio / VS Code. The tabs passed through do not count as used |
 | `Ctrl+Shift+Tab` | anywhere | The least recently used tab; with Ctrl held, each further press goes back towards the most recent one |
 | `Ctrl+Alt+PageDown` | table / script tab on a connection in a group | Switch the tab to the next database of the group (wraps around) |

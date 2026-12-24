@@ -7,7 +7,7 @@ namespace DbExplorer.App.ViewModels;
 
 /// <summary>
 /// The file of an action tab. The user cannot edit the SQL, so a tab is unsaved until it has a file, then only when it
-/// differs from the file: its layout (order, widths, folded SQL), or what Claude changed in it.
+/// differs from the file: its layout (order, heights, folded SQL), or what Claude changed in it.
 /// </summary>
 public sealed partial class ActionTabViewModel
 {
@@ -140,12 +140,14 @@ public sealed partial class ActionTabViewModel
             }
         }
         var temp = path + ".tmp";
-        var written = Layout();   // a tile moved while writing leaves the tab dirty
+        var written = Layout();   // a step moved while writing leaves the tab dirty
         var title = _sheetTitle;
+        var header = (Description, Icon);
         await File.WriteAllTextAsync(temp, ActionSheetFile.Serialize(ToSheet()), new UTF8Encoding(false));
         File.Move(temp, path, overwrite: true);   // a failed write never truncates the file there was
         _savedLayout = written;
         _savedTitle = title;
+        _savedHeader = header;
         FilePath = path;
         OnLayoutChanged();
         FlushPersist();   // a saved tab keeps no copy

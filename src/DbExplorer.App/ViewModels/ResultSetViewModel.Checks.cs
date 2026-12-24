@@ -36,7 +36,7 @@ public sealed partial class ResultSetViewModel
     private List<CheckRow>? _checked;
     private Shown? _shown;
 
-    /// <summary>What the grid of an action tile shows: the rows, or the verified ones that pass the filter.</summary>
+    /// <summary>What the grid of an action step shows: the rows, or the verified ones that pass the filter.</summary>
     public IEnumerable GridRows => (IEnumerable?)_shown ?? Rows;
 
     internal void Mark(CheckReport report)

@@ -3,6 +3,7 @@ using System.Text.Json;
 using DbExplorer.Core.Claude;
 using DbExplorer.Core.Config;
 using DbExplorer.Core.Model;
+using DbExplorer.Core.Scripting;
 using DbExplorer.Core.Tunnels;
 using Microsoft.Data.Sqlite;
 using ModelContextProtocol.Client;
@@ -427,18 +428,47 @@ public sealed partial class ClaudeToolsTests : IDisposable
     }
 
     [Fact]
-    public async Task OpenActions_PassesTheWidth_AndRefusesAnUnknownOne()
+    public async Task OpenActions_PassesThePresentation_AndRefusesWhatTheSchemaDoesNotTake()
     {
         _app.Reply = new ClaudeAppReply(true);
-        var reply = await Call("open_action_tab",
-            new { actions = new[] { new { label = "a", connection = "schema", sql = "select 1", width = "two_thirds" } } });
+        var reply = await Call("open_action_tab", new
+        {
+            description = "intro", icon = "money",
+            actions = new[] { new { label = "a", connection = "schema", sql = "select 1", section = "Prepare", icon = "add", note = "log in" } },
+        });
 
         Assert.False(reply.IsError, reply.Text);
-        Assert.Equal("two_thirds", Assert.Single(_app.Requests).Actions![0].Width);
-        foreach (var width in new object[] { "huge", 4 })
-            Assert.Contains("width",
-                await Refused("open_action_tab", new { actions = new[] { new { label = "a", connection = "schema", sql = "select 1", width } } }));
+        var request = Assert.Single(_app.Requests);
+        Assert.Equal(("intro", "money"), (request.Description, request.Icon));
+        var action = request.Actions![0];
+        Assert.Equal(("Prepare", "add", "log in"), (action.Section, action.Icon, action.Note));
+
+        foreach (var icon in new object[] { "unicorn", "", 4 })
+        {
+            Assert.Contains("icon",
+                await Refused("open_action_tab", new { actions = new[] { new { label = "a", connection = "schema", sql = "select 1", icon } } }));
+            Assert.Contains("icon", await Refused("open_action_tab", new { icon, actions = new[] { Action() } }));
+        }
+        Assert.Contains("width",
+            await Refused("open_action_tab", new { actions = new[] { new { label = "a", connection = "schema", sql = "select 1", width = "full" } } }));
+        await Refused("open_action_tab", new { description = new string('a', 1001), actions = new[] { Action() } });
+        await Refused("open_action_tab", new { actions = new[] { new { label = "a", connection = "schema", sql = "s", section = new string('a', 81) } } });
+        await Refused("open_action_tab", new { actions = new[] { new { label = "a", connection = "schema", sql = "s", note = new string('a', 501) } } });
         Assert.Single(_app.Requests);
+    }
+
+    [Fact]
+    public void TheSchemas_OfferTheIconNames_AndRemovalOnlyInAnUpdate()
+    {
+        static List<string?> Icons(string tool)
+        {
+            using var schema = JsonDocument.Parse(ClaudeToolCatalog.All.Single(t => t.Name == tool).InputSchema);
+            return schema.RootElement.GetProperty("properties").GetProperty("actions").GetProperty("items").GetProperty("properties")
+                .GetProperty("icon").GetProperty("enum").EnumerateArray().Select(e => e.GetString()).ToList();
+        }
+
+        Assert.Equal<IEnumerable<string?>>(ActionIcons.Names, Icons(ClaudeToolCatalog.OpenActions));
+        Assert.Equal<IEnumerable<string?>>(ActionIcons.Names.Append(""), Icons(ClaudeToolCatalog.UpdateActions));
     }
 
     [Fact]

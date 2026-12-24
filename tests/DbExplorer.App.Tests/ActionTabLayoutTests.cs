@@ -13,7 +13,7 @@ using DbExplorer.Core.Scripting;
 
 namespace DbExplorer.App.Tests;
 
-/// <summary>The tiles of an action tab: order, width, folded SQL, the file, and moving them.</summary>
+/// <summary>The steps of an action tab: order, folded SQL, the file, and moving them.</summary>
 public sealed partial class ActionTabLayoutTests : IDisposable
 {
     private readonly ScriptTabFixture _fx = new();
@@ -62,7 +62,7 @@ public sealed partial class ActionTabLayoutTests : IDisposable
     }
 
     [Fact]
-    public async Task Move_ReordersTheTiles_AndKeepsResultsAndRuns()
+    public async Task Move_ReordersTheSteps_AndKeepsResultsAndRuns()
     {
         var tab = _main.OpenActionSheet(new ActionSheet("x", [Card("a"), Card("b", ScriptTabFixture.Endless), Card("c")]), null)!;
         var (a, b) = (tab.Cards[0], tab.Cards[1]);
@@ -81,20 +81,6 @@ public sealed partial class ActionTabLayoutTests : IDisposable
     }
 
     [Fact]
-    public void Widths_DefaultFromTheCount_UnlessGiven()
-    {
-        Assert.All(Open("a", "b", "c").Cards, c => Assert.Equal(TileWidth.Third, c.Width));
-        var tab = _main.OpenActionSheet(new ActionSheet("x", [Card("a") with { Width = TileWidth.TwoThirds }, Card("b")]), null)!;
-        Assert.Equal([TileWidth.TwoThirds, TileWidth.Half], tab.Cards.Select(c => c.Width));
-
-        tab.Cards[0].StepWidth(1);
-        tab.Cards[0].StepWidth(1);
-        Assert.Equal(TileWidth.Full, tab.Cards[0].Width);
-        tab.Cards[1].StepWidth(-5);
-        Assert.Equal(TileWidth.Third, tab.Cards[1].Width);
-    }
-
-    [Fact]
     public void Sql_IsFolded_AndOneCommandShowsOrHidesAll()
     {
         var tab = Open("a", "b");
@@ -110,21 +96,21 @@ public sealed partial class ActionTabLayoutTests : IDisposable
     }
 
     [Fact]
-    public void OnlyOneTileIsEnlarged_AndItIsNotALayoutChange()
+    public void OnlyOneStepIsEnlarged_AndItIsNotALayoutChange()
     {
         var tab = Open("a", "b");
         tab.Cards[0].ToggleEnlargedCommand.Execute(null);
         tab.Cards[1].ToggleEnlargedCommand.Execute(null);
         Assert.Same(tab.Cards[1], tab.Enlarged);
         Assert.False(tab.Cards[0].IsEnlarged);
-        tab.RestoreTiles();
+        tab.RestoreSteps();
         Assert.Null(tab.Enlarged);
         Assert.False(tab.IsLayoutDirty);
     }
 
     [Theory]
     [InlineData("move")]
-    [InlineData("width")]
+    [InlineData("height")]
     [InlineData("sql")]
     public async Task ASavedTab_IsDirtyWhenItsLayoutChanges(string change)
     {
@@ -135,7 +121,7 @@ public sealed partial class ActionTabLayoutTests : IDisposable
         Action Change(bool undo) => change switch
         {
             "move" => () => tab.Move(tab.Cards[0], 1),
-            "width" => () => tab.Cards[0].Width = undo ? TileWidth.Half : TileWidth.Full,
+            "height" => () => tab.Cards[0].StepHeight = undo ? null : 300,
             _ => () => tab.Cards[0].IsSqlVisible = !undo,
         };
 
@@ -154,7 +140,6 @@ public sealed partial class ActionTabLayoutTests : IDisposable
     {
         var tab = await Saved("a", "b", "c");
         tab.Move(tab.Cards[2], 0);
-        tab.Cards[0].Width = TileWidth.Full;
         tab.Cards[1].IsSqlVisible = true;
 
         await tab.SaveCommand.ExecuteAsync(null);
@@ -166,7 +151,6 @@ public sealed partial class ActionTabLayoutTests : IDisposable
         await _main.OpenScriptPathAsync(path);
         var again = Assert.IsType<ActionTabViewModel>(_main.ActiveTab);
         Assert.Equal("cab", Order(again));
-        Assert.Equal(TileWidth.Full, again.Cards[0].Width);
         Assert.True(again.Cards[1].IsSqlVisible);
         Assert.False(again.HasUnsavedWork);
     }
@@ -181,7 +165,6 @@ public sealed partial class ActionTabLayoutTests : IDisposable
 
         var tab = Assert.IsType<ActionTabViewModel>(_main.ActiveTab);
         Assert.False(tab.HasUnsavedWork);
-        Assert.Equal(TileWidth.Full, tab.Cards[0].Width);
     }
 
     [Fact]
@@ -206,19 +189,6 @@ public sealed partial class ActionTabLayoutTests : IDisposable
         Assert.NotEqual(written, File.ReadAllText(_fx.TempFile("tiles.dbxactions")));
     }
 
-    [Fact]
-    public void ClaudeRequest_SetsTheWidths()
-    {
-        ClaudeAppReply Ask(string? width) => _main.HandleClaudeRequest(new ClaudeAppRequest(ClaudeAppRequest.OpenActions, Title: "t",
-            Actions: [new ClaudeAction(_data.Id, "a", null, Count, width), new ClaudeAction(_data.Id, "b", null, Count)]));
-
-        Assert.False(Ask("huge").Ok);
-        Assert.Empty(_main.Tabs);
-        Assert.True(Ask("full").Ok);
-        var tab = (ActionTabViewModel)_main.ActiveTab!;
-        Assert.Equal([TileWidth.Full, TileWidth.Half], tab.Cards.Select(c => c.Width));
-    }
-
     [Theory]
     [InlineData(Count, ActionRisk.Read)]
     [InlineData("INSERT INTO t VALUES (9, 'x')", ActionRisk.Write)]
@@ -241,47 +211,144 @@ public sealed partial class ActionTabLayoutTests : IDisposable
         Assert.Empty(card.Results);
     }
 
-    // ---- geometry ----
+    // ---- presentation ----
 
     [Fact]
-    public void Flow_FillsRowsInOrder()
+    public void ClaudeRequest_SetsThePresentation_AndAnUnknownIconIsRefused()
     {
-        var slots = TileLayout.Flow([4, 4, 4, 8, 4, 12], 1200, 10, 270);
-        Assert.Equal([0, 0, 0, 1, 1, 2], slots.Select(s => s.Row));
-        Assert.Equal(1200, slots[2].X + slots[2].Width, 3);
-        Assert.Equal(1200, slots[4].X + slots[4].Width, 3);
-        Assert.Equal(1200, slots[5].Width, 3);
+        ClaudeAppReply Ask(string? icon) => _main.HandleClaudeRequest(new ClaudeAppRequest(ClaudeAppRequest.OpenActions, Title: "t",
+            Actions: [new ClaudeAction(_data.Id, "a", null, Count) { Section = "Prepare", Icon = "add", Note = "log in" }])
+            { Description = "intro", Icon = icon });
+
+        Assert.True(Ask("money").Ok);
+        var tab = (ActionTabViewModel)_main.ActiveTab!;
+        Assert.Equal(("intro", "money", "IconMoney"), (tab.Description, tab.Icon, tab.IconKey));
+        var card = tab.Cards[0];
+        Assert.Equal(("Prepare", "log in", "IconAdd", "Prepare"), (card.Section, card.Note, card.IconKey, card.SectionHeading));
+        Assert.False(_main.HandleClaudeRequest(new ClaudeAppRequest(ClaudeAppRequest.OpenActions,
+            Actions: [new ClaudeAction(_data.Id, "a", null, Count) { Icon = "unicorn" }])).Ok);
+        Assert.Single(_main.Tabs);
     }
 
     [Fact]
-    public void Flow_WidensTiles_WhenNarrow_AndLeavesNoHole()
+    public void AnUpdate_KeepsWhatItLeavesOut_RemovesWhatItEmpties_AndUndoPutsItBack()
     {
-        var slots = TileLayout.Flow([4, 4, 4], 700, 10, 270);
-        Assert.Equal([0, 0, 1], slots.Select(s => s.Row));
-        Assert.Equal(345, slots[0].Width, 3);
-        Assert.Equal(700, slots[2].Width, 3);
-        Assert.All(TileLayout.Flow([4, 8], 300, 10, 270), s => Assert.Equal(300, s.Width, 3));
+        var tab = _main.OpenActionSheet(new ActionSheet("t", [Card("a") with { Section = "S", Icon = "user", Note = "n" }])
+            { Description = "intro", Icon = "money" }, null)!;
+        var card = tab.Cards[0];
+        ClaudeAppReply Update(string? description, ClaudeAction action) => _main.HandleClaudeRequest(
+            new ClaudeAppRequest(ClaudeAppRequest.UpdateActions, Actions: [action], TabId: tab.Id) { Description = description });
+        var same = new ClaudeAction(_data.Id, "a", null, null, card.Id);
+
+        Assert.True(Update(null, same).Ok);
+        Assert.Same(card, tab.Cards[0]);
+        Assert.Equal("intro", tab.Description);
+        Assert.False(tab.CanUndoClaude);
+
+        Assert.True(Update("", same with { Section = "", Icon = "", Note = "" }).Ok);
+        var changed = tab.Cards[0];
+        Assert.Null(tab.Description);
+        Assert.Equal((null, null, "IconSearch"), (changed.Section, changed.Note, changed.IconKey));
+        Assert.Equal("money", tab.Icon);
+
+        tab.UndoClaudeChangesCommand.Execute(null);
+        Assert.Equal("intro", tab.Description);
+        Assert.Same(card, tab.Cards[0]);
     }
 
     [Fact]
-    public void Flow_KeepsAGapClaudeAskedFor()
+    public async Task TheHeader_IsDirtyWhenClaudeChangesIt_AndSaved()
     {
-        var slots = TileLayout.Flow([4, 4], 1200, 10, 270);
-        Assert.True(slots[1].X + slots[1].Width < 900);
+        var tab = await Saved("a");
+        Assert.True(_main.HandleClaudeRequest(new ClaudeAppRequest(ClaudeAppRequest.UpdateActions,
+            Actions: [new ClaudeAction(_data.Id, "a", null, null, tab.Cards[0].Id)], TabId: tab.Id) { Description = "why" }).Ok);
+        Assert.True(tab.HasUnsavedWork);
+
+        await tab.SaveCommand.ExecuteAsync(null);
+
+        Assert.False(tab.HasUnsavedWork);
+        Assert.Contains("\"description\": \"why\"", File.ReadAllText(tab.FilePath!));
+    }
+
+    [Theory]
+    [InlineData(Count, "IconSearch")]
+    [InlineData("INSERT INTO t VALUES (9, 'x')", "IconEdit")]
+    [InlineData("DELETE FROM t WHERE id = 9", "IconDelete")]
+    public void WithoutAnIcon_TheStepTakesOneFromWhatItDoes(string sql, string expected)
+    {
+        var tab = _main.OpenActionSheet(new ActionSheet("x",
+            [Card("a", sql), Card("b", sql) with { Checks = new([], new ExpectRows(CheckOperator.Equals, 1)) }]), null)!;
+        Assert.Equal([expected, "IconTick"], tab.Cards.Select(c => c.IconKey));
     }
 
     [Fact]
-    public void Drop_FindsThePlaceAmongTheTiles()
+    public void Sections_HeadTheFirstOfTheirRun_AndTheLineStopsBetweenThem()
     {
-        Rect[] tiles = [new(0, 0, 390, 100), new(400, 0, 390, 100), new(800, 0, 400, 100), new(0, 110, 1200, 200)];
+        var tab = _main.OpenActionSheet(new ActionSheet("x",
+            [Card("a") with { Section = "One" }, Card("b") with { Section = "One" }, Card("c") with { Section = "Two" }]), null)!;
 
-        Assert.Equal(2, TileLayout.Drop(tiles, 0, new Point(1100, 50), 1200, 10)!.Index);   // after the third
-        Assert.Equal(0, TileLayout.Drop(tiles, 2, new Point(10, 50), 1200, 10)!.Index);
-        Assert.Null(TileLayout.Drop(tiles, 1, new Point(500, 50), 1200, 10));               // where it already is
-        Assert.Equal(3, TileLayout.Drop(tiles, 0, new Point(50, 300), 1200, 10)!.Index);    // below the full one
-        var above = TileLayout.Drop(tiles, 0, new Point(900, 130), 1200, 10)!;
-        Assert.Equal(2, above.Index);
-        Assert.True(above.Line.Width > above.Line.Height);
+        Assert.Equal(["One", null, "Two"], tab.Cards.Select(c => c.SectionHeading));
+        Assert.Equal([true, false, false], tab.Cards.Select(c => c.ConnectsToNext));
+        Assert.Equal([false, true, false], tab.Cards.Select(c => c.ConnectsFromPrevious));
+
+        tab.Move(tab.Cards[2], 0);
+        Assert.Equal([1, 2, 3], tab.Cards.Select(c => c.StepNumber));
+        Assert.Equal(["Two", "One", null], tab.Cards.Select(c => c.SectionHeading));
+    }
+
+    [Fact]
+    public async Task TheMarkersAndTheSummary_FollowTheRuns()
+    {
+        var tab = _main.OpenActionSheet(new ActionSheet("x",
+            [Card("a"), Card("b", "SELECT * FROM nowhere"), Card("c")]), null)!;
+        Assert.Equal("3 steps", tab.RunSummary);
+        Assert.All(tab.Cards, c => Assert.Equal(StepState.Idle, c.State));
+        var raised = new List<string?>();
+        tab.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        await tab.Cards[0].RunCommand.ExecuteAsync(null);
+        await tab.Cards[1].RunCommand.ExecuteAsync(null);
+
+        Assert.Equal([StepState.Passed, StepState.Failed, StepState.Idle], tab.Cards.Select(c => c.State));
+        Assert.Equal("2 of 3 run · 1 failed", tab.RunSummary);
+        Assert.Contains(nameof(tab.RunSummary), raised);
+        Assert.Equal("Step 1, a: done", tab.Cards[0].StateTip);
+        Assert.False(tab.Cards[1].ShowsStatusLine);   // the failed statement says it below
+
+        tab.Cards[1].ClearResultsCommand.Execute(null);
+        Assert.Equal(StepState.Idle, tab.Cards[1].State);
+        Assert.Equal("1 of 3 run", tab.RunSummary);
+    }
+
+    [Fact]
+    public void Connections_AreNamedOnTheSteps_OnlyWhenThereAreSeveral_SafetyAlways()
+    {
+        var one = Open("a", "b");
+        Assert.Single(one.Connections);
+        Assert.All(one.Cards, c => Assert.False(c.ShowsConnection));
+
+        var prod = TreeFixture.Conn("live", database: _fx.DbFile) with { Environment = DbEnvironment.Production };
+        _main.Tree.Config.Connections.Add(prod);
+        var alone = _main.OpenActionSheet(new ActionSheet("x", [new("p", null, prod.Id, prod.Name, Count)]), null)!;
+        Assert.True(alone.Cards[0].ShowsSafety);
+
+        var two = _main.OpenActionSheet(new ActionSheet("y", [Card("a"), new("p", null, prod.Id, prod.Name, Count)]), null)!;
+        Assert.Equal(["data", "live"], two.Connections.Select(c => c.Name));
+        Assert.All(two.Cards, c => Assert.True(c.ShowsConnection));
+    }
+
+    [Fact]
+    public void Drop_FindsThePlaceAmongTheSteps()
+    {
+        Rect[] steps = [new(0, 0, 800, 100), new(0, 100, 800, 100), new(0, 200, 800, 200)];
+
+        Assert.Equal(2, StepDrop.Find(steps, 0, 390, 48)!.Index);
+        Assert.Equal(0, StepDrop.Find(steps, 2, 10, 48)!.Index);
+        Assert.Null(StepDrop.Find(steps, 1, 130, 48));   // where it already is
+        var between = StepDrop.Find(steps, 0, 260, 48)!;
+        Assert.Equal(1, between.Index);
+        Assert.Equal(48, between.Line.X);
+        Assert.InRange(between.Line.Y, 185, 200);
     }
 
     // ---- the view ----
@@ -295,32 +362,30 @@ public sealed partial class ActionTabLayoutTests : IDisposable
         return (view, window);
     }
 
-    private static List<ActionTileView> Tiles(ActionTabView view) => view.GetVisualDescendants().OfType<ActionTileView>().ToList();
+    private static List<ActionStepView> Steps(ActionTabView view) => view.GetVisualDescendants().OfType<ActionStepView>().ToList();
 
-    private static Point Header(ActionTileView tile, Window window)
+    private static Point Header(ActionStepView step, Window window)
     {
-        var header = tile.GetVisualDescendants().OfType<Grid>().First(g => g.Name == "Header");
+        var header = step.GetVisualDescendants().OfType<Grid>().First(g => g.Name == "Header");
         return header.TranslatePoint(new Point(40, header.Bounds.Height / 2), window)!.Value;
     }
 
     [AvaloniaFact]
-    public void AltArrows_MoveTheFocusedTile_KeepingItsControlAndTheFocus()
+    public void AltArrows_MoveTheFocusedStep_KeepingItsControlAndTheFocus()
     {
         var tab = Open("a", "b", "c");
         var (view, window) = Show(tab);
         try
         {
-            var first = Tiles(view)[0];
+            var first = Steps(view)[0];
             first.Focus(NavigationMethod.Tab);
 
-            window.KeyPress(Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight, null);
+            window.KeyPress(Key.Down, RawInputModifiers.Alt, PhysicalKey.ArrowDown, null);
             Dispatcher.UIThread.RunJobs();
 
             Assert.Equal("bac", Order(tab));
-            Assert.Same(first, Tiles(view)[1]);
+            Assert.Same(first, Steps(view)[1]);
             Assert.True(first.IsFocused);
-            window.KeyPress(Key.Right, RawInputModifiers.Alt | RawInputModifiers.Shift, PhysicalKey.ArrowRight, null);
-            Assert.Equal(TileWidth.Half, tab.Cards[1].Width);
         }
         finally
         {
@@ -329,15 +394,15 @@ public sealed partial class ActionTabLayoutTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void DraggingAHeader_MovesTheTile_AndEscapeCancels()
+    public void DraggingAHeader_MovesTheStep_AndEscapeCancels()
     {
         var tab = Open("a", "b", "c");
         var (view, window) = Show(tab);
         try
         {
-            var tiles = Tiles(view);
+            var tiles = Steps(view);
             var from = Header(tiles[0], window);
-            var to = Header(tiles[2], window) + new Point(200, 0);
+            var to = Header(tiles[2], window) + new Point(200, 40);
 
             window.MouseDown(from, MouseButton.Left);
             window.MouseMove(to, RawInputModifiers.LeftMouseButton);
@@ -367,7 +432,7 @@ public sealed partial class ActionTabLayoutTests : IDisposable
         var (view, window) = Show(tab);
         try
         {
-            var sql = Tiles(view)[0].GetVisualDescendants().OfType<SelectableTextBlock>().First(t => t.Text == Count);
+            var sql = Steps(view)[0].GetVisualDescendants().OfType<SelectableTextBlock>().First(t => t.Text == Count);
             var at = sql.TranslatePoint(new Point(2, sql.Bounds.Height / 2), window)!.Value;
 
             window.MouseDown(at, MouseButton.Left);
@@ -384,13 +449,13 @@ public sealed partial class ActionTabLayoutTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void TheEnlargedTile_IsAlone_AndEscapeBringsTheOthersBack()
+    public void TheEnlargedStep_IsAlone_AndEscapeBringsTheOthersBack()
     {
         var tab = Open("a", "b");
         var (view, window) = Show(tab);
         try
         {
-            var tiles = Tiles(view);
+            var tiles = Steps(view);
             tab.Cards[1].ToggleEnlargedCommand.Execute(null);
             Dispatcher.UIThread.RunJobs();
             Assert.False(tiles[0].IsVisible);
@@ -402,6 +467,54 @@ public sealed partial class ActionTabLayoutTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             Assert.True(tiles[0].IsVisible);
             Assert.Null(tab.Enlarged);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task TheDocument_ShowsNothingAboutARunBeforeIt_AndItsQuietButtonsStayTabbable()
+    {
+        var tab = _main.OpenActionSheet(new ActionSheet("Runbook", [Card("a")]) { Description = "Intro" }, null)!;
+        var (view, window) = Show(tab);
+        try
+        {
+            var step = Steps(view)[0];
+            var texts = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
+            Assert.Contains("Runbook", texts);
+            Assert.Contains("Intro", texts);
+            Assert.DoesNotContain(texts, t => t?.Contains("Not run", StringComparison.OrdinalIgnoreCase) == true);
+
+            var sql = step.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("quiet"));
+            Assert.Equal(0, sql.Opacity);
+            Assert.True(sql.IsEffectivelyVisible && sql.Focusable);
+            sql.Focus(NavigationMethod.Tab);
+            await Task.Delay(300);   // the fade
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(sql.IsFocused);
+
+            tab.Cards[0].ToggleEnlargedCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(view.FindControl<Grid>("DocumentHeader")!.IsVisible);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task AShortNumberColumn_KeepsItsWholeName()
+    {
+        var tab = _main.OpenActionSheet(new ActionSheet("x", [Card("a", "SELECT 1 AS expected")]), null)!;
+        await tab.Cards[0].RunCommand.ExecuteAsync(null);
+        var (view, window) = Show(tab);
+        try
+        {
+            var name = view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "expected");
+            Assert.True(name.MaxWidth >= 60, $"{name.MaxWidth}");
         }
         finally
         {

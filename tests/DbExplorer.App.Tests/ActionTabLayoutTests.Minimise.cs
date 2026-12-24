@@ -11,7 +11,7 @@ using DbExplorer.Core.Scripting;
 
 namespace DbExplorer.App.Tests;
 
-// Minimising tiles to their header.
+// Minimising steps to their header.
 public sealed partial class ActionTabLayoutTests
 {
     [Fact]
@@ -19,7 +19,7 @@ public sealed partial class ActionTabLayoutTests
     {
         var tab = await Saved("a", "b");
         var card = tab.Cards[0];
-        card.TileHeight = 300;
+        card.StepHeight = 300;
         await tab.SaveCommand.ExecuteAsync(null);
 
         card.ToggleMinimisedCommand.Execute(null);
@@ -37,7 +37,7 @@ public sealed partial class ActionTabLayoutTests
         var again = Assert.IsType<ActionTabViewModel>(_main.ActiveTab);
         Assert.True(again.Cards[0].IsMinimised);
         Assert.False(again.Cards[1].IsMinimised);
-        Assert.Equal(300, again.Cards[0].TileHeight);
+        Assert.Equal(300, again.Cards[0].StepHeight);
         Assert.False(again.HasUnsavedWork);
     }
 
@@ -58,7 +58,7 @@ public sealed partial class ActionTabLayoutTests
     }
 
     [Fact]
-    public async Task RunningAMinimisedTile_StaysMinimised_AndShowsTheError()
+    public async Task RunningAMinimisedStep_StaysMinimised_AndShowsTheError()
     {
         var tab = _main.OpenActionSheet(new ActionSheet("x", [Card("a"), Card("b", "SELECT * FROM nowhere")]), null)!;
         var (good, bad) = (tab.Cards[0], tab.Cards[1]);
@@ -83,33 +83,32 @@ public sealed partial class ActionTabLayoutTests
     }
 
     [AvaloniaFact]
-    public void AMinimisedTile_TakesItsHeaderHeight_KeepsItsWidth_AndComesBack()
+    public void AMinimisedStep_TakesItsHeaderHeight_KeepsItsWidth_AndComesBack()
     {
         var tab = Open("a", "b", "c");
-        tab.Cards[0].TileHeight = 300;
+        tab.Cards[0].StepHeight = 300;
         var (view, window) = Show(tab);
         try
         {
-            var tile = Tiles(view)[0];
-            var before = tile.Bounds.Size;
-            var neighbour = Tiles(view)[1].Bounds.Height;
+            var step = Steps(view)[0];
+            var before = step.Bounds.Size;
+            var neighbour = Steps(view)[1].Bounds.Height;
 
             tab.Cards[0].IsMinimised = true;
             Dispatcher.UIThread.RunJobs();
 
-            Assert.True(tile.Bounds.Height < 80, $"{tile.Bounds.Height}");
-            Assert.Equal(before.Width, tile.Bounds.Width);
-            Assert.Equal(neighbour, Tiles(view)[1].Bounds.Height);   // not squashed, nor stretched to the old height
-            Assert.False(tile.GetVisualDescendants().OfType<Border>().First(b => b.Name == "ResizeBottom").IsVisible);
-            Assert.False(tile.GetVisualDescendants().OfType<Border>().First(b => b.Name == "ResizeCorner").IsVisible);
+            Assert.True(step.Bounds.Height < 80, $"{step.Bounds.Height}");
+            Assert.Equal(before.Width, step.Bounds.Width);
+            Assert.Equal(neighbour, Steps(view)[1].Bounds.Height);   // not squashed, nor stretched to the old height
+            Assert.False(step.GetVisualDescendants().OfType<Border>().First(b => b.Name == "ResizeBottom").IsVisible);
 
-            tile.Focus(NavigationMethod.Tab);
+            step.Focus(NavigationMethod.Tab);
             window.KeyPress(Key.Down, RawInputModifiers.Alt | RawInputModifiers.Shift, PhysicalKey.ArrowDown, null);
-            Assert.Equal(300, tab.Cards[0].TileHeight);
+            Assert.Equal(300, tab.Cards[0].StepHeight);
 
             tab.Cards[0].IsMinimised = false;
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal(before.Height, tile.Bounds.Height);
+            Assert.Equal(before.Height, step.Bounds.Height);
         }
         finally
         {
@@ -124,8 +123,8 @@ public sealed partial class ActionTabLayoutTests
         var (view, window) = Show(tab);
         try
         {
-            var tile = Tiles(view)[0];
-            var header = Header(tile, window);
+            var step = Steps(view)[0];
+            var header = Header(step, window);
             window.MouseDown(header, MouseButton.Left);
             window.MouseUp(header, MouseButton.Left);
             window.MouseDown(header, MouseButton.Left);
@@ -133,14 +132,14 @@ public sealed partial class ActionTabLayoutTests
             Dispatcher.UIThread.RunJobs();
             Assert.True(tab.Cards[0].IsMinimised);
 
-            var chevron = tile.GetVisualDescendants().OfType<Button>().First(b => b.Name == "Minimise");
+            var chevron = step.GetVisualDescendants().OfType<Button>().First(b => b.Name == "Minimise");
             var at = chevron.TranslatePoint(new Point(chevron.Bounds.Width / 2, chevron.Bounds.Height / 2), window)!.Value;
             window.MouseDown(at, MouseButton.Left);
             window.MouseUp(at, MouseButton.Left);
             Dispatcher.UIThread.RunJobs();
             Assert.False(tab.Cards[0].IsMinimised);
 
-            tile.Focus(NavigationMethod.Tab);
+            step.Focus(NavigationMethod.Tab);
             window.KeyPress(Key.M, RawInputModifiers.Alt, PhysicalKey.M, "m");
             Assert.True(tab.Cards[0].IsMinimised);
             Assert.False(tab.Cards[1].IsMinimised);

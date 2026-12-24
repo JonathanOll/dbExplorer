@@ -9,12 +9,6 @@ public sealed partial class ActionCardViewModel
 {
     public ActionChecks? Checks => _action.Checks;
 
-    public string IdleText => Checks is not { } checks ? "Not run yet"
-        : checks.Rules.Count + (checks.Rows is null ? 0 : 1) is var count && count == 1 ? "Not run yet · 1 check"
-        : $"Not run yet · {count} checks";
-
-    public string? IdleTip => Checks?.Describe();
-
     private ResultSetViewModel? _judged;
 
     [ObservableProperty]

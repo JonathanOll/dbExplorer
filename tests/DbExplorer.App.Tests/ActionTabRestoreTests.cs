@@ -77,7 +77,7 @@ public sealed class ActionTabRestoreTests : IDisposable
         var tab = Open(main, Card(Insert, "insert"), Card(Count, "check", _second));
         main.NewScript(_data)!.Text = "select 1";
         tab.Move(tab.Cards[1], 0);
-        tab.Cards[0].Width = TileWidth.Full;
+        tab.Cards[0].StepHeight = 300;
         tab.Cards[1].IsSqlVisible = true;
         main.ActiveTab = tab;
 
@@ -92,7 +92,7 @@ public sealed class ActionTabRestoreTests : IDisposable
         Assert.Null(back.FilePath);
         Assert.True(back.HasUnsavedWork);
         Assert.Equal(["check", "insert"], back.Cards.Select(c => c.Label));
-        Assert.Equal(TileWidth.Full, back.Cards[0].Width);
+        Assert.Equal(300, back.Cards[0].StepHeight);
         Assert.True(back.Cards[1].IsSqlVisible);
         Assert.False(back.Cards[0].IsSqlVisible);
         Assert.All(back.Cards, c => Assert.Empty(c.Results));

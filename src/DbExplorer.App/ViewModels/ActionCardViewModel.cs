@@ -9,7 +9,7 @@ using DbExplorer.Core.Scripting;
 
 namespace DbExplorer.App.ViewModels;
 
-/// <summary>One button of an action tab, with the result of its last run.</summary>
+/// <summary>One step of an action tab, with the result of its last run.</summary>
 public sealed partial class ActionCardViewModel : ObservableObject
 {
     /// <summary>More result blocks than this freeze the UI (a script of thousands of INSERTs).</summary>
@@ -22,11 +22,9 @@ public sealed partial class ActionCardViewModel : ObservableObject
     private Task? _winding;   // the database work of the latest run; it can outlive a cancelled one
     private bool _closed;
 
-    public ActionCardViewModel(ActionCard action, ConnectionConfig? connection, ActionTabHooks hooks, TileWidth width = TileWidth.Full,
-        Guid? boundId = null)
+    public ActionCardViewModel(ActionCard action, ConnectionConfig? connection, ActionTabHooks hooks, Guid? boundId = null)
     {
-        _width = width;
-        _tileHeight = action.Height;
+        _stepHeight = action.Height;
         _isSqlVisible = action.ShowSql;
         _isMinimised = action.Minimised;
         _action = action;
@@ -43,7 +41,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
     /// <summary>How Claude names this button; an update keeps it for the action it changes.</summary>
     public Guid Id { get; init; } = Guid.NewGuid();
 
-    /// <summary>"New" or "Changed by Claude" after an update, until the tile is run or the mark dismissed.</summary>
+    /// <summary>"New" or "Changed by Claude" after an update, until the step is run or the mark dismissed.</summary>
     [ObservableProperty] private string? _changeMark;
 
     [RelayCommand]
@@ -72,39 +70,19 @@ public sealed partial class ActionCardViewModel : ObservableObject
 
     public bool IsReadOnly => Connection?.ReadOnly ?? false;
 
-    // ---- the tile ----
+    // ---- the step ----
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsThird), nameof(IsHalf), nameof(IsTwoThirds), nameof(IsFull))]
-    private TileWidth _width;
+    /// <summary>The height the user gave the step; null when the content decides.</summary>
+    [ObservableProperty] private int? _stepHeight;
 
-    public const int MinTileHeight = TileWidths.MinHeight;
-
-    partial void OnWidthChanged(TileWidth value)
+    partial void OnStepHeightChanged(int? value)
     {
-        var columns = Math.Clamp((int)value, TileWidths.MinColumns, TileWidths.Columns);
-        if (columns != (int)value) Width = (TileWidth)columns;
-    }
-
-    /// <summary>The height the user gave the tile; null when the content decides.</summary>
-    [ObservableProperty] private int? _tileHeight;
-
-    partial void OnTileHeightChanged(int? value)
-    {
-        if (value is { } height && Math.Clamp(height, TileWidths.MinHeight, TileWidths.MaxHeight) is var clamped && clamped != height)
-            TileHeight = clamped;
+        if (value is { } height && Math.Clamp(height, ActionCard.MinHeight, ActionCard.MaxHeight) is var clamped && clamped != height)
+            StepHeight = clamped;
     }
 
     [RelayCommand]
-    private void AutoHeight() => TileHeight = null;
-
-    public bool IsThird => Width == TileWidth.Third;
-
-    public bool IsHalf => Width == TileWidth.Half;
-
-    public bool IsTwoThirds => Width == TileWidth.TwoThirds;
-
-    public bool IsFull => Width == TileWidth.Full;
+    private void AutoHeight() => StepHeight = null;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SqlTip), nameof(ShowsSql))]
@@ -112,12 +90,12 @@ public sealed partial class ActionCardViewModel : ObservableObject
 
     public string SqlTip => IsSqlVisible ? "Hide the SQL" : "Show the SQL";
 
-    /// <summary>The tile takes the whole tab, to read its result; not saved.</summary>
+    /// <summary>The step takes the whole tab, to read its result; not saved.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EnlargeTip), nameof(CanResizeHeight))]
     private bool _isEnlarged;
 
-    public string EnlargeTip => IsEnlarged ? "Back to all tiles (Esc)" : "Enlarge this tile";
+    public string EnlargeTip => IsEnlarged ? "Back to all steps (Esc)" : "Enlarge this step";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsResults), nameof(ResultsTip))]
@@ -134,7 +112,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
     /// <summary>The last run left something: a status, an error or a result.</summary>
     public bool HasFooter => StatusText is not null || HasResults || ErrorMessage is not null;
 
-    /// <summary>What running the SQL can do, to mark the tiles that change data.</summary>
+    /// <summary>What running the SQL can do, to mark the steps that change data.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Writes), nameof(IsDestructive))]
     private ActionRisk _risk;
@@ -146,25 +124,11 @@ public sealed partial class ActionCardViewModel : ObservableObject
 
     public string SqlName => $"Show or hide the SQL of {Label}";
 
-    public string WidthName => $"Width of {Label}";
-
     public string EnlargeName => $"Enlarge or restore {Label}";
 
     public string ResultsName => $"Show or hide the result of {Label}";
 
     public string ClearName => $"Clear the result of {Label}";
-
-    [RelayCommand]
-    private void SetWidth(TileWidth width) => Width = width;
-
-    /// <summary>One size narrower (-1) or wider (+1).</summary>
-    public void StepWidth(int delta)
-    {
-        TileWidth[] sizes = [TileWidth.Third, TileWidth.Half, TileWidth.TwoThirds, TileWidth.Full];
-        // From a width set with the mouse, the first step goes to the nearest preset that way.
-        for (; delta > 0; delta--) Width = sizes.FirstOrDefault(s => s > Width, TileWidth.Full);
-        for (; delta < 0; delta++) Width = sizes.LastOrDefault(s => s < Width, TileWidth.Third);
-    }
 
     [RelayCommand]
     private void ToggleSql() => IsSqlVisible = !IsSqlVisible;
@@ -184,6 +148,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
         FailedStatement = null;
         MoreResultsText = null;
         ClearVerdict();
+        Outcome = RunOutcome.None;
         Results.Clear();
         OnOutputChanged();
     }
@@ -256,7 +221,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
     internal ActionCard ToAction()
     {
         var action = Connection is { } c && c.Id == _action.ConnectionId ? _action with { ConnectionName = c.Name } : _action;
-        return action with { Width = Width, ShowSql = IsSqlVisible, Height = TileHeight, Minimised = IsMinimised };
+        return action with { ShowSql = IsSqlVisible, Height = StepHeight, Minimised = IsMinimised };
     }
 
     /// <summary>Reads the connection from the saved configuration again.</summary>
@@ -312,6 +277,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
         Results.Clear();
         MoreResultsText = null;
         ClearVerdict();
+        Outcome = RunOutcome.None;
         var shown = new List<StatementResultViewModel>();
         using var cts = _cts = new CancellationTokenSource();
         var ct = cts.Token;
@@ -399,6 +365,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
                 : ran == 1 && last is not null ? last.StatusText
                 : $"{ran} statements completed · {((long)ms).ToString(CultureInfo.InvariantCulture)} ms";
             if (leftTransaction) StatusText += " · The transaction left open was rolled back.";
+            Outcome = failed is null ? RunOutcome.Completed : RunOutcome.Failed;
             if (failed is null) Judge(shown);
             else FailedStatement = $"Statement {failed.Index} failed: {failed.Error}";
             if (failed is not null) _hooks.Status.Error($"{Label}: statement {failed.Index} failed: {failed.Error}");
@@ -406,6 +373,7 @@ public sealed partial class ActionCardViewModel : ObservableObject
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+            Outcome = RunOutcome.Cancelled;
             StatusText = ran == 0 ? "Cancelled." : $"Cancelled. {(ran == 1 ? "1 statement" : $"{ran} statements")} had already run.";
         }
         catch (ObjectDisposedException)

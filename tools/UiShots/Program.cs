@@ -356,7 +356,6 @@ internal static partial class Scenes
         ("action-tab-narrow", ActionTabNarrow),
         ("action-tab-enlarged", ActionTabEnlarged),
         ("action-tab-claude", ActionTabChangedByClaude),
-        ("action-tab-resized", ActionTabResized),
         ("action-tab-checks", ActionTabChecks),
         ("action-tab-minimised", ActionTabMinimised),
         ("script-parameters", ScriptParametersScene),
@@ -689,28 +688,40 @@ internal static partial class Scenes
         return null;
     }
 
-    // A tab of action buttons laid out in tiles: the insert / check / delete steps of a test on one database, a wider query
-    // with its result and a write with its SQL open on another.
+    // A runbook: an introduction, three phases, two connections, a manual step, one passed check, one verified result and a
+    // write with its SQL open.
     private static async Task<Window?> ActionTab(Demo d)
     {
         await Open(d);
         var connections = d.Tree.Config.Connections;
         connections[connections.FindIndex(c => c.Id == d.Scratch.Id)] = d.Scratch with { Environment = DbEnvironment.Test };
-        ActionCard Card(ConnectionConfig c, string label, string description, TileWidth width, string sql, bool showSql = false) =>
-            new(label, description, c.Id, c.Name, sql) { Width = width, ShowSql = showSql };
-        var tab = d.Main.OpenActionSheet(new ActionSheet("Loyalty test data",
+        ActionCard Card(ConnectionConfig c, string section, string icon, string label, string description, string sql) =>
+            new(label, description, c.Id, c.Name, sql) { Section = section, Icon = icon };
+        var tab = d.Main.OpenActionSheet(new ActionSheet("Test the loyalty programme",
         [
-            Card(d.Scratch, "Insert test notes", "Adds two rows titled 'loyalty'.", TileWidth.Third,
+            Card(d.Scratch, "Prepare", "add", "Insert test notes", "Adds two rows titled 'loyalty'.",
                 "INSERT INTO notes (title, body)\nVALUES ('loyalty', 'test row'),\n       ('loyalty', 'second test row');"),
-            Card(d.Scratch, "Check test notes", "How many test rows are there now.", TileWidth.Third,
-                "SELECT COUNT(*) AS notes FROM notes WHERE title = 'loyalty';"),
-            Card(d.Scratch, "Delete test notes", "Removes only the rows the insert added.", TileWidth.Third,
+            Card(d.Scratch, "Prepare", "check", "Check the test notes", "Both rows must be there before you go on.",
+                "SELECT COUNT(*) AS notes, 0 AS inserted_before FROM notes WHERE title = 'loyalty';") with
+            {
+                Checks = new([], new ExpectRows(CheckOperator.Equals, 1)),
+            },
+            Card(d.Shop, "Verify", "flag", "Flag VIP customers", "Sets the flag on every customer above 600 of credit.",
+                "UPDATE customers\nSET vip = 1\nWHERE credit > 600;") with { ShowSql = true },
+            Card(d.Shop, "Verify", "search", "List the best customers", "Who gets the flag, by credit.",
+                "SELECT id, name, country, credit\nFROM customers\nWHERE credit > 600\nORDER BY credit DESC\nLIMIT 4;") with
+            {
+                Note = "In the shop back office, open Jobs, run \"Loyalty\" and wait for Done before this step.",
+            },
+            Card(d.Scratch, "Clean up", "delete", "Delete the test notes", "Removes only the rows the insert added.",
                 "DELETE FROM notes WHERE title = 'loyalty';"),
-            Card(d.Shop, "Check best customers", "Who would get the VIP flag, by credit.", TileWidth.TwoThirds,
-                "SELECT id, name, country, credit\nFROM customers\nWHERE credit > 600\nORDER BY credit DESC\nLIMIT 6;"),
-            Card(d.Shop, "Flag VIP customers", "Sets the flag on customers above 600 of credit.", TileWidth.Third,
-                "UPDATE customers\nSET vip = 1\nWHERE credit > 600;", showSql: true),
-        ]), null)!;
+        ])
+        {
+            Description = "Seeds a few loyalty rows, checks who becomes a VIP customer and puts everything back. "
+                          + "Run the steps from top to bottom.",
+            Icon = "money",
+        }, null)!;
+        d.Window.Height = 1400;
         d.Window.Show();
         Pump();
         await tab.Cards[1].RunCommand.ExecuteAsync(null);
@@ -720,15 +731,17 @@ internal static partial class Scenes
         return null;
     }
 
-    // The same in a small window: the thirds pair up.
+    // The same in a small window.
     private static async Task<Window?> ActionTabNarrow(Demo d)
     {
-        d.Window.Width = 900;
-        d.Window.Height = 760;
-        return await ActionTab(d);
+        await ActionTab(d);
+        d.Window.Width = 860;
+        d.Window.Height = 900;
+        await Settle();
+        return null;
     }
 
-    // Claude changed the open tab: a changed tile, a new one, a removed one named in the banner with the undo.
+    // Claude changed the open tab: a changed step, a new one, a removed one named in the banner with the undo.
     private static async Task<Window?> ActionTabChangedByClaude(Demo d)
     {
         await ActionTab(d);
@@ -736,59 +749,50 @@ internal static partial class Scenes
         claude.Enabled = true;
         claude.Connections[d.Scratch.Id] = claude.Connections[d.Shop.Id] = ClaudeAccess.SchemaAndData;
         var tab = (ActionTabViewModel)d.Main.ActiveTab!;
-        ClaudeAction Keep(ActionCardViewModel c) => new(c.Connection!.Id, c.Label, null, null, null, c.Id);
+        ClaudeAction Keep(ActionCardViewModel c) => new(c.Connection!.Id, c.Label, null, null, c.Id);
         var reply = d.Main.HandleClaudeRequest(new ClaudeAppRequest(ClaudeAppRequest.UpdateActions, TabId: tab.Id, Actions:
         [
-            Keep(tab.Cards[0]), Keep(tab.Cards[1]),
-            Keep(tab.Cards[2]) with
-            {
-                Sql = "DELETE FROM notes\nWHERE title = 'loyalty' AND body LIKE '%test row';", Label = "Delete the test notes",
-            },
+            Keep(tab.Cards[0]),
+            Keep(tab.Cards[2]),
             Keep(tab.Cards[3]),
-            new ClaudeAction(d.Shop.Id, "Check VIP customers", "Who has the flag now.",
-                "SELECT COUNT(*) AS vips FROM customers WHERE vip = 1;", "third"),
+            new ClaudeAction(d.Shop.Id, "Count the VIP customers", "Who has the flag now.",
+                "SELECT COUNT(*) AS vips FROM customers WHERE vip = 1;") { Section = "Verify", Icon = "user" },
+            Keep(tab.Cards[4]) with
+            {
+                Sql = "DELETE FROM notes\nWHERE title = 'loyalty' AND body LIKE '%test row';",
+                Label = "Delete only the test notes",
+            },
         ]));
         if (!reply.Ok) throw new InvalidOperationException(reply.Message);
         await Settle();
         return null;
     }
 
-    // Tiles sized with the mouse: any column count, a tall one whose result and SQL share the room.
-    private static async Task<Window?> ActionTabResized(Demo d)
-    {
-        await ActionTab(d);
-        var tab = (ActionTabViewModel)d.Main.ActiveTab!;
-        (tab.Cards[0].Width, tab.Cards[1].Width, tab.Cards[2].Width) = ((TileWidth)3, (TileWidth)4, (TileWidth)5);
-        (tab.Cards[3].Width, tab.Cards[4].Width) = ((TileWidth)7, (TileWidth)5);
-        tab.Cards[3].IsSqlVisible = true;
-        tab.Cards[3].TileHeight = 440;
-        tab.Cards[4].TileHeight = 440;
-        await Settle();
-        return null;
-    }
-
-    // Verification steps: a failing comparison filtered on everything, an all-green one, an expected row count that is not met.
+    // Verification steps: a failing comparison filtered on everything, an all-green one, an expected row count that is met.
     private static async Task<Window?> ActionTabChecks(Demo d)
     {
         await Open(d);
         var shop = d.Shop;
-        ActionCard Card(string label, string description, TileWidth width, string sql, ActionChecks checks) =>
-            new(label, description, shop.Id, shop.Name, sql) { Width = width, Checks = checks };
+        ActionCard Card(string section, string label, string description, string sql, ActionChecks checks) =>
+            new(label, description, shop.Id, shop.Name, sql) { Section = section, Checks = checks };
         var tab = d.Main.OpenActionSheet(new ActionSheet("Loyalty checks",
         [
-            Card("Check VIP flags", "Flag expected from the credit, against the one stored.", TileWidth.TwoThirds,
+            Card("Flags", "Compare the VIP flags", "Flag expected from the credit, against the one stored.",
                 "SELECT name, credit, CASE WHEN credit > 700 THEN 1 ELSE 0 END AS expected, vip AS actual\n" +
-                "FROM customers ORDER BY credit DESC LIMIT 6;",
+                "FROM customers ORDER BY credit DESC LIMIT 5;",
                 new([new ActionCheck("actual", CheckOperator.Equals, "expected")])),
-            Card("No negative credit", "Lists the wrong rows: none expected.", TileWidth.Third,
+            Card("Flags", "Look for negative credit", "Lists the wrong rows: none expected.",
                 "SELECT name, credit FROM customers WHERE credit < 0;", new([], new ExpectRows(CheckOperator.Equals, 0))),
-            Card("Top credits are positive", "Every credit above zero.", TileWidth.TwoThirds,
-                "SELECT name, credit FROM customers ORDER BY credit DESC LIMIT 3;",
-                new([new ActionCheck("credit", CheckOperator.Greater, Value: new CheckValue("0", CheckValueKind.Number))])),
-            Card("Check a renamed column", "A rule on a column the result does not have.", TileWidth.Third,
+            Card("Totals", "Count the customers", "A rule on a column the result does not have.",
                 "SELECT COUNT(*) AS customers FROM customers;", new([new ActionCheck("total", CheckOperator.NotNull)])),
-        ]), null)!;
-        d.Window.Height = 1000;
+            Card("Totals", "Read a missing table", "This one fails.", "SELECT * FROM missing_table;",
+                new([], new ExpectRows(CheckOperator.Equals, 0))),
+        ])
+        {
+            Description = "Every step is verified: green when it is right, red when it is not.",
+            Icon = "check",
+        }, null)!;
+        d.Window.Height = 1360;
         d.Window.Show();
         Pump();
         foreach (var card in tab.Cards) await card.RunCommand.ExecuteAsync(null);
@@ -796,35 +800,39 @@ internal static partial class Scenes
         return null;
     }
 
-    // Minimised tiles (a verdict, a failure, a status, idle) among open ones.
+    // Minimised steps (a verdict, a failure, a status, idle) around an open one.
     private static async Task<Window?> ActionTabMinimised(Demo d)
     {
-        await ActionTabChecks(d);
-        var tab = (ActionTabViewModel)d.Main.ActiveTab!;
-        tab.Cards[0].IsMinimised = tab.Cards[3].IsMinimised = true;
+        await Open(d);
         var shop = d.Shop;
-        d.Main.OpenActionSheet(new ActionSheet("Loyalty clean-up",
+        ActionCard Card(string section, string label, string sql, bool minimised = true) =>
+            new(label, null, shop.Id, shop.Name, sql) { Section = section, Minimised = minimised };
+        var tab = d.Main.OpenActionSheet(new ActionSheet("Loyalty clean-up",
         [
-            new("Check VIP flags", "Flag expected from the credit.", shop.Id, shop.Name, "SELECT name, vip AS expected, vip AS actual FROM customers LIMIT 3;")
-                { Width = TileWidth.Third, Minimised = true, Checks = tab.Cards[0].Checks },
-            new("Delete old audit rows", null, shop.Id, shop.Name, "DELETE FROM audit_log WHERE at < '2000-01-01';")
-                { Width = TileWidth.Third, Minimised = true },
-            new("Read a missing table", null, shop.Id, shop.Name, "SELECT * FROM missing_table;") { Width = TileWidth.Third, Minimised = true },
-            new("Count customers", "Stays open next to the minimised ones.", shop.Id, shop.Name, "SELECT COUNT(*) AS n FROM customers;")
-                { Width = TileWidth.Half },
-            new("Count orders", null, shop.Id, shop.Name, "SELECT COUNT(*) AS n FROM orders;") { Width = TileWidth.Half, Minimised = true },
-        ]), null);
-        var second = (ActionTabViewModel)d.Main.ActiveTab!;
+            Card("Verify", "Check the VIP flags", "SELECT name, vip AS expected, vip AS actual FROM customers LIMIT 3;") with
+            {
+                Checks = new([new ActionCheck("actual", CheckOperator.Equals, "expected")]),
+            },
+            Card("Verify", "Count the orders", "SELECT COUNT(*) AS n FROM orders;"),
+            Card("Verify", "Read a missing table", "SELECT * FROM missing_table;"),
+            Card("Clean up", "Count the customers", "SELECT COUNT(*) AS n FROM customers;", minimised: false) with
+            {
+                Description = "Stays open among the minimised ones.",
+            },
+            Card("Clean up", "Delete old audit rows", "DELETE FROM audit_log WHERE at < '2000-01-01';"),
+        ]), null)!;
+        d.Window.Show();
         Pump();
-        foreach (var card in second.Cards.Where(c => !c.IsDestructive)) await card.RunCommand.ExecuteAsync(null);
+        foreach (var card in tab.Cards.Where(c => !c.IsDestructive)) await card.RunCommand.ExecuteAsync(null);
         await Settle();
         return null;
     }
 
-    // One tile taking the whole tab to read its result.
+    // One step taking the whole tab to read its result.
     private static async Task<Window?> ActionTabEnlarged(Demo d)
     {
         await ActionTab(d);
+        d.Window.Height = 800;
         ((ActionTabViewModel)d.Main.ActiveTab!).Cards[3].IsEnlarged = true;
         await Settle();
         return null;

@@ -11,132 +11,81 @@ using DbExplorer.Core.Scripting;
 
 namespace DbExplorer.App.Tests;
 
-// Resizing tiles: any column count, a free height, with the mouse or the keyboard.
+// The height of a step, by its bottom edge or the keyboard.
 public sealed partial class ActionTabLayoutTests
 {
     [Fact]
-    public async Task AResizedTile_IsDirty_AndTheFileKeepsItsSize()
+    public async Task AResizedStep_IsDirty_AndTheFileKeepsItsHeight()
     {
-        var tab = await Saved("a", "b", "c");
+        var tab = await Saved("a", "b");
 
-        tab.Cards[0].Width = (TileWidth)5;
+        tab.Cards[0].StepHeight = 320;
         Assert.True(tab.IsLayoutDirty);
-        tab.Cards[0].Width = TileWidth.Third;
-        Assert.False(tab.IsLayoutDirty);
-        tab.Cards[0].TileHeight = 320;
-        Assert.True(tab.IsLayoutDirty);
-        tab.Cards[1].Width = (TileWidth)7;
         await tab.SaveCommand.ExecuteAsync(null);
 
         var path = tab.FilePath!;
         await _main.CloseTabCommand.ExecuteAsync(tab);
         await _main.OpenScriptPathAsync(path);
         var again = Assert.IsType<ActionTabViewModel>(_main.ActiveTab);
-        Assert.Equal(320, again.Cards[0].TileHeight);
-        Assert.Equal((TileWidth)7, again.Cards[1].Width);
-        Assert.Null(again.Cards[2].TileHeight);
+        Assert.Equal(320, again.Cards[0].StepHeight);
+        Assert.Null(again.Cards[1].StepHeight);
         Assert.False(again.HasUnsavedWork);
     }
 
     [Fact]
-    public void StepWidth_GoesFromACustomWidth_ToTheNextPreset_AndResetIsAutomatic()
+    public void AHeight_StaysWithinItsBounds_AndCanBeAutomaticAgain()
     {
-        var tab = Open("a", "b", "c");
-        var card = tab.Cards[0];
-        card.Width = (TileWidth)7;
-        card.StepWidth(1);
-        Assert.Equal(TileWidth.TwoThirds, card.Width);
-        card.Width = (TileWidth)7;
-        card.StepWidth(-1);
-        Assert.Equal(TileWidth.Half, card.Width);
-
-        card.TileHeight = 10;
-        Assert.Equal(ActionCardViewModel.MinTileHeight, card.TileHeight);
-        card.Width = (TileWidth)1;
-        Assert.Equal((TileWidth)3, card.Width);
-        tab.ResetSize(card, width: true, height: true);
-        Assert.Equal(TileWidth.Third, card.Width);
-        Assert.Null(card.TileHeight);
+        var card = Open("a").Cards[0];
+        card.StepHeight = 10;
+        Assert.Equal(ActionCard.MinHeight, card.StepHeight);
+        card.StepHeight = 100_000;
+        Assert.Equal(ActionCard.MaxHeight, card.StepHeight);
+        card.AutoHeightCommand.Execute(null);
+        Assert.Null(card.StepHeight);
     }
 
-    private static Point Handle(ActionTileView tile, Window window, string name)
+    private static Point Edge(ActionStepView step, Window window)
     {
-        var handle = tile.GetVisualDescendants().OfType<Border>().First(b => b.Name == name);
+        var handle = step.GetVisualDescendants().OfType<Border>().First(b => b.Name == "ResizeBottom");
         return handle.TranslatePoint(new Point(handle.Bounds.Width / 2, handle.Bounds.Height / 2), window)!.Value;
     }
 
-    private static void Drag(Window window, Point from, Vector by, bool release = true)
-    {
-        window.MouseDown(from, MouseButton.Left);
-        window.MouseMove(from + by, RawInputModifiers.LeftMouseButton);
-        Dispatcher.UIThread.RunJobs();
-        if (!release) return;
-        window.MouseUp(from + by, MouseButton.Left);
-        Dispatcher.UIThread.RunJobs();
-    }
+    private static Border CardOf(ActionStepView step) => step.GetVisualDescendants().OfType<Border>().First(b => b.Name == "Card");
 
     [AvaloniaFact]
-    public void DraggingTheHandles_ResizesTheTile_AndMovesNothing()
+    public void DraggingTheBottomEdge_ChangesTheHeight_EscapePutsItBack_AndADoubleClickIsAutomatic()
     {
-        var tab = Open("a", "b", "c");
+        var tab = Open("a", "b");
         var (view, window) = Show(tab);
         try
         {
-            var tile = Tiles(view)[0];
-            var before = tile.Bounds.Size;
-            var column = (view.FindControl<TilePanel>("Tiles")!.Bounds.Width + TilePanel.Gap) / 12;
+            var step = Steps(view)[0];
+            var card = CardOf(step);
+            var before = card.Bounds.Height;
 
-            Drag(window, Handle(tile, window, "ResizeRight"), new Vector(column * 2, 0));
-            Assert.Equal((TileWidth)6, tab.Cards[0].Width);
-            Assert.Null(tab.Cards[0].TileHeight);
-            Assert.True(tile.Bounds.Width > before.Width + column);
-
-            Drag(window, Handle(tile, window, "ResizeBottom"), new Vector(0, 150));
-            Assert.InRange(tile.Bounds.Height, before.Height + 140, before.Height + 160);
-            Assert.Equal((int)Math.Round(tile.Bounds.Height), tab.Cards[0].TileHeight);
-            Assert.Equal("abc", Order(tab));
-
-            Drag(window, Handle(tile, window, "ResizeCorner"), new Vector(-column * 6, -2000));
-            Assert.Equal((TileWidth)4, tab.Cards[0].Width);   // not narrower than a tile can be here
-            Assert.True(tile.Bounds.Height >= before.Height - 1, $"{tile.Bounds.Height} < {before.Height}");
-            var run = tile.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, "Run"));
-            Assert.True(run.TranslatePoint(new Point(0, run.Bounds.Height), tile)!.Value.Y <= tile.Bounds.Height, "Run is clipped");
-        }
-        finally
-        {
-            window.Close();
-        }
-    }
-
-    [AvaloniaFact]
-    public void Escape_CancelsAResize_AndADoubleClickMakesItAutomatic()
-    {
-        var tab = Open("a", "b", "c");
-        var (view, window) = Show(tab);
-        try
-        {
-            var tile = Tiles(view)[0];
-
-            var from = Handle(tile, window, "ResizeCorner");
-            Drag(window, from, new Vector(300, 200), release: false);
-            Assert.NotNull(tab.Cards[0].TileHeight);
+            var from = Edge(step, window);
+            window.MouseDown(from, MouseButton.Left);
+            window.MouseMove(from + new Vector(0, 150), RawInputModifiers.LeftMouseButton);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal((int)Math.Round(card.Bounds.Height), tab.Cards[0].StepHeight);
+            Assert.InRange(card.Bounds.Height, before + 100, before + 160);
             window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
-            window.MouseUp(from + new Vector(300, 200), MouseButton.Left);
+            window.MouseUp(from + new Vector(0, 150), MouseButton.Left);
             Dispatcher.UIThread.RunJobs();
-            Assert.Null(tab.Cards[0].TileHeight);
-            Assert.Equal(TileWidth.Third, tab.Cards[0].Width);
+            Assert.Null(tab.Cards[0].StepHeight);
+            Assert.Equal(before, card.Bounds.Height);
 
-            tab.Cards[0].TileHeight = 400;
-            tab.Cards[0].Width = TileWidth.Half;
+            tab.Cards[0].StepHeight = 300;
             Dispatcher.UIThread.RunJobs();
-            var corner = Handle(tile, window, "ResizeCorner");
-            window.MouseDown(corner, MouseButton.Left);
-            window.MouseUp(corner, MouseButton.Left);
-            window.MouseDown(corner, MouseButton.Left);
-            window.MouseUp(corner, MouseButton.Left);
+            var edge = Edge(step, window);
+            for (var i = 0; i < 2; i++)
+            {
+                window.MouseDown(edge, MouseButton.Left);
+                window.MouseUp(edge, MouseButton.Left);
+            }
             Dispatcher.UIThread.RunJobs();
-            Assert.Null(tab.Cards[0].TileHeight);
-            Assert.Equal(TileWidth.Third, tab.Cards[0].Width);
+            Assert.Null(tab.Cards[0].StepHeight);
+            Assert.Equal("ab", Order(tab));
         }
         finally
         {
@@ -145,7 +94,7 @@ public sealed partial class ActionTabLayoutTests
     }
 
     [AvaloniaFact]
-    public async Task ATallTile_GivesTheRoomToItsResultAndSql()
+    public async Task ATallStep_GivesTheRoomToItsResultAndSql()
     {
         var tab = _main.OpenActionSheet(new ActionSheet("x",
             [Card("a", "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200) SELECT i FROM n")]), null)!;
@@ -155,13 +104,14 @@ public sealed partial class ActionTabLayoutTests
         var (view, window) = Show(tab);
         try
         {
-            card.TileHeight = 520;
+            card.StepHeight = 520;
             Dispatcher.UIThread.RunJobs();
-            var tile = Tiles(view)[0];
-            var grid = tile.GetVisualDescendants().OfType<ResultGrid>().Single();
-            Assert.Equal(520, tile.Bounds.Height, 1.0);
-            var bottom = grid.TranslatePoint(new Point(0, grid.Bounds.Height), tile)!.Value.Y;
-            Assert.InRange(bottom, 470, 520);   // fills the tile, and scrolls inside it
+            var step = Steps(view)[0];
+            var box = CardOf(step);
+            var grid = step.GetVisualDescendants().OfType<ResultGrid>().Single();
+            Assert.Equal(520, box.Bounds.Height, 1.0);
+            var bottom = grid.TranslatePoint(new Point(0, grid.Bounds.Height), box)!.Value.Y;
+            Assert.InRange(bottom, 470, 520);   // fills the card, and scrolls inside it
         }
         finally
         {
@@ -170,22 +120,24 @@ public sealed partial class ActionTabLayoutTests
     }
 
     [AvaloniaFact]
-    public void ShiftAltUpDown_ChangeTheHeightOfTheFocusedTile()
+    public void ShiftAltUpDown_ChangeTheHeightOfTheFocusedStep()
     {
         var tab = Open("a", "b");
+        tab.Cards[0].StepHeight = 200;   // above the least height, which a one-line step is under
         var (view, window) = Show(tab);
         try
         {
-            var tile = Tiles(view)[0];
-            var height = tile.Bounds.Height;
-            tile.Focus(NavigationMethod.Tab);
+            var step = Steps(view)[0];
+            var height = CardOf(step).Bounds.Height;
+            Assert.Equal(200, height);
+            step.Focus(NavigationMethod.Tab);
 
             window.KeyPress(Key.Down, RawInputModifiers.Alt | RawInputModifiers.Shift, PhysicalKey.ArrowDown, null);
             Dispatcher.UIThread.RunJobs();
 
-            Assert.Equal((int)Math.Round(height) + 40, tab.Cards[0].TileHeight);
+            Assert.Equal((int)Math.Round(height) + 40, tab.Cards[0].StepHeight);
             window.KeyPress(Key.Up, RawInputModifiers.Alt | RawInputModifiers.Shift, PhysicalKey.ArrowUp, null);
-            Assert.Equal((int)Math.Round(height), tab.Cards[0].TileHeight);
+            Assert.Equal((int)Math.Round(height), tab.Cards[0].StepHeight);
             Assert.Equal("ab", Order(tab));
         }
         finally

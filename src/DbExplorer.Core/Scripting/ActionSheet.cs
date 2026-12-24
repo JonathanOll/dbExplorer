@@ -10,20 +10,25 @@ namespace DbExplorer.Core.Scripting;
 /// <param name="ConnectionName">Finds the connection when no saved one has the id (files shared between machines).</param>
 public sealed record ActionCard(string Label, string? Description, Guid ConnectionId, string ConnectionName, string Sql)
 {
-    /// <summary>The tile's width; null lets the tab choose from the number of actions.</summary>
-    [JsonIgnore]
-    public TileWidth? Width { get; init; }
+    /// <summary>Bounds of a height given by the user; a step is never shorter than its buttons, whatever is stored.</summary>
+    public const int MinHeight = 120;
+    public const int MaxHeight = 4000;
 
-    // Written by name when it is a preset (older builds read those), else as a number of columns.
-    [JsonPropertyName("width"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? WidthName => Width is { } w && TileWidths.IsPreset(w) ? TileWidths.Name(w) : null;
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public int? Columns => Width is { } w && !TileWidths.IsPreset(w) ? (int)w : null;
-
-    /// <summary>The height the user gave the tile, in pixels; null lets the content decide.</summary>
+    /// <summary>The height the user gave the step, in pixels; null lets the content decide.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Height { get; init; }
+
+    /// <summary>Consecutive steps of the same section share one heading.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Section { get; init; }
+
+    /// <summary>One of <see cref="ActionIcons.Names"/>; null picks one from what the SQL does.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Icon { get; init; }
+
+    /// <summary>A callout on the step, typically what to do by hand before running it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Note { get; init; }
 
     /// <summary>What the result is verified against; null when nothing is.</summary>
     [JsonIgnore]
@@ -35,17 +40,24 @@ public sealed record ActionCard(string Label, string? Description, Guid Connecti
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ExpectRows? ExpectRows => Checks?.Rows;
 
-    /// <summary>The tile shows its SQL; folded by default.</summary>
+    /// <summary>The step shows its SQL; folded by default.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ShowSql { get; init; }
 
-    /// <summary>The tile is reduced to its header.</summary>
+    /// <summary>The step is reduced to its title row.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Minimised { get; init; }
 }
 
 /// <summary>The content of an action tab. It holds no secret and no result.</summary>
-public sealed record ActionSheet(string Title, IReadOnlyList<ActionCard> Actions);
+public sealed record ActionSheet(string Title, IReadOnlyList<ActionCard> Actions)
+{
+    /// <summary>The introduction under the title.</summary>
+    public string? Description { get; init; }
+
+    /// <summary>One of <see cref="ActionIcons.Names"/>.</summary>
+    public string? Icon { get; init; }
+}
 
 /// <summary>
 /// The <c>.dbxactions</c> file format. A file is taken as hostile: what it holds ends up as buttons that run SQL.
@@ -63,6 +75,10 @@ public static class ActionSheetFile
     private const int MaxSql = 100_000;
     private const int MaxName = 200;
 
+    public const int MaxIntro = 1_000;
+    public const int MaxSection = 80;
+    public const int MaxNote = 500;
+
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -71,11 +87,14 @@ public static class ActionSheetFile
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,   // readable diffs: the file is meant to be shared
     };
 
-    private sealed record Document(int Version, string Title, IReadOnlyList<ActionCard> Actions);
+    private sealed record Document(int Version, string Title,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Icon,
+        IReadOnlyList<ActionCard> Actions);
 
     public static bool IsActionFile(string path) => path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
 
-    public static string Serialize(ActionSheet s) => JsonSerializer.Serialize(new Document(Version, s.Title, s.Actions), Json) + "\n";
+    public static string Serialize(ActionSheet s) => JsonSerializer.Serialize(new Document(Version, s.Title, s.Description, s.Icon, s.Actions), Json) + "\n";
 
     /// <summary>Reads a file's text. Throws <see cref="FormatException"/>, whose message is for the user.</summary>
     public static ActionSheet Parse(string json)
@@ -95,7 +114,11 @@ public static class ActionSheetFile
                 || actions.GetArrayLength() == 0)
                 throw new FormatException("This action file has no action.");
             if (actions.GetArrayLength() > MaxActions) throw new FormatException($"An action file holds at most {MaxActions} actions.");
-            return new ActionSheet(title, actions.EnumerateArray().Select(Card).ToList());
+            return new ActionSheet(title, actions.EnumerateArray().Select(Card).ToList())
+            {
+                Description = Filled(root, "description", MaxIntro, keepLines: true),
+                Icon = Icon(root),
+            };
         }
         // The two last ones: a broken surrogate pair, raw or escaped.
         catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException)
@@ -112,22 +135,28 @@ public static class ActionSheetFile
             throw new FormatException("An action has an unreadable 'connectionId'.");
         return new ActionCard(
             Required(card, "label", MaxLabel, keepLines: false),
-            Text(card, "description", MaxDescription, keepLines: true) is { Length: > 0 } description ? description : null,
+            Filled(card, "description", MaxDescription, keepLines: true),
             id,
             Required(card, "connectionName", MaxName, keepLines: false),
             Required(card, "sql", MaxSql, keepLines: true))
         {
-            Width = Number(card, "columns", TileWidths.MinColumns, TileWidths.Columns) is { } columns ? (TileWidth)columns : Width(card),
-            Height = Number(card, "height", TileWidths.MinHeight, TileWidths.MaxHeight),
+            // 'width' and 'columns' of older files are ignored: the steps are one column.
+            Height = Number(card, "height", ActionCard.MinHeight, ActionCard.MaxHeight),
+            Section = Filled(card, "section", MaxSection, keepLines: false),
+            Icon = Icon(card),
+            Note = Filled(card, "note", MaxNote, keepLines: true),
             ShowSql = Flag(card, "showSql"),
             Minimised = Flag(card, "minimised"),
             Checks = ActionChecks.Parse(Element(card, "checks"), Element(card, "expectRows")) is { IsEmpty: false } checks ? checks : null,
         };
     }
 
-    private static TileWidth? Width(JsonElement card) =>
-        Text(card, "width", MaxName, keepLines: false) is not { } name ? null
-        : TileWidths.Parse(name) ?? throw new FormatException("An action has an unknown 'width'.");
+    // A name this version does not know is left out, not refused: a newer one may have more icons.
+    private static string? Icon(JsonElement owner) =>
+        Text(owner, "icon", MaxName, keepLines: false) is { } name && ActionIcons.IsKnown(name) ? name : null;
+
+    private static string? Filled(JsonElement owner, string name, int maxLength, bool keepLines) =>
+        Text(owner, name, maxLength, keepLines) is { } text && !string.IsNullOrWhiteSpace(text) ? text : null;
 
     private static int? Number(JsonElement owner, string name, int min, int max)
     {

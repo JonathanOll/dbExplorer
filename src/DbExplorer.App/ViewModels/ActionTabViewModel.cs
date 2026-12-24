@@ -37,7 +37,7 @@ public sealed record ActionRestore(Guid Id, IReadOnlyList<Guid?>? Bound, ActionS
 
 /// <summary>
 /// A tab of buttons, each running its SQL on its own connection. Nothing runs by itself. The tab's colour and badges are those
-/// of the card with the highest environment.
+/// of the step with the highest environment.
 /// </summary>
 public sealed partial class ActionTabViewModel : TabViewModel
 {
@@ -52,8 +52,9 @@ public sealed partial class ActionTabViewModel : TabViewModel
         _filePath = filePath;
         _hooks = hooks;
         _sheetTitle = sheet.Title;
+        _description = sheet.Description;
+        _icon = sheet.Icon;
         FromClaude = fromClaude;
-        var width = TileWidths.Default(sheet.Actions.Count);
         Id = restore?.Id ?? Guid.NewGuid();
         var config = hooks.GetConfig();
         Cards = new(sheet.Actions.Select((a, i) =>
@@ -61,9 +62,10 @@ public sealed partial class ActionTabViewModel : TabViewModel
             // A button that had a connection keeps that one, even deleted: a restart never moves it to a namesake.
             var bound = restore?.Bound?[i];
             var found = bound is null ? Resolve(config, a) : config.Connections.FirstOrDefault(c => c.Id == bound);
-            return new ActionCardViewModel(a, found, hooks, a.Width ?? width, bound);
+            return new ActionCardViewModel(a, found, hooks, bound);
         }));
         Refresh();
+        WatchPresentation();
         WatchLayout(restore);
         FlushPersist();
     }
@@ -89,10 +91,11 @@ public sealed partial class ActionTabViewModel : TabViewModel
         ? "Proposed by Claude Code. Check the SQL before you press Run."
         : "Nothing runs until you press Run.";
 
-    public override string IconKey => "IconPlayAll";
+    public override string IconKey => ActionIconKeys.For(Icon) ?? "IconPlayAll";
 
     /// <summary>What a file holds: the actions, never their results.</summary>
-    public ActionSheet ToSheet() => new(_sheetTitle, Cards.Select(c => c.ToAction()).ToList());
+    public ActionSheet ToSheet() =>
+        new(_sheetTitle, Cards.Select(c => c.ToAction()).ToList()) { Description = Description, Icon = Icon };
 
     /// <summary>Stops every run (the tab is closing).</summary>
     public void CancelRuns()
@@ -106,6 +109,7 @@ public sealed partial class ActionTabViewModel : TabViewModel
         foreach (var card in Cards) card.Refresh();
         if (Cards.Select(c => c.Connection).OfType<ConnectionConfig>().MaxBy(c => c.Environment) is { } highest) Connection = highest;
         NotifyGroupsChanged();
+        Arrange();
     }
 
     /// <summary>The saved connection of an action: by id, else by name when exactly one has it (files shared between machines).</summary>

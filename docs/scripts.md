@@ -29,14 +29,14 @@ names in natural order (`q2` before `q10`).
 ## Action files
 
 An [action tab](claude-code.md#action-tabs) (buttons proposed by Claude, each with its SQL and connection) is saved as a
-`.dbxactions` file: UTF-8 JSON with the title and, per button, the label, description, connection (id and name), SQL, and
-the layout of its tile (width, height, SQL shown), and the
-checks on its result when it has any. The order of the buttons is the order of the tiles.
+`.dbxactions` file: UTF-8 JSON with the title, introduction and icon and, per button, the label, description, connection (id and name), SQL, and
+its section, icon and note, its height, whether its SQL is shown or it is minimised, and the
+checks on its result when it has any. The order of the buttons is the order of the steps; the width of older files is ignored.
 It holds no connection password and no result, so it can be shared through Git; what is written in the SQL itself is in the
 file as is.
 
 - **Save** or `Ctrl+S` saves it (the first time with the **Save script** dialog of the library), **Save as…** always uses
-  the file dialog. A tab never saved, or whose tiles were moved, resized or unfolded since, asks **Save** or **Discard**
+  the file dialog. A tab never saved, or whose steps were moved, resized or unfolded since, asks **Save** or **Discard**
   (or cancel) when you close it. Quitting asks nothing: like an unsaved script, the tab has an autosave copy (in
   `scripts\actions\`) and comes back at the next start, still unsaved, without its results. It asks at quit only when
   that copy cannot be written.

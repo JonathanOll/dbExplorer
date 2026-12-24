@@ -1,0 +1,458 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DbExplorer.App.ViewModels"
+             xmlns:views="using:DbExplorer.App.Views"
+             x:Class="DbExplorer.App.Views.ActionStepView"
+             x:DataType="vm:ActionCardViewModel"
+             Focusable="True" FocusAdorner="{StaticResource DbxFocusAdorner}"
+             AutomationProperties.Name="{Binding Label}">
+  <UserControl.Styles>
+    <Style Selector="Border.step">
+      <Setter Property="Background" Value="{DynamicResource DbxSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DbxBorderSubtle}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource DbxCardRadius}" />
+      <Setter Property="Padding" Value="18,12,14,14" />
+    </Style>
+    <Style Selector="Border.step.minimised">
+      <Setter Property="Padding" Value="18,6,14,6" />
+    </Style>
+
+    <!-- the timeline: a marker per step, joined by a line -->
+    <Style Selector="Border.wire">
+      <Setter Property="Width" Value="2" />
+      <Setter Property="Background" Value="{DynamicResource DbxBorder}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.marker">
+      <Setter Property="Width" Value="32" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Margin" Value="0,12,0,0" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Background" Value="{DynamicResource DbxSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DbxBorder}" />
+    </Style>
+    <Style Selector="Border.marker PathIcon">
+      <Setter Property="Width" Value="15" />
+      <Setter Property="Height" Value="15" />
+      <Setter Property="Foreground" Value="{DynamicResource DbxIcon}" />
+    </Style>
+    <Style Selector="Border.marker.running">
+      <Setter Property="Background" Value="{DynamicResource DbxAccentSoft}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DbxAccent}" />
+    </Style>
+    <Style Selector="Border.marker.running PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource DbxAccent}" />
+    </Style>
+    <Style Selector="Border.marker.passed">
+      <Setter Property="Background" Value="{DynamicResource DbxSuccessBg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DbxSuccess}" />
+    </Style>
+    <Style Selector="Border.marker.passed PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource DbxSuccess}" />
+    </Style>
+    <Style Selector="Border.marker.failed">
+      <Setter Property="Background" Value="{DynamicResource DbxErrorBg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DbxError}" />
+    </Style>
+    <Style Selector="Border.marker.failed PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource DbxError}" />
+    </Style>
+    <Style Selector="Border.marker.warning">
+      <Setter Property="Background" Value="{DynamicResource DbxWarnBg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DbxWarn}" />
+    </Style>
+    <Style Selector="Border.marker.warning PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource DbxWarn}" />
+    </Style>
+    <Style Selector="views|ActionStepView Border.marker.minimised">
+      <Setter Property="Margin" Value="0,6,0,0" />
+    </Style>
+
+    <!-- enlarged: the step alone, without its place among the others -->
+    <Style Selector="views|ActionStepView.alone Panel.among">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+
+    <Style Selector="UserControl Border.badge">
+      <Setter Property="Padding" Value="7,1" />
+    </Style>
+    <Style Selector="Border.badge.success PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource DbxSuccess}" />
+    </Style>
+    <Style Selector="Border.badge.error PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource DbxError}" />
+    </Style>
+    <Style Selector="Border.badge.warn PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource DbxWarn}" />
+    </Style>
+    <!-- the change mark is the badge itself, clickable -->
+    <Style Selector="Button.mark">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="ToggleButton.segment.small">
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="{DynamicResource DbxBadgeFontSize}" />
+    </Style>
+    <Style Selector="Border.resize">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.sqlwell">
+      <Setter Property="Background" Value="{DynamicResource DbxWindowBg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DbxBorderSubtle}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource DbxRadius}" />
+    </Style>
+    <Style Selector="Border.resultframe">
+      <Setter Property="BorderBrush" Value="{DynamicResource DbxBorderSubtle}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource DbxRadius}" />
+      <Setter Property="ClipToBounds" Value="True" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Border.callout">
+      <Setter Property="Background" Value="{DynamicResource DbxInfoBg}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource DbxRadius}" />
+      <Setter Property="Padding" Value="11,8" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource DbxInfoText}" />
+    </Style>
+
+    <!-- small icon buttons: quiet until the pointer or the keyboard is in the step. Opacity, so that they stay tabbable. -->
+    <Style Selector="Button.mini">
+      <Setter Property="MinWidth" Value="28" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="4,0" />
+    </Style>
+    <Style Selector="Button.mini /template/ PathIcon#Ico">
+      <Setter Property="Width" Value="14" />
+      <Setter Property="Height" Value="14" />
+    </Style>
+    <Style Selector="Button.mini.tiny /template/ PathIcon#Ico">
+      <Setter Property="Width" Value="10" />
+      <Setter Property="Height" Value="10" />
+    </Style>
+    <Style Selector="Button.mini.on /template/ Border#Bd">
+      <Setter Property="Background" Value="{DynamicResource DbxAccentSoft}" />
+    </Style>
+    <Style Selector="Button.quiet, PathIcon.quiet">
+      <Setter Property="Opacity" Value="0" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="views|ActionStepView:pointerover Button.quiet, views|ActionStepView:pointerover PathIcon.quiet">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="views|ActionStepView:focus-within Button.quiet, views|ActionStepView:focus Button.quiet">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button.quiet.on, Button.quiet.keep">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+
+    <!-- a quiet outlined button: several steps, no wall of accent -->
+    <Style Selector="Button.runstep /template/ Border#Bd">
+      <Setter Property="Background" Value="{DynamicResource DbxButtonBg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DbxBorder}" />
+    </Style>
+    <Style Selector="Button.runstep:pointerover /template/ Border#Bd">
+      <Setter Property="Background" Value="{DynamicResource DbxHover}" />
+    </Style>
+    <Style Selector="Button.runstep">
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="MinWidth" Value="76" />
+      <Setter Property="Padding" Value="12,0" />
+    </Style>
+    <Style Selector="Button.runstep /template/ PathIcon#Ico">
+      <Setter Property="Width" Value="13" />
+      <Setter Property="Height" Value="13" />
+    </Style>
+    <Style Selector="Button.writes /template/ PathIcon#Ico">
+      <Setter Property="Foreground" Value="{DynamicResource DbxWarn}" />
+    </Style>
+    <Style Selector="Button.destroys /template/ PathIcon#Ico">
+      <Setter Property="Foreground" Value="{DynamicResource DbxError}" />
+    </Style>
+    <Style Selector="Border.banner.compact">
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="CornerRadius" Value="{DynamicResource DbxRadius}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Grid.header">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Cursor" Value="SizeAll" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*" ColumnDefinitions="48,*">
+    <!-- the section, above its first step -->
+    <Panel Name="SectionRow" Classes="among" Grid.ColumnSpan="2">
+      <Grid ColumnDefinitions="Auto,*" Margin="4,14,0,12" IsVisible="{Binding SectionHeading, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock Text="{Binding SectionHeading}" FontSize="{DynamicResource DbxH2FontSize}" FontWeight="SemiBold"
+                   TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="2" />
+        <Border Grid.Column="1" Height="1" Margin="12,2,0,0" VerticalAlignment="Center" Background="{DynamicResource DbxBorder}" />
+      </Grid>
+    </Panel>
+
+    <Panel Grid.Row="1" Classes="among" HorizontalAlignment="Left" Width="32" Margin="0,0,16,0">
+      <Border Classes="wire" VerticalAlignment="Top" Height="8" IsVisible="{Binding ConnectsFromPrevious}" />
+      <Border Name="WireDown" Classes="wire" Margin="0,48,0,0" IsVisible="{Binding ConnectsToNext}" />
+      <Border Classes="marker" Classes.minimised="{Binding IsMinimised}" Classes.running="{Binding IsRunning}"
+              Classes.passed="{Binding IsPassed}" Classes.failed="{Binding IsFailed}" Classes.warning="{Binding IsWarning}"
+              ToolTip.Tip="{Binding StateTip}" AutomationProperties.Name="{Binding StateTip}">
+        <Panel>
+          <PathIcon Data="{Binding IconKey, Converter={x:Static views:Icons.ByKey}}" IsVisible="{Binding IsIdle}" />
+          <PathIcon Classes="spin" Data="{StaticResource IconRefresh}" IsVisible="{Binding IsRunning}" />
+          <PathIcon Data="{StaticResource IconTick}" IsVisible="{Binding IsPassed}" />
+          <PathIcon Data="{StaticResource IconClose}" IsVisible="{Binding IsFailed}" />
+          <PathIcon Data="{StaticResource IconWarning}" IsVisible="{Binding IsWarning}" />
+        </Panel>
+      </Border>
+    </Panel>
+
+    <Panel Name="Holder" Grid.Row="1" Grid.Column="1" Margin="0,0,0,12">
+      <Border Name="Card" Classes="step" Classes.minimised="{Binding IsMinimised}">
+        <!-- title, SQL, status, results: with a height of its own the SQL and the results share what is left -->
+        <Grid Name="Body" RowDefinitions="Auto,*,Auto,Auto">
+          <StackPanel Name="TopPart" VerticalAlignment="Top">
+            <Grid Name="Header" Classes="header" ColumnDefinitions="Auto,*,Auto,Auto" MinHeight="30">
+              <TextBlock Classes="faint" Text="{Binding StepNumber}" MinWidth="22" Margin="0,0,0,0" VerticalAlignment="Center" />
+              <!-- as wide as its content, so the badges follow the name; a long name is trimmed -->
+              <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto" HorizontalAlignment="Left">
+                <TextBlock Name="Title" Text="{Binding Label}" FontSize="14" FontWeight="SemiBold" ToolTip.Tip="{Binding Label}"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <Panel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
+                  <Border Classes="badge warn" IsVisible="{Binding Writes}" ToolTip.Tip="This action changes data.">
+                    <TextBlock Text="Writes" />
+                  </Border>
+                  <Border Classes="badge error" IsVisible="{Binding IsDestructive}" ToolTip.Tip="This action deletes or drops.">
+                    <TextBlock Text="Destructive" />
+                  </Border>
+                </Panel>
+                <Button Grid.Column="2" Classes="mark" Margin="6,0,0,0" VerticalAlignment="Center"
+                        IsVisible="{Binding ChangeMark, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        Command="{Binding DismissMarkCommand}" ToolTip.Tip="Changed since you last saw it. Click to dismiss."
+                        AutomationProperties.Name="{Binding DismissName}">
+                  <Border Classes="badge info">
+                    <TextBlock Text="{Binding ChangeMark}" />
+                  </Border>
+                </Button>
+              </Grid>
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="1" Margin="8,0,0,0" VerticalAlignment="Center">
+                <!-- minimised: how the action went, in place of the status lines -->
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,8,0" IsVisible="{Binding IsMinimised}">
+                  <PathIcon Width="12" Height="12" Data="{StaticResource IconWarning}" Foreground="{DynamicResource DbxWarn}"
+                            Background="Transparent" IsVisible="{Binding ShowsBlockedInHeader}" ToolTip.Tip="{Binding DisabledReason}"
+                            AutomationProperties.Name="{Binding DisabledReason}" />
+                  <Border Classes="badge error" IsVisible="{Binding ShowsFailureInHeader}" ToolTip.Tip="{Binding FailureText}"
+                          AutomationProperties.Name="{Binding FailureText}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <PathIcon Width="11" Height="11" Data="{StaticResource IconError}" />
+                      <TextBlock Text="Failed" />
+                    </StackPanel>
+                  </Border>
+                  <Border Classes="badge verdict" Classes.success="{Binding VerdictPassed}" Classes.error="{Binding VerdictFailed}"
+                          Classes.warn="{Binding VerdictWarns}" IsVisible="{Binding ShowsVerdictInHeader}" ToolTip.Tip="{Binding VerdictTip}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <PathIcon Width="11" Height="11" Data="{StaticResource IconCheck}" IsVisible="{Binding VerdictPassed}" />
+                      <PathIcon Width="11" Height="11" Data="{StaticResource IconError}" IsVisible="{Binding VerdictFailed}" />
+                      <PathIcon Width="11" Height="11" Data="{StaticResource IconWarning}" IsVisible="{Binding VerdictWarns}" />
+                      <TextBlock Text="{Binding VerdictText}" TextTrimming="CharacterEllipsis" MaxWidth="180" />
+                    </StackPanel>
+                  </Border>
+                  <TextBlock Classes="dim small" Text="{Binding StatusText}" ToolTip.Tip="{Binding StatusText}" MaxWidth="180"
+                             TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding ShowsStatusInHeader}" />
+                </StackPanel>
+
+                <Button Theme="{StaticResource DbxToolButton}" Classes="mini quiet" Tag="{StaticResource IconScript}"
+                        IsVisible="{Binding !IsMinimised}" Command="{Binding OpenInScriptCommand}" IsEnabled="{Binding !IsBlocked}"
+                        ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding OpenTip}" AutomationProperties.Name="{Binding OpenName}" />
+                <Panel IsVisible="{Binding !IsMinimised}">
+                  <Button Theme="{StaticResource DbxToolButton}" Classes="mini quiet" Tag="{StaticResource IconExpand}"
+                          IsVisible="{Binding !IsEnlarged}" Command="{Binding ToggleEnlargedCommand}" ToolTip.Tip="{Binding EnlargeTip}"
+                          AutomationProperties.Name="{Binding EnlargeName}" />
+                  <Button Theme="{StaticResource DbxToolButton}" Classes="mini quiet on" Tag="{StaticResource IconShrink}"
+                          IsVisible="{Binding IsEnlarged}" Command="{Binding ToggleEnlargedCommand}" ToolTip.Tip="{Binding EnlargeTip}"
+                          AutomationProperties.Name="{Binding EnlargeName}" />
+                </Panel>
+                <Button Name="Minimise" Theme="{StaticResource DbxToolButton}" Classes="mini quiet" Classes.keep="{Binding IsMinimised}"
+                        Command="{Binding ToggleMinimisedCommand}" ToolTip.Tip="{Binding MinimiseTip}"
+                        AutomationProperties.Name="{Binding MinimiseName}">
+                  <Panel>
+                    <PathIcon Classes="dim" Data="{StaticResource IconChevronRight}" Width="12" Height="12" IsVisible="{Binding IsMinimised}" />
+                    <PathIcon Classes="dim" Data="{StaticResource IconChevronDown}" Width="12" Height="12" IsVisible="{Binding !IsMinimised}" />
+                  </Panel>
+                </Button>
+                <Button Theme="{StaticResource DbxToolButton}" Classes="mini quiet" Classes.on="{Binding IsSqlVisible}"
+                        IsVisible="{Binding !IsMinimised}" Tag="{StaticResource IconCode}" Command="{Binding ToggleSqlCommand}"
+                        ToolTip.Tip="{Binding SqlTip}" AutomationProperties.Name="{Binding SqlName}" />
+              </StackPanel>
+              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" Margin="10,0,0,0" VerticalAlignment="Center">
+                <Button Theme="{StaticResource DbxToolButton}" Classes="runstep run" Classes.writes="{Binding Writes}"
+                        Classes.destroys="{Binding IsDestructive}" Tag="{StaticResource IconPlay}" Content="Run"
+                        Command="{Binding RunCommand}" IsEnabled="{Binding CanRun}" ToolTip.ShowOnDisabled="True"
+                        ToolTip.Tip="{Binding RunTip}" AutomationProperties.Name="{Binding RunName}" />
+                <Button Theme="{StaticResource DbxToolButton}" Classes="runstep stop" Tag="{StaticResource IconStop}" Content="Stop"
+                        Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}"
+                        ToolTip.Tip="Stop this action" AutomationProperties.Name="{Binding StopName}" />
+              </StackPanel>
+            </Grid>
+
+            <!-- what the step says, under its name -->
+            <StackPanel Spacing="8" Margin="22,2,0,0" IsVisible="{Binding !IsMinimised}">
+              <!-- the connection when the tab has several; else only what must not be missed -->
+              <DockPanel HorizontalAlignment="Left" Height="20" IsVisible="{Binding ShowsConnection}">
+                <Border DockPanel.Dock="Left" Width="3" Height="12" CornerRadius="{DynamicResource DbxRadiusXs}" Background="{Binding ChipColor}" />
+                <views:EngineIcon DockPanel.Dock="Left" Kind="{Binding Kind}" Width="11" Height="11" Margin="6,0,5,0" />
+                <PathIcon DockPanel.Dock="Right" Classes="dim" Data="{StaticResource IconLock}" Width="11" Height="11" Margin="6,0,0,0"
+                          IsVisible="{Binding IsReadOnly}" ToolTip.Tip="Read-only: this connection refuses writes."
+                          AutomationProperties.Name="Read-only connection" />
+                <views:EnvironmentBadge DockPanel.Dock="Right" Environment="{Binding Environment}" Margin="6,0,0,0" />
+                <TextBlock Classes="dim small" Text="{Binding ConnectionName}" ToolTip.Tip="{Binding ConnectionName}"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              </DockPanel>
+              <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding ShowsSafety}">
+                <views:EnvironmentBadge Environment="{Binding Environment}" />
+                <PathIcon Classes="dim" Data="{StaticResource IconLock}" Width="11" Height="11" IsVisible="{Binding IsReadOnly}"
+                          ToolTip.Tip="Read-only: this connection refuses writes." AutomationProperties.Name="Read-only connection" />
+              </StackPanel>
+              <TextBlock Classes="dim" Text="{Binding Description}" TextWrapping="Wrap" LineHeight="19"
+                         IsVisible="{Binding ShowsDescription}" />
+              <Border Classes="callout" Margin="0,2,0,0" IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <Grid ColumnDefinitions="Auto,*">
+                  <PathIcon Data="{StaticResource IconInfo}" Width="14" Height="14" Margin="0,2,9,0" VerticalAlignment="Top"
+                            Foreground="{DynamicResource DbxInfo}" />
+                  <TextBlock Grid.Column="1" Text="{Binding Note}" TextWrapping="Wrap" />
+                </Grid>
+              </Border>
+            </StackPanel>
+          </StackPanel>
+
+          <Border Grid.Row="1" Classes="sqlwell" IsVisible="{Binding ShowsSql}" Margin="22,10,0,0">
+            <ScrollViewer MaxHeight="{Binding $parent[views:ActionStepView].SqlMaxHeight}" HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Auto">
+              <SelectableTextBlock Text="{Binding Sql}" Margin="12,9" Background="Transparent" FontFamily="{DynamicResource DbxMonoFont}"
+                                   FontSize="{DynamicResource DbxMonoFontSize}" />
+            </ScrollViewer>
+          </Border>
+
+          <!-- how it went: nothing until there is something -->
+          <StackPanel Name="StatusPart" Grid.Row="2" Spacing="8" Margin="22,0,0,0" IsVisible="{Binding !IsMinimised}">
+            <Border Classes="banner warn compact" Margin="0,10,0,0" IsVisible="{Binding IsBlocked}">
+              <TextBlock Classes="small" Text="{Binding DisabledReason}" TextWrapping="Wrap" />
+            </Border>
+
+            <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,8,0,0" MinHeight="26" IsVisible="{Binding HasFooter}">
+              <!-- the verdict of the checks: words and an icon, the colour is not the only sign -->
+              <WrapPanel ItemSpacing="10" LineSpacing="4" VerticalAlignment="Center">
+                <Border Classes="badge verdict" Classes.success="{Binding VerdictPassed}" Classes.error="{Binding VerdictFailed}"
+                        Classes.warn="{Binding VerdictWarns}" IsVisible="{Binding HasVerdict}" ToolTip.Tip="{Binding VerdictTip}"
+                        VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Width="11" Height="11" Data="{StaticResource IconCheck}" IsVisible="{Binding VerdictPassed}" />
+                    <PathIcon Width="11" Height="11" Data="{StaticResource IconError}" IsVisible="{Binding VerdictFailed}" />
+                    <PathIcon Width="11" Height="11" Data="{StaticResource IconWarning}" IsVisible="{Binding VerdictWarns}" />
+                    <TextBlock Text="{Binding VerdictText}" TextWrapping="Wrap" MaxWidth="420" />
+                  </StackPanel>
+                </Border>
+                <TextBlock Classes="dim small" Text="{Binding StatusText}" TextWrapping="Wrap" VerticalAlignment="Center"
+                           IsVisible="{Binding ShowsStatusLine}" />
+                <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding HasFilter}" AutomationProperties.Name="{Binding FilterName}">
+                  <ToggleButton Classes="segment small" Content="{Binding AllText}" IsChecked="{Binding IsFilterAll, Mode=OneWay}"
+                                Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:CheckFilter.All}" />
+                  <ToggleButton Classes="segment small" Content="{Binding FailuresText}" IsChecked="{Binding IsFilterFailures, Mode=OneWay}"
+                                Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:CheckFilter.Failures}" />
+                  <ToggleButton Classes="segment small" Content="{Binding OkText}" IsChecked="{Binding IsFilterOk, Mode=OneWay}"
+                                Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:CheckFilter.Ok}" />
+                </StackPanel>
+              </WrapPanel>
+              <Button Grid.Column="1" Theme="{StaticResource DbxToolButton}" Classes="mini" IsVisible="{Binding HasResults}"
+                      Command="{Binding ToggleResultsCommand}" ToolTip.Tip="{Binding ResultsTip}" AutomationProperties.Name="{Binding ResultsName}">
+                <Panel>
+                  <PathIcon Classes="dim" Data="{StaticResource IconChevronRight}" Width="12" Height="12" IsVisible="{Binding IsResultsCollapsed}" />
+                  <PathIcon Classes="dim" Data="{StaticResource IconChevronDown}" Width="12" Height="12" IsVisible="{Binding !IsResultsCollapsed}" />
+                </Panel>
+              </Button>
+              <Button Grid.Column="2" Theme="{StaticResource DbxToolButton}" Classes="mini tiny" Tag="{StaticResource IconClose}"
+                      Command="{Binding ClearResultsCommand}" IsVisible="{Binding CanClear}"
+                      ToolTip.Tip="Clear the result" AutomationProperties.Name="{Binding ClearName}" />
+            </Grid>
+
+            <TextBlock Classes="small" Foreground="{DynamicResource DbxError}" Text="{Binding VerdictErrors}" TextWrapping="Wrap"
+                       IsVisible="{Binding VerdictErrors, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+            <Border Classes="banner error compact" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <SelectableTextBlock Classes="small" Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+            </Border>
+          </StackPanel>
+
+          <ScrollViewer Name="ResultsScroll" Grid.Row="3" Margin="22,8,0,0" IsVisible="{Binding ShowsResults}"
+                        MaxHeight="{Binding $parent[views:ActionStepView].ResultsMaxHeight}" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="8">
+              <ItemsControl ItemsSource="{Binding Results}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:StatementResultViewModel">
+                    <StackPanel Spacing="4">
+                      <!-- one statement: the step's status line says it already -->
+                      <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !HasError}">
+                        <TextBlock Classes="dim small" Text="{Binding Header}" ToolTip.Tip="{Binding StatementText}"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                   IsVisible="{Binding $parent[views:ActionStepView].((vm:ActionCardViewModel)DataContext).HasSeveralResults}" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                          <Border Classes="badge warn" IsVisible="{Binding IsTruncated}">
+                            <TextBlock Text="{Binding TruncatedNotice}" />
+                          </Border>
+                          <TextBlock Classes="dim small" Text="{Binding StatusText}" VerticalAlignment="Center"
+                                     IsVisible="{Binding $parent[views:ActionStepView].((vm:ActionCardViewModel)DataContext).HasSeveralResults}" />
+                        </StackPanel>
+                      </Grid>
+                      <Border Classes="banner compact" Classes.error="{Binding IsFailure}" Classes.warn="{Binding IsBlocked}" IsVisible="{Binding HasError}">
+                        <StackPanel Spacing="1">
+                          <TextBlock Classes="small" Text="{Binding ErrorTitle}" FontWeight="SemiBold" />
+                          <SelectableTextBlock Classes="small" Text="{Binding ErrorDetail}" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </Border>
+                      <ItemsControl ItemsSource="{Binding Sets}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <!-- a grid of bounded height: it sits in a scroll viewer -->
+                          <DataTemplate x:DataType="vm:ResultSetViewModel">
+                            <Border Classes="resultframe">
+                              <views:ResultGrid MaxHeight="{Binding $parent[views:ActionStepView].GridMaxHeight}"
+                                                ClientSort="True" Columns="{Binding Columns}" ItemsSource="{Binding GridRows}" />
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="dim small" Text="{Binding MoreResultsText}"
+                         IsVisible="{Binding MoreResultsText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+      <!-- in the card's padding, clear of the grid's scroll bar and of the text -->
+      <Border Name="ResizeBottom" Classes="resize" VerticalAlignment="Bottom" Height="7" Margin="12,0"
+              Cursor="SizeNorthSouth" IsVisible="{Binding CanResizeHeight}"
+              ToolTip.Tip="Drag to change the height (Shift+Alt+Up / Down). Double-click: automatic" />
+    </Panel>
+  </Grid>
+</UserControl>

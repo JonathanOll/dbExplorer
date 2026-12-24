@@ -354,9 +354,11 @@ public sealed class ClaudeTools(
     private async Task<string> OpenActionsAsync(AppConfig config, ClaudeArguments args, Call call, CancellationToken ct)
     {
         var title = args.Optional("title", 60);
+        var description = args.Optional("description", ActionSheetFile.MaxIntro);
+        var icon = Icon(args, removable: false);
         var actions = ReadActions(config, args, call, updating: false);
-        var reply = await SendActionsAsync(new ClaudeAppRequest(ClaudeAppRequest.OpenActions, Title: title, Actions: actions), ct)
-            .ConfigureAwait(false);
+        var reply = await SendActionsAsync(new ClaudeAppRequest(ClaudeAppRequest.OpenActions, Title: title, Actions: actions)
+            { Description = description, Icon = icon }, ct).ConfigureAwait(false);
         return "The action tab is open in dbExplorer. Nothing was run; the user runs each button, and you do not receive the results."
             + Ids(reply);
     }
@@ -365,9 +367,12 @@ public sealed class ClaudeTools(
     {
         if (!Guid.TryParse(args.Required("tab", 100), out var tab)) throw new ClaudeRefusedException(ClaudePolicy.ActionTabUnavailable);
         var title = args.Optional("title", 60);
+        var description = args.Optional("description", ActionSheetFile.MaxIntro);
+        var icon = Icon(args, removable: true);
         var actions = ReadActions(config, args, call, updating: true);
         var reply = await SendActionsAsync(
-            new ClaudeAppRequest(ClaudeAppRequest.UpdateActions, Title: title, Actions: actions, TabId: tab), ct).ConfigureAwait(false);
+            new ClaudeAppRequest(ClaudeAppRequest.UpdateActions, Title: title, Actions: actions, TabId: tab)
+                { Description = description, Icon = icon }, ct).ConfigureAwait(false);
         return "The action tab was updated; the user sees what changed and can undo it. Nothing was run, and you do not receive the results."
             + Ids(reply);
     }
@@ -390,18 +395,27 @@ public sealed class ClaudeTools(
             if (sql is not null) sql = VisibleText.Clean(sql, keepLines: true);
             if (string.IsNullOrWhiteSpace(label) || sql is not null && string.IsNullOrWhiteSpace(sql))
                 throw new ClaudeRefusedException("Each action needs a label and SQL.");
-            var width = item.Optional("width");
-            if (width is not null && TileWidths.Parse(width) is null)
-                throw new ClaudeRefusedException($"The argument 'width' is one of: {string.Join(", ", TileWidths.Names)}.");
+            var section = item.Optional("section", ActionSheetFile.MaxSection);
+            var icon = Icon(item, removable: updating);
+            var note = item.Optional("note", ActionSheetFile.MaxNote);
             ActionChecks? checks;
             try { checks = ActionChecks.Parse(item.Raw("checks"), item.Raw("expect_rows"), "other_column"); }
             catch (FormatException e) { throw new ClaudeRefusedException(e.Message); }
-            actions.Add(new ClaudeAction(connection.Id, label, item.Optional("description"), sql, width, id) { Checks = checks });
+            actions.Add(new ClaudeAction(connection.Id, label, item.Optional("description"), sql, id)
+                { Checks = checks, Section = section, Icon = icon, Note = note });
             if (!names.Contains(connection.Name)) names.Add(connection.Name);
             call.Detail = string.Join("\n", actions.Select(a => $"{a.Label}: {a.Sql ?? "(SQL unchanged)"}"));
         }
         call.Connection = string.Join(", ", names);
         return actions;
+    }
+
+    // The schema's enum, enforced here like every argument; "" takes the icon away in an update.
+    private static string? Icon(ClaudeArguments args, bool removable)
+    {
+        var name = args.Optional("icon", 100);
+        if (name is null || ActionIcons.IsKnown(name) || removable && name.Length == 0) return name;
+        throw new ClaudeRefusedException($"The argument 'icon' is one of: {string.Join(", ", ActionIcons.Names)}.");
     }
 
     private async Task<ClaudeAppReply> SendActionsAsync(ClaudeAppRequest request, CancellationToken ct)
@@ -443,8 +457,10 @@ public sealed class ClaudeTools(
                 ["connection"] = connection.Name,
                 ["sql"] = action.Sql,
             };
-            if (action.Width is { } size) item["width"] = size;   // none for a size the user chose with the mouse
+            if (action.Section is { } section) item["section"] = Scrub(section);
+            if (action.Icon is { } icon) item["icon"] = icon;
             if (action.Description is { } description) item["description"] = Scrub(description);
+            if (action.Note is { } note) item["note"] = Scrub(note);
             if (action.SqlCut) item["sql_cut"] = true;
             if (action.Checks is { Rules.Count: > 0 } checks)
                 item["checks"] = new JsonArray(checks.Rules.Select(r => (JsonNode?)Rule(r, Scrub)).ToArray());
@@ -452,7 +468,11 @@ public sealed class ClaudeTools(
                 item["expect_rows"] = new JsonObject { ["operator"] = Operator(rows.Operator), ["value"] = rows.Value };
             list.Add((JsonNode)item);
         }
-        return ClaudeText.Json(new JsonObject { ["tab"] = tab.TabId.ToString(), ["title"] = Scrub(tab.Title), ["actions"] = list });
+        var result = new JsonObject { ["tab"] = tab.TabId.ToString(), ["title"] = Scrub(tab.Title) };
+        if (tab.Description is { } intro) result["description"] = Scrub(intro);
+        if (tab.Icon is { } tabIcon) result["icon"] = tabIcon;
+        result["actions"] = list;
+        return ClaudeText.Json(result);
     }
 
     private static string Operator(CheckOperator op) => JsonNamingPolicy.SnakeCaseLower.ConvertName(op.ToString());

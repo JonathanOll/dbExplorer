@@ -10,7 +10,7 @@ namespace DbExplorer.App.Tests;
 public sealed partial class ActionTabTests
 {
     private static ClaudeAction Same(ActionCardViewModel card, string? sql = null) =>
-        new(card.Connection!.Id, card.Label, card.Description, sql ?? card.Sql, null, card.Id);
+        new(card.Connection!.Id, card.Label, card.Description, sql ?? card.Sql, card.Id);
 
     private ClaudeAppReply Update(ActionTabViewModel tab, string? title, params ClaudeAction[] actions) =>
         _main.HandleClaudeRequest(new ClaudeAppRequest(ClaudeAppRequest.UpdateActions, Title: title, Actions: actions, TabId: tab.Id));
@@ -32,7 +32,6 @@ public sealed partial class ActionTabTests
         Assert.Equal(tab.Cards.Select(c => c.Id), read.ActionTab.Actions.Select(a => a.Id));
         Assert.Equal([Count, Insert], read.ActionTab.Actions.Select(a => a.Sql));
         Assert.Equal(["data", "second"], read.ActionTab.Actions.Select(a => a.ConnectionName));
-        Assert.Equal("half", read.ActionTab.Actions[0].Width);
     }
 
     [AvaloniaFact]
@@ -136,7 +135,7 @@ public sealed partial class ActionTabTests
         var id = add.Id;
 
         var reply = Update(tab, "Better",
-            new ClaudeAction(_data.Id, "Count", null, null, null, count.Id),   // SQL left out: kept
+            new ClaudeAction(_data.Id, "Count", null, null, count.Id),   // SQL left out: kept
             Same(add, sql: "INSERT INTO t VALUES (11, 'eleven')"),
             new ClaudeAction(_data.Id, "Count again\u202E", null, Count + " WHERE id > 0"));
 
@@ -184,7 +183,7 @@ public sealed partial class ActionTabTests
         var tab = Open(Card(_data, Count, "Count"), Card(_data, Insert, "Add"));
         var (count, add) = (tab.Cards[0], tab.Cards[1]);
         await count.RunCommand.ExecuteAsync(null);
-        Assert.True(Update(tab, "Other", new ClaudeAction(_data.Id, "New one", null, Count, "full"),
+        Assert.True(Update(tab, "Other", new ClaudeAction(_data.Id, "New one", null, Count),
             Same(count, sql: "SELECT 1")).Ok);
 
         tab.UndoClaudeChangesCommand.Execute(null);
@@ -260,7 +259,7 @@ public sealed partial class ActionTabTests
     [InlineData("unknown")]
     [InlineData("twice")]
     [InlineData("sql")]
-    [InlineData("width")]
+    [InlineData("icon")]
     [InlineData("none")]
     public void AnUpdateThatIsNotReadable_ChangesNothing(string what)
     {
@@ -271,7 +270,7 @@ public sealed partial class ActionTabTests
             "unknown" => [Same(card) with { Id = Guid.NewGuid() }],
             "twice" => [Same(card), Same(card)],
             "sql" => [new ClaudeAction(_data.Id, "new", null, null)],
-            "width" => [Same(card) with { Width = "huge" }],
+            "icon" => [Same(card) with { Icon = "unicorn" }],
             _ => [],
         };
 
@@ -284,14 +283,14 @@ public sealed partial class ActionTabTests
     {
         var tab = Proposed();
         await SaveTo(tab, "discard.dbxactions");
-        tab.Cards[0].Width = TileWidth.Full;
+        tab.Cards[0].StepHeight = 300;
         _edits.Choice = SaveChoice.Discard;
         await Close(tab);
 
         await _main.ReopenClosedTabCommand.ExecuteAsync(null);
 
         var back = Assert.IsType<ActionTabViewModel>(_main.ActiveTab);
-        Assert.NotEqual(TileWidth.Full, back.Cards[0].Width);
+        Assert.Null(back.Cards[0].StepHeight);
         Assert.False(back.IsLayoutDirty);
     }
 }
